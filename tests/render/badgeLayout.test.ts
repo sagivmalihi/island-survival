@@ -5,6 +5,7 @@ import {
   BADGE_MIN_FONT_PX,
   badgeDistanceScale,
   badgeLayout,
+  badgeNearFade,
   badgeOpacity,
   hpColor,
   hpFraction,
@@ -86,6 +87,23 @@ describe('badge size and fade with distance', () => {
       expect(o).toBeLessThanOrEqual(prev);
       expect(prev - o).toBeLessThan(0.08);
       prev = o;
+    }
+  });
+});
+
+describe('badges right in front of the camera', () => {
+  it('fade out, so they do not cover the player', () => {
+    expect(badgeNearFade(7)).toBe(1);
+    expect(badgeNearFade(4.5)).toBe(1);
+    expect(badgeNearFade(3.8)).toBeGreaterThan(0);
+    expect(badgeNearFade(3.8)).toBeLessThan(1);
+    expect(badgeNearFade(2)).toBe(0);
+    expect(badgeNearFade(Number.NaN)).toBe(1);
+    let prev = 0;
+    for (let d = 2; d <= 6; d += 0.1) {
+      const f = badgeNearFade(d);
+      expect(f).toBeGreaterThanOrEqual(prev);
+      prev = f;
     }
   });
 });

@@ -118,6 +118,8 @@ changes, add a new line that supersedes the old one rather than rewriting histor
 - **2026-12-14: Trees never hide the player: the camera sees through them.** Obstacle pixels
   between the camera and the player dissolve in a dithered oval around the player, instead of
   pulling the camera in, which jitters in a dense forest. No transparency sorting, no raycasts.
+  Other characters dissolve the same way, and their badges fade out when they come within
+  about 4 m of the camera, so a fight in front of the camera never hides the player.
 - **2026-12-14: Render draws each obstacle from its sim `look`** ('tree' becomes a round or a
   fruit tree, 'rock' a boulder or a flat rock, and so on), with the variant picked from size
   and position, so a forest does not look copy-pasted (`src/render/obstacleLooks.ts`).

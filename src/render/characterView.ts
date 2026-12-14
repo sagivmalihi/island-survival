@@ -22,11 +22,20 @@ import {
   walkPhaseStep,
   walkPose,
 } from './animation';
-import { BADGE_CANVAS, BADGE_WORLD_WIDTH, badgeDistanceScale, badgeOpacity, hpFraction } from './badgeLayout';
+import {
+  BADGE_CANVAS,
+  BADGE_WORLD_WIDTH,
+  badgeDistanceScale,
+  badgeNearFade,
+  badgeOpacity,
+  hpFraction,
+} from './badgeLayout';
 import { createBadgeView } from './badgeView';
 import type { BadgeKind, BadgeView } from './badgeView';
 import { OUTFIT_LOOKS, RIG, buildWeapon } from './characterModels';
 import type { CharacterParts } from './characterModels';
+import { applyCutout } from './cutout';
+import type { CutoutUniforms } from './cutout';
 
 /** Shared, cached resources for all character views of one renderer. */
 export type CharacterKit = {
@@ -304,11 +313,20 @@ function buildRig(
   return { body, torso, head, armL, armR, legL, legR, tail, wingL, wingR, weapon: weaponMesh, swoosh };
 }
 
-export function createCharacterView(c: Character, kit: CharacterKit): CharacterView {
+/**
+ * `cutout`: for everyone but the followed player, so a character standing between the camera
+ * and the player turns see-through around the player, like trees do. null: always solid.
+ */
+export function createCharacterView(
+  c: Character,
+  kit: CharacterKit,
+  cutout: CutoutUniforms | null = null,
+): CharacterView {
   const root = new THREE.Group();
   root.name = `character:${c.id}`;
 
   const material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: kit.toonRamp });
+  if (cutout !== null) applyCutout(material, cutout);
   const swooshMaterial = new THREE.MeshBasicMaterial({
     color: 0xf2ffff,
     vertexColors: true,
@@ -495,7 +513,8 @@ export function createCharacterView(c: Character, kit: CharacterKit): CharacterV
       const distance = camera.position.distanceTo(tmp.set(pose.x, top, pose.z));
       const scale =
         BADGE_WORLD_WIDTH * badgeDistanceScale(distance) * (kind === 'self' ? SELF_BADGE_SCALE : 1);
-      const opacity = badgeOpacity(distance);
+      // Someone right in front of the camera would hide the player behind a huge badge.
+      const opacity = badgeOpacity(distance) * (kind === 'self' ? 1 : badgeNearFade(distance));
       badge.sprite.scale.set(scale, (scale * BADGE_CANVAS.height) / BADGE_CANVAS.width, 1);
       badge.sprite.position.set(0, top * sy + 0.12, 0);
       badge.sprite.material.opacity = opacity;

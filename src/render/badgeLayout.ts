@@ -87,6 +87,22 @@ export function badgeDistanceScale(distance: number): number {
   return Math.min(GROW_LIMIT, distance / GROW_FROM);
 }
 
+/** Closer to the camera than this, another character's badge starts to fade... */
+const NEAR_FADE_FROM = 4.5;
+/** ...and is gone at this distance. The follow camera is about 6.8 m from the player. */
+const NEAR_FADE_TO = 3;
+
+/**
+ * Opacity factor for the badge of a character standing between the camera and the player:
+ * it would cover the player with a huge plate. 1 from NEAR_FADE_FROM metres on.
+ */
+export function badgeNearFade(distance: number): number {
+  if (!(distance < NEAR_FADE_FROM)) return 1;
+  if (distance <= NEAR_FADE_TO) return 0;
+  const t = (distance - NEAR_FADE_TO) / (NEAR_FADE_FROM - NEAR_FADE_TO);
+  return t * t * (3 - 2 * t);
+}
+
 /** Opacity of a badge `distance` metres from the camera: 1 nearby, fading out far away. */
 export function badgeOpacity(distance: number): number {
   if (!(distance > FADE_FROM)) return 1;

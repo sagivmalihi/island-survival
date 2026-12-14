@@ -1,10 +1,10 @@
 /**
- * See-through hole: trees and rocks between the camera and the followed player are dissolved
- * (dithered) in an oval around the player on screen, so the player is never hidden behind a
+ * See-through hole: trees, rocks and other characters between the camera and the followed
+ * player are dissolved (dithered) in an oval around the player on screen, so the player is never hidden behind a
  * tree, and the camera never has to jump. Anything very close to the camera dissolves too,
  * so a crown sweeping past the lens does not fill the screen.
  *
- * Cheap and robust: a few instructions in the fragment shader of obstacle materials, no
+ * Cheap and robust: a few instructions in the fragment shader of these materials, no
  * raycasts, no camera moves, works with instancing. Shadows are unaffected.
  */
 import * as THREE from 'three';
@@ -50,9 +50,9 @@ const BODY = /* glsl */ `
 }
 `;
 
-/** Makes a Lambert or Phong material dissolve around the player (see the file comment). */
+/** Makes a material dissolve around the player (see the file comment). */
 export function applyCutout(
-  material: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial,
+  material: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.MeshToonMaterial,
   uniforms: CutoutUniforms,
 ): void {
   material.onBeforeCompile = (shader) => {

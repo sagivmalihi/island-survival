@@ -270,7 +270,7 @@ function buildRenderer(
     for (const c of s.characters) {
       present.add(c.id);
       if (!views.has(c.id)) {
-        const view = createCharacterView(c, kit);
+        const view = createCharacterView(c, kit, c.id === followId ? null : cutout);
         views.set(c.id, view);
         scene.add(view.root);
         if (spawning.delete(c.id) && view.respawn()) pendingRings.add(c.id);
