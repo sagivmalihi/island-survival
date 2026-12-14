@@ -1,0 +1,10 @@
+{
+  // Fixtures for tests/guards: small files that each break (or obey) one architecture rule.
+  // They are excluded from `npm run lint` and `npm run typecheck`; only the guard tests read them.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}
