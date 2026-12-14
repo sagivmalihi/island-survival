@@ -56,7 +56,7 @@ describe('movement', () => {
 
   it('cannot walk through a round obstacle', () => {
     const state = emptyGame();
-    state.world.obstacles = [{ kind: 'circle', x: 0, z: 5, radius: 1, height: 3 }];
+    state.world.obstacles = [{ kind: 'circle', x: 0, z: 5, radius: 1, height: 3, look: 'tree' }];
     const p = character(state, 'p1');
     run(state, 4 * TICK_RATE, { p1: move(0, 1) });
     expect(p.position.z).toBeCloseTo(5 - 1 - CHARACTER_RADIUS, 6);
@@ -64,7 +64,9 @@ describe('movement', () => {
 
   it('cannot walk through a box obstacle, and slides along it', () => {
     const state = emptyGame();
-    state.world.obstacles = [{ kind: 'box', x: 0, z: 5, halfWidth: 3, halfDepth: 1, height: 2 }];
+    state.world.obstacles = [
+      { kind: 'box', x: 0, z: 5, halfWidth: 3, halfDepth: 1, height: 2, look: 'rock' },
+    ];
     const p = character(state, 'p1');
     run(state, 4 * TICK_RATE, { p1: move(0, 1) });
     expect(p.position.z).toBeCloseTo(5 - 1 - CHARACTER_RADIUS, 6);

@@ -51,14 +51,28 @@ export type Intent = {
 /** Axis-aligned playable rectangle. Characters are kept inside it. */
 export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 
+/**
+ * What a round obstacle looks like. Render only: collision uses the shape, never the look.
+ * 'tree' is a broadleaf tree, 'pine' a conifer, 'bush' a low shrub (nature); 'coral'
+ * (underwater); 'post' (city).
+ */
+export type CircleLook = 'tree' | 'pine' | 'bush' | 'coral' | 'post';
+
+/** What a box obstacle looks like: 'rock' (nature), 'wreck' (underwater), 'building' (city). */
+export type BoxLook = 'rock' | 'wreck' | 'building';
+
+export type ObstacleLook = CircleLook | BoxLook;
+
 /** A round obstacle (tree trunk, coral, post). Blocks movement within `radius`. */
 export type CircleObstacle = {
   kind: 'circle';
   x: number;
   z: number;
+  /** Collision radius (for a tree: the trunk). The renderer may draw a wider crown above it. */
   radius: number;
   /** Visual height in metres. Not used by collision. */
   height: number;
+  look: CircleLook;
 };
 
 /** An axis-aligned box obstacle (rock, wreck, building). */
@@ -73,6 +87,7 @@ export type BoxObstacle = {
   halfDepth: number;
   /** Visual height in metres. Not used by collision. */
   height: number;
+  look: BoxLook;
 };
 
 export type Obstacle = CircleObstacle | BoxObstacle;
@@ -82,6 +97,11 @@ export type World = {
   id: WorldId;
   bounds: Bounds;
   obstacles: Obstacle[];
+  /**
+   * Centres of open clearings, free of obstacles. Characters (re)appear near one of these
+   * when it is far enough from everyone. The first one is the centre, where players start.
+   */
+  spawnPoints: Vec2[];
 };
 
 /**
