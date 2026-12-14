@@ -212,29 +212,39 @@ test('a coin on the ground is collected by walking over it', async ({ page, base
 
   const pad = await fingers(page);
   const frames = await startFrames(page, SHOTS);
+  // Walks to the coin. If someone else takes it first, on to the nearest one left: what counts
+  // is the coin the player was walking to when its count went up.
+  let target = coin;
   const { done: end, moves } = await play(
     page,
     pad,
     60_000,
     (state, self) => {
-      if (self.coins !== before || !state.pickups.some((p) => p.id === coin.id)) return { done: state };
-      return { toward: coin.position, magnitude: 1, attack: false };
+      if (self.coins !== before) return { done: state };
+      if (!state.pickups.some((p) => p.id === target.id)) {
+        const next = state.pickups
+          .filter((p) => p.kind === 'coin')
+          .sort((a, b) => dist(a.position, self.position) - dist(b.position, self.position))[0];
+        if (next === undefined) return { toward: null, magnitude: 0, attack: false };
+        target = next;
+      }
+      return { toward: target.position, magnitude: 1, attack: false };
     },
-    () => `The coin at ${where(coin.position)} was not collected within 60 s (seed ${String(COIN_SEED)}).`,
+    () => `The coin at ${where(target.position)} was not collected within 60 s (seed ${String(COIN_SEED)}).`,
   );
 
   const gone = coins
     .filter((c) => !end.pickups.some((p) => p.id === c.id))
     .map((c) => `coin ${String(c.id)} at ${where(c.position)}`);
   const story = `player at ${where(me(end).position)}, coins gone: ${gone.join(', ')}\n${moves.join('\n')}`;
-  expect(me(end).coins, story).toBe(before + coin.amount);
+  expect(me(end).coins, story).toBe(before + target.amount);
   expect(
-    end.pickups.some((p) => p.id === coin.id),
+    end.pickups.some((p) => p.id === target.id),
     story,
   ).toBe(false);
-  await expect(page.getByTestId('hud-coins')).toHaveText(String(before + coin.amount));
+  await expect(page.getByTestId('hud-coins')).toHaveText(String(before + target.amount));
   const coinToast = (await hudLog(page, 'toast')).find(
-    (t) => t.value === toastText(STRINGS.toasts.coins(coin.amount)),
+    (t) => t.value === toastText(STRINGS.toasts.coins(target.amount)),
   );
   expect(coinToast).toBeDefined();
   await frames.save('66-coin-collected', coinToast?.at ?? Date.now(), coinToast?.probe ?? null);
@@ -265,13 +275,15 @@ test('losing all three lives: knocked out, back, game over, home, and the next g
   // No finger on the screen from here on. The overlay lasts 3 s, about as long as one round
   // trip to the busy page can take, so what it showed is checked from the record afterwards;
   // here only what lasts (the hearts, the lives).
+  // Waits on the lives, which last, not on being knocked out (3 s, which a slow round trip can
+  // miss entirely, and then the next knock-out would be taken for this one).
   const alive = async (): Promise<boolean> => me(await gameState(page)).alive;
+  const lives = async (): Promise<number> => me(await gameState(page)).lives;
   for (const lost of [1, 2]) {
     const left = START_LIVES - lost;
-    await expect.poll(alive, { timeout: 150_000, intervals: [200] }).toBe(false);
+    await expect.poll(lives, { timeout: 150_000, intervals: [200] }).toBe(left);
     // Knocked out: one heart fewer.
     await expect(fullHearts(page)).toHaveCount(left);
-    expect(me(await gameState(page)).lives).toBe(left);
     const overlay = (await hudLog(page, 'countdown')).filter((n) => n.value === '3').at(-1);
     await frames.save(
       `${String(69 + 2 * lost)}-knocked-out-${String(lost)}`,
