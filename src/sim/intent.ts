@@ -23,7 +23,6 @@ export function sanitizeIntent(intent: Intent): Intent {
     moveZ /= length;
   }
   const t = intent.teleportTo;
-  const teleportTo =
-    t !== null && Number.isFinite(t.x) && Number.isFinite(t.z) ? { x: t.x, z: t.z } : null;
+  const teleportTo = t !== null && Number.isFinite(t.x) && Number.isFinite(t.z) ? { x: t.x, z: t.z } : null;
   return { moveX, moveZ, attack: intent.attack, teleportTo };
 }

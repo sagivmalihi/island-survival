@@ -31,8 +31,7 @@ export type GameRenderer = {
 };
 
 export type CreateRendererResult =
-  | { ok: true; renderer: GameRenderer }
-  | { ok: false; reason: 'webgl-unavailable' };
+  { ok: true; renderer: GameRenderer } | { ok: false; reason: 'webgl-unavailable' };
 
 /**
  * Creates the 3D view inside `container`, following character `followId`.

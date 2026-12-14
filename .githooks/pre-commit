@@ -1,0 +1,3 @@
+#!/bin/sh
+# Same command as CI's fast half. Fix what it reports; do not bypass with --no-verify.
+exec npm run -s check:fast

@@ -1,11 +1,6 @@
 import { cloneState } from '../sim';
 import type { Character } from '../sim';
-import {
-  createGameOverScreen,
-  createHomeScreen,
-  createNoWebglScreen,
-  createPlayScreen,
-} from '../ui';
+import { createGameOverScreen, createHomeScreen, createNoWebglScreen, createPlayScreen } from '../ui';
 import type { Screen } from '../ui';
 import { installDebugHandle } from './debugHandle';
 import { readLaunchOptions } from './launchOptions';
@@ -39,11 +34,19 @@ export function startApp(root: HTMLElement, win: Window): void {
   };
 
   const showGameOver = (player: Character): void => {
-    go('gameOver', () => createGameOverScreen(player, () => { showHome('home'); }));
+    go('gameOver', () =>
+      createGameOverScreen(player, () => {
+        showHome('home');
+      }),
+    );
   };
 
   const showNoWebgl = (): void => {
-    go('fatal', () => createNoWebglScreen(() => { showHome('home'); }));
+    go('fatal', () =>
+      createNoWebglScreen(() => {
+        showHome('home');
+      }),
+    );
   };
 
   function showPlay(name: string): void {

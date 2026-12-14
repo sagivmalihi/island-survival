@@ -17,10 +17,7 @@ const ISLAND_ART = `
 </svg>`;
 
 /** The first screen: title, name field and a big start button. */
-export function createHomeScreen(options: {
-  initialName: string;
-  onStart: (name: string) => void;
-}): Screen {
+export function createHomeScreen(options: { initialName: string; onStart: (name: string) => void }): Screen {
   const input = h('input', {
     className: 'name-input',
     testId: 'name-input',

@@ -29,7 +29,9 @@ async function screen(page: Page): Promise<string> {
 }
 
 async function gameState(page: Page): Promise<GameState> {
-  const state = await page.evaluate(() => (window as unknown as { __island: IslandHandle }).__island.getState());
+  const state = await page.evaluate(() =>
+    (window as unknown as { __island: IslandHandle }).__island.getState(),
+  );
   if (state === null) throw new Error('no game running');
   return state;
 }
@@ -72,7 +74,11 @@ type TouchPoint = { id: number; x: number; y: number };
  * Real touch events through the DevTools protocol; Chromium turns them into pointer events.
  * touchStart/touchMove list every finger that is down; touchEnd lists the fingers that lift.
  */
-async function touch(cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', points: TouchPoint[]): Promise<void> {
+async function touch(
+  cdp: CDPSession,
+  type: 'touchStart' | 'touchMove' | 'touchEnd',
+  points: TouchPoint[],
+): Promise<void> {
   await cdp.send('Input.dispatchTouchEvent', {
     type,
     touchPoints: points.map((p) => ({ id: p.id, x: p.x, y: p.y, radiusX: 10, radiusY: 10, force: 1 })),
@@ -95,7 +101,9 @@ test('home -> play, move with touch joystick and keyboard', async ({ page }) => 
   await expect(page.getByRole('heading', { name: STRINGS.gameTitle })).toBeVisible();
   expect(await screen(page)).toBe('home');
   const noScroll = await page.evaluate(
-    () => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth,
+    () =>
+      document.documentElement.scrollHeight <= window.innerHeight &&
+      document.documentElement.scrollWidth <= window.innerWidth,
   );
   expect(noScroll).toBe(true);
   await page.screenshot({ path: `${SHOTS}/01-home.png` });
@@ -128,7 +136,9 @@ test('home -> play, move with touch joystick and keyboard', async ({ page }) => 
   await expect.poll(async () => distance(await player(page), p0), { timeout: 30_000 }).toBeGreaterThan(2);
   await page.screenshot({ path: `${SHOTS}/04-joystick.png` });
   const p1 = await player(page);
-  const forward = (p1.position.x - p0.position.x) * Math.sin(p0.facing) + (p1.position.z - p0.position.z) * Math.cos(p0.facing);
+  const forward =
+    (p1.position.x - p0.position.x) * Math.sin(p0.facing) +
+    (p1.position.z - p0.position.z) * Math.cos(p0.facing);
   expect(forward).toBeGreaterThan(1.5);
 
   // Second finger on the attack button while the first keeps the stick pushed.
@@ -157,7 +167,9 @@ test('home -> play, move with touch joystick and keyboard', async ({ page }) => 
   await expect.poll(async () => distance(await player(page), k0), { timeout: 30_000 }).toBeGreaterThan(1.5);
   await page.keyboard.up('KeyS');
   const k1 = await player(page);
-  const back = (k1.position.x - k0.position.x) * Math.sin(p0.facing) + (k1.position.z - k0.position.z) * Math.cos(p0.facing);
+  const back =
+    (k1.position.x - k0.position.x) * Math.sin(p0.facing) +
+    (k1.position.z - k0.position.z) * Math.cos(p0.facing);
   expect(back).toBeLessThan(-1);
   await page.keyboard.down('ArrowUp');
   await expect.poll(async () => distance(await player(page), k1), { timeout: 30_000 }).toBeGreaterThan(1);

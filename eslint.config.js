@@ -24,8 +24,10 @@ const ALLOWED = {
 
 const LAYER_HINT = {
   sim: 'src/sim is pure simulation that must also run on a server: it may import only other src/sim files. Pass data in through GameState/Intent instead.',
-  input: 'src/input turns devices into an Intent: it may import src/input files and `import type` from src/sim, nothing else. Wiring belongs in src/app.',
-  render: 'src/render draws GameState with three.js: it may import src/render, src/sim and three. It must not import src/ui, src/input or src/app; let src/app wire them together.',
+  input:
+    'src/input turns devices into an Intent: it may import src/input files and `import type` from src/sim, nothing else. Wiring belongs in src/app.',
+  render:
+    'src/render draws GameState with three.js: it may import src/render, src/sim and three. It must not import src/ui, src/input or src/app; let src/app wire them together.',
   ui: 'src/ui is DOM screens and HUD: it may import src/ui and src/sim. No three.js and no src/render, src/input or src/app; let src/app wire them together.',
   app: 'src/app is the glue layer: it may import every src layer, but no npm package directly (three belongs to src/render).',
 };
@@ -68,15 +70,25 @@ const boundaryPolicies = LAYERS.flatMap((layer) => {
 });
 
 const SIM_DETERMINISM = {
-  clock: 'The sim has no clock: use state.tick (TICK_DT seconds per tick) and count ticks for timers and cooldowns.',
-  random: 'Use the seeded RNG in src/sim/rng.ts (random(state), randomRange, randomInt, randomPick) so games replay identically.',
-  timer: 'The sim never schedules work: step() is called once per tick by src/app. Count ticks in GameState instead.',
+  clock:
+    'The sim has no clock: use state.tick (TICK_DT seconds per tick) and count ticks for timers and cooldowns.',
+  random:
+    'Use the seeded RNG in src/sim/rng.ts (random(state), randomRange, randomInt, randomPick) so games replay identically.',
+  timer:
+    'The sim never schedules work: step() is called once per tick by src/app. Count ticks in GameState instead.',
   dom: 'src/sim must run without a browser (future server). Put DOM/browser code in src/ui, src/input or src/app and pass data in via GameState/Intent.',
 };
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'e2e/screenshots/**', 'e2e/test-results/**', 'playwright-report/**', 'guard-fixtures/**'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'e2e/screenshots/**',
+      'e2e/test-results/**',
+      'playwright-report/**',
+      'guard-fixtures/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
@@ -97,9 +109,17 @@ export default tseslint.config(
     },
     rules: {
       '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
-      '@typescript-eslint/consistent-type-imports': ['error', { prefer: 'type-imports', fixStyle: 'separate-type-imports' }],
+      '@typescript-eslint/consistent-type-imports': [
+        'error',
+        { prefer: 'type-imports', fixStyle: 'separate-type-imports' },
+      ],
       '@typescript-eslint/no-import-type-side-effects': 'error',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      // A new weapon kind, event type or screen must break every switch that has to handle it.
+      '@typescript-eslint/switch-exhaustiveness-check': [
+        'error',
+        { considerDefaultExhaustiveForUnions: false, requireDefaultForNonUnion: true },
+      ],
       eqeqeq: ['error', 'always'],
       'no-console': ['error', { allow: ['warn', 'error'] }],
     },

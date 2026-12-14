@@ -26,13 +26,23 @@ export function createPlayScreen(): PlayScreen {
   const controls = h('div', { className: 'controls' });
 
   const name = h('span', { className: 'badge-name', testId: 'hud-name' });
-  const hearts = h('span', { className: 'hearts', testId: 'hud-lives', attrs: { 'aria-label': STRINGS.hud.lives } });
+  const hearts = h('span', {
+    className: 'hearts',
+    testId: 'hud-lives',
+    attrs: { 'aria-label': STRINGS.hud.lives },
+  });
   const coins = h('span', { className: 'coins-count', testId: 'hud-coins' });
   const coinBox = h('span', { className: 'coins', attrs: { 'aria-label': STRINGS.hud.coins } }, coins);
   coinBox.insertAdjacentHTML('afterbegin', COIN);
   const hud = h('div', { className: 'hud' }, h('div', { className: 'player-badge' }, name, hearts, coinBox));
 
-  const element = h('section', { className: 'screen play-screen', attrs: { 'data-screen': 'play' } }, stage, hud, controls);
+  const element = h(
+    'section',
+    { className: 'screen play-screen', attrs: { 'data-screen': 'play' } },
+    stage,
+    hud,
+    controls,
+  );
 
   let shown = { name: '', lives: -1, coins: -1 };
 

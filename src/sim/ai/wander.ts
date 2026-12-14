@@ -38,8 +38,7 @@ export function wanderIntent(state: GameState, self: Character): Intent {
   const brain = self.brain;
   const target = brain.target;
   const arrived =
-    target !== null &&
-    Math.hypot(target.x - self.position.x, target.z - self.position.z) < ARRIVE_DISTANCE;
+    target !== null && Math.hypot(target.x - self.position.x, target.z - self.position.z) < ARRIVE_DISTANCE;
 
   if (target === null || arrived || state.tick >= brain.nextThinkTick) {
     brain.target = chooseTarget(state, self);

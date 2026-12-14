@@ -65,9 +65,7 @@ describe('createGame', () => {
   });
 
   it('rejects a bad npcCount', () => {
-    expect(() =>
-      createGame({ seed: 1, worldId: 'city', players: [], npcCount: -1 }),
-    ).toThrow(/npcCount/);
+    expect(() => createGame({ seed: 1, worldId: 'city', players: [], npcCount: -1 })).toThrow(/npcCount/);
   });
 });
 

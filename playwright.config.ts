@@ -8,7 +8,9 @@ import { defineConfig } from '@playwright/test';
 function previewPort(): number {
   const fromEnv = Number(process.env.E2E_PORT);
   if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv;
-  const hash = createHash('sha1').update(import.meta.dirname).digest();
+  const hash = createHash('sha1')
+    .update(import.meta.dirname)
+    .digest();
   return 4200 + (hash.readUInt16BE(0) % 800);
 }
 

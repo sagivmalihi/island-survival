@@ -27,6 +27,8 @@ Changing a rule means updating `guard-fixtures/` and `tests/guards/` and saying 
 
 - `npm run check`: everything, fails fast (typecheck, lint with 0 warnings, unit + guard tests,
   build, e2e). Run it before saying you are done.
+- `npm run check:fast`: the same without the browser run (about 30 s). The git pre-commit hook
+  runs it; never commit with `--no-verify`. `npm run format` fixes formatting.
 - `npm run dev`: local dev server. `npm test`: unit + guard tests only.
 - `npm run e2e`: builds, then Playwright on an emulated iPad in landscape (touch) in headless
   Chromium with software WebGL. Screenshots land in `e2e/screenshots/` (`01-home.png`,
@@ -42,6 +44,23 @@ Changing a rule means updating `guard-fixtures/` and `tests/guards/` and saying 
 - Never commit a real face. The selfie never leaves the device (local storage only); tests use
   generated images and Chromium's fake camera.
 - Touch first: big targets, `touch-action: none` on game surfaces, multi-touch safe.
+
+## Rules and what enforces them
+
+| Rule                                                                   | Enforced by                                                         |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Layer imports (sim / input / render / ui / app)                        | eslint `boundaries/*`, `tsconfig.sim.json` (no DOM), `tests/guards` |
+| Sim is deterministic: no clock, random, timers, DOM, classes           | eslint bans in `src/sim`, `tests/guards`, determinism tests         |
+| GameState is plain JSON                                                | `Json` type in `serialize()`, round-trip tests                      |
+| Sim invariants hold every tick (hp, bounds, inventory...)              | `tests/sim/invariants.ts`, run by the soak test                     |
+| A new union member is handled everywhere                               | `switch-exhaustiveness-check`, `Record<Id, ...>` look-ups           |
+| Formatting                                                             | prettier, `format:check`                                            |
+| Nothing lands red                                                      | pre-commit hook (`check:fast`), CI on push gates deploy             |
+| The game works in a browser on an iPad-sized touch screen              | `e2e/smoke.spec.ts`                                                 |
+| Screenshots were looked at before "done"                               | none (judgment, untested)                                           |
+| Simple Hebrew for an 8-year-old; interface text in `src/ui/strings.ts` | none (judgment, untested)                                           |
+| No real face in the repo; selfie stays on the device                   | none (judgment; the orchestrator reviews every diff)                |
+| No API key in the repo or bundle                                       | `.gitignore` `.env*`; review                                        |
 
 ## Shipping
 

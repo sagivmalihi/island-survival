@@ -7,7 +7,7 @@ three.js, plain DOM modules for screens (no UI framework), Vitest, ESLint (flat 
 typescript-eslint strict type-checked) and Playwright. Node 22, npm.
 
 Why: the game is mostly built by coding agents working in parallel, and each of them has to be
-able to *prove* its work without a human looking: through types, lint, deterministic simulation
+able to _prove_ its work without a human looking: through types, lint, deterministic simulation
 tests and a headless browser run that saves screenshots. The output is static files, so hosting
 stays the same as the previous game (`sagivmalihi/arielle-dressup`): GitHub Pages on a
 `magicvessel.com` subdomain.
@@ -41,13 +41,13 @@ TypeScript is pinned to 6.0.x because typescript-eslint does not support 7.x yet
                            +------------------------------------+
 ```
 
-| Layer | May import | Must not |
-| --- | --- | --- |
-| `src/sim` (incl. `ai/`, `data/`) | other `src/sim` files | anything else: no npm packages, no DOM, `Math.random`, `Date`, `performance`, timers, classes |
-| `src/input` | `src/input`; `import type` from `src/sim` | value imports from sim, render, ui, app, three |
-| `src/render` | `src/render`, `src/sim`, `three` | ui, input, app |
-| `src/ui` | `src/ui`, `src/sim` | three, render, input, app |
-| `src/app` | every layer | npm packages directly (three belongs to render) |
+| Layer                            | May import                                | Must not                                                                                      |
+| -------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `src/sim` (incl. `ai/`, `data/`) | other `src/sim` files                     | anything else: no npm packages, no DOM, `Math.random`, `Date`, `performance`, timers, classes |
+| `src/input`                      | `src/input`; `import type` from `src/sim` | value imports from sim, render, ui, app, three                                                |
+| `src/render`                     | `src/render`, `src/sim`, `three`          | ui, input, app                                                                                |
+| `src/ui`                         | `src/ui`, `src/sim`                       | three, render, input, app                                                                     |
+| `src/app`                        | every layer                               | npm packages directly (three belongs to render)                                               |
 
 Every file under `src/` must live in one of these five folders.
 

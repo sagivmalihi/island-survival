@@ -26,7 +26,9 @@ export function deserialize(text: string): GameState {
   const value: unknown = JSON.parse(text);
   if (!isRecord(value)) throw new Error('deserialize: not an object');
   if (value.schemaVersion !== SCHEMA_VERSION) {
-    throw new Error(`deserialize: schemaVersion ${String(value.schemaVersion)}, expected ${String(SCHEMA_VERSION)}`);
+    throw new Error(
+      `deserialize: schemaVersion ${String(value.schemaVersion)}, expected ${String(SCHEMA_VERSION)}`,
+    );
   }
   for (const key of ['tick', 'rng', 'nextEntityId'] as const) {
     if (typeof value[key] !== 'number') throw new Error(`deserialize: ${key} must be a number`);
