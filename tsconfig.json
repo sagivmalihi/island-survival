@@ -1,0 +1,10 @@
+{
+  // Browser code: everything under src/. src/sim is checked again, more strictly,
+  // by tsconfig.sim.json (no DOM).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"]
+  },
+  "include": ["src/**/*.ts"]
+}

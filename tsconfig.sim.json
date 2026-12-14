@@ -1,0 +1,11 @@
+{
+  // The simulation must run anywhere (browser, worker, a future Node server).
+  // No DOM lib and no ambient @types: using window, document, requestAnimationFrame
+  // or anything from three.js inside src/sim fails `npm run typecheck`.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src/sim/**/*.ts"]
+}

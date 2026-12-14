@@ -1,0 +1,10 @@
+{
+  // Vitest unit tests. They run in Node; DOM lib is on so tests may import
+  // pure helpers from src/input and src/app (no DOM is available at runtime).
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["**/*.ts", "../src/**/*.ts"]
+}

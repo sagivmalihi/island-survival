@@ -1,0 +1,9 @@
+{
+  // Tool config files that run in Node (Vite, Playwright).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts", "playwright.config.ts"]
+}
