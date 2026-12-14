@@ -23,6 +23,15 @@ export type GroundStyle = {
   shoreWet: Rgb;
   /** Paths from the central clearing out to the edge. */
   pathCount: number;
+  /** Half width of a path, metres. */
+  pathHalfWidth: number;
+  /** 0 = straight paths, 1 = winding ones. */
+  pathWiggle: number;
+  /**
+   * Pavement around box obstacles (buildings), with a kerb at its edge, or null. `width` is
+   * how far it reaches out from the obstacle, metres.
+   */
+  pavement: { light: Rgb; dark: Rgb; kerb: Rgb; width: number } | null;
   /** 0..1: how much of the open ground is bare patches. */
   patchAmount: number;
   /** 0..1: how much darker the ground is right under a tree crown or rock. */
@@ -31,7 +40,7 @@ export type GroundStyle = {
   island: boolean;
 };
 
-/** Half width of an earth path, in metres. */
+/** Half width of an earth path, in metres (the default style). */
 export const PATH_HALF_WIDTH = 0.85;
 /** Radius of the bare clearing where players spawn. */
 export const CLEARING_RADIUS = 3.2;
@@ -90,18 +99,18 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-/** Winding paths from the central clearing out to the edge, as polylines. */
-export function makePaths(b: Bounds, count: number, salt: number): PathPoint[][] {
+/** Winding (or straight) paths from the central clearing out to the edge, as polylines. */
+export function makePaths(b: Bounds, count: number, salt: number, wiggle = 1): PathPoint[][] {
   const paths: PathPoint[][] = [];
   const cx = (b.minX + b.maxX) / 2;
   const cz = (b.minZ + b.maxZ) / 2;
   const reach = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   for (let i = 0; i < count; i++) {
-    const jitter = (valueNoise(i * 3.7, 1.3, salt) - 0.5) * 1.2;
-    const angle = (i / count) * Math.PI * 2 + jitter + 0.4;
+    const jitter = (valueNoise(i * 3.7, 1.3, salt) - 0.5) * 1.2 * wiggle;
+    const angle = (i / count) * Math.PI * 2 + jitter + 0.4 * wiggle;
     const dirX = Math.sin(angle);
     const dirZ = Math.cos(angle);
-    const amp = 2.5 + valueNoise(i, 7.1, salt) * 3;
+    const amp = (2.5 + valueNoise(i, 7.1, salt) * 3) * wiggle;
     const freq = 0.08 + valueNoise(i, 3.3, salt) * 0.06;
     const phase = valueNoise(i, 9.9, salt) * Math.PI * 2;
     const points: PathPoint[] = [];
@@ -145,21 +154,28 @@ function shadeStamp(o: Obstacle): { radius: number; strength: number } {
   return { radius: Math.max(o.halfWidth, o.halfDepth) * 1.3 + 0.4, strength: 0.7 };
 }
 
-function buildShadeGrid(world: World): { sample(x: number, z: number): number } {
+type Grid = { sample(x: number, z: number): number };
+
+/** A coarse grid over the bounds, each cell the strongest stamp of any obstacle on it. */
+function stampGrid(
+  world: World,
+  stamp: (o: Obstacle) => { radius: number; value(x: number, z: number): number } | null,
+): Grid {
   const b = world.bounds;
   const cols = Math.max(1, Math.ceil((b.maxX - b.minX) / SHADE_CELL) + 1);
   const rows = Math.max(1, Math.ceil((b.maxZ - b.minZ) / SHADE_CELL) + 1);
   const grid = new Float32Array(cols * rows);
   for (const o of world.obstacles) {
-    const { radius, strength } = shadeStamp(o);
+    const s = stamp(o);
+    if (s === null || !Number.isFinite(o.x) || !Number.isFinite(o.z)) continue;
+    const radius = s.radius;
     const c0 = Math.max(0, Math.floor((o.x - radius - b.minX) / SHADE_CELL));
     const c1 = Math.min(cols - 1, Math.ceil((o.x + radius - b.minX) / SHADE_CELL));
     const r0 = Math.max(0, Math.floor((o.z - radius - b.minZ) / SHADE_CELL));
     const r1 = Math.min(rows - 1, Math.ceil((o.z + radius - b.minZ) / SHADE_CELL));
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
-        const d = Math.hypot(b.minX + c * SHADE_CELL - o.x, b.minZ + r * SHADE_CELL - o.z);
-        const v = (1 - smoothstep(radius * 0.45, radius, d)) * strength;
+        const v = s.value(b.minX + c * SHADE_CELL, b.minZ + r * SHADE_CELL);
         const i = r * cols + c;
         if (v > (grid[i] ?? 0)) grid[i] = v;
       }
@@ -175,11 +191,37 @@ function buildShadeGrid(world: World): { sample(x: number, z: number): number } 
   };
 }
 
+function buildShadeGrid(world: World): Grid {
+  return stampGrid(world, (o) => {
+    const { radius, strength } = shadeStamp(o);
+    return {
+      radius,
+      value: (x, z) => (1 - smoothstep(radius * 0.45, radius, Math.hypot(x - o.x, z - o.z))) * strength,
+    };
+  });
+}
+
+/** 1 on the pavement around box obstacles, fading to 0 at `width` from their walls. */
+function buildPavementGrid(world: World, width: number): Grid {
+  return stampGrid(world, (o) => {
+    if (o.kind !== 'box') return null;
+    return {
+      radius: Math.hypot(o.halfWidth, o.halfDepth) + width + 1,
+      value: (x, z) => {
+        const dx = Math.max(0, Math.abs(x - o.x) - o.halfWidth);
+        const dz = Math.max(0, Math.abs(z - o.z) - o.halfDepth);
+        return 1 - smoothstep(width - 0.3, width + 0.3, Math.hypot(dx, dz));
+      },
+    };
+  });
+}
+
 export function createGroundField(world: World, style: GroundStyle): GroundField {
   const b = world.bounds;
   const salt = worldSalt(world);
-  const paths = makePaths(b, style.pathCount, salt);
+  const paths = makePaths(b, style.pathCount, salt, style.pathWiggle);
   const shade = buildShadeGrid(world);
+  const pavement = style.pavement === null ? null : buildPavementGrid(world, style.pavement.width);
   const cx = (b.minX + b.maxX) / 2;
   const cz = (b.minZ + b.maxZ) / 2;
 
@@ -190,9 +232,10 @@ export function createGroundField(world: World, style: GroundStyle): GroundField
 
   const pathAmount = (x: number, z: number): number => {
     let d = Math.hypot(x - cx, z - cz) - CLEARING_RADIUS;
-    for (const p of paths) d = Math.min(d, distanceToPolyline(p, x, z) - PATH_HALF_WIDTH);
+    for (const p of paths) d = Math.min(d, distanceToPolyline(p, x, z) - style.pathHalfWidth);
     // Ragged edges, so paths look worn rather than drawn with a ruler.
-    const ragged = (valueNoise(x * 0.9, z * 0.9, salt + 11) - 0.5) * 0.7;
+    const ragged =
+      (valueNoise(x * 0.9, z * 0.9, salt + 11) - 0.5) * 0.7 * Math.min(1, style.pathWiggle + 0.3);
     return 1 - smoothstep(-0.25, 0.35, d + ragged);
   };
 
@@ -214,6 +257,16 @@ export function createGroundField(world: World, style: GroundStyle): GroundField
     const fleck = valueNoise(x * 1.7, z * 1.7, salt + 3);
     const earth = mix(style.pathDark, style.path, fleck);
     c = mix(c, earth, Math.max(pathAmount(x, z), patch * 0.85));
+    if (style.pavement !== null && pavement !== null) {
+      // Paving slabs round the buildings, a light kerb along their edge.
+      const p = pavement.sample(x, z);
+      if (p > 0) {
+        const slab = valueNoise(Math.floor(x / 1.2) * 7.3, Math.floor(z / 1.2) * 3.1, salt + 17);
+        const paved = mix(style.pavement.dark, style.pavement.light, slab);
+        const kerb = 1 - Math.min(1, Math.abs(p - 0.5) / 0.22);
+        c = mix(mix(c, paved, smoothstep(0.35, 0.6, p)), style.pavement.kerb, Math.max(0, kerb) * 0.9);
+      }
+    }
     const shore = shoreAmount(x, z);
     if (style.shore !== null && shore > 0) {
       const wet = smoothstep(0.2, -0.9, edgeDistance(b, x, z));

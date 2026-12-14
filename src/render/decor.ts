@@ -9,7 +9,19 @@ import type { GroundField } from './ground';
 import { hash01, smoothstep, valueNoise } from './hash';
 
 export type DecorKind =
-  'grass' | 'flower' | 'mushroom' | 'bush' | 'pebble' | 'seaweed' | 'shell' | 'rubble' | 'weed';
+  | 'grass'
+  | 'flower'
+  | 'mushroom'
+  | 'bush'
+  | 'pebble'
+  | 'seaweed'
+  | 'shell'
+  | 'starfish'
+  | 'coralBit'
+  | 'rubble'
+  | 'weed'
+  | 'brick'
+  | 'cone';
 
 export type DecorLayer = {
   kind: DecorKind;

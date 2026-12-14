@@ -11,6 +11,7 @@ import {
 import { insideObstacle, placeDecor, type DecorLayer } from '../../src/render/decor';
 import { fbm, hash01, hashPos, valueNoise } from '../../src/render/hash';
 import { MODEL_FRAMES, SIM_LOOKS, obstacleLook, obstacleTransform } from '../../src/render/obstacleLooks';
+import { OBSTACLE_MODELS } from '../../src/render/worldModels';
 
 const STYLE: GroundStyle = {
   base: [0.4, 0.7, 0.3],
@@ -21,6 +22,9 @@ const STYLE: GroundStyle = {
   shore: [0.95, 0.85, 0.6],
   shoreWet: [0.8, 0.7, 0.5],
   pathCount: 4,
+  pathHalfWidth: 0.85,
+  pathWiggle: 1,
+  pavement: null,
   patchAmount: 0.6,
   shade: 0.35,
   island: true,
@@ -115,6 +119,45 @@ describe('ground', () => {
     }
     expect(ground.heightAt(b.maxX + 4, 0)).toBeLessThan(0);
     expect(ground.heightAt(b.maxX + 8, 0)).toBeLessThan(ground.heightAt(b.maxX + 4, 0));
+  });
+
+  it('paves the ground round buildings, with a kerb, when the style asks for it', () => {
+    const building: Obstacle = {
+      kind: 'box',
+      x: 10,
+      z: 10,
+      halfWidth: 3,
+      halfDepth: 2,
+      height: 8,
+      look: 'building',
+    };
+    const city: World = { ...world, obstacles: [building] };
+    const pavement = {
+      light: [0.9, 0.88, 0.8],
+      dark: [0.85, 0.82, 0.75],
+      kerb: [1, 1, 1],
+      width: 1.8,
+    } as const;
+    const paved = createGroundField(city, { ...STYLE, shore: null, pathCount: 0, patchAmount: 0, pavement });
+    const plain = createGroundField(city, { ...STYLE, shore: null, pathCount: 0, patchAmount: 0 });
+    // Right next to the wall: pavement. Far from it: the same ground either way.
+    expect(paved.colorAt(13.5, 10)).not.toEqual(plain.colorAt(13.5, 10));
+    expect(paved.colorAt(13.5, 10)[0]).toBeGreaterThan(plain.colorAt(13.5, 10)[0]);
+    expect(paved.colorAt(-20, -20)).toEqual(plain.colorAt(-20, -20));
+  });
+
+  it('lays straight paths when they should not wiggle', () => {
+    const paths = makePaths(b, 4, ground.salt, 0);
+    for (const path of paths) {
+      const first = path[0];
+      const last = path[path.length - 1];
+      if (first === undefined || last === undefined) continue;
+      for (const p of path) {
+        // Every point on the line from the first point to the last.
+        const cross = (last.x - first.x) * (p.z - first.z) - (last.z - first.z) * (p.x - first.x);
+        expect(Math.abs(cross) / Math.hypot(last.x - first.x, last.z - first.z)).toBeLessThan(1e-6);
+      }
+    }
   });
 
   it('never slopes when the world is not an island', () => {
@@ -233,9 +276,10 @@ describe('obstacle looks', () => {
       const world = gameWorld(9, id);
       expect(world.obstacles.length).toBeGreaterThan(0);
       for (const o of world.obstacles) {
-        const look = obstacleLook(o);
+        const look = obstacleLook(o, id);
         expect(Object.keys(MODEL_FRAMES)).toContain(look);
-        expect(obstacleLook(o)).toBe(look);
+        expect(Object.keys(OBSTACLE_MODELS)).toContain(look);
+        expect(obstacleLook(o, id)).toBe(look);
         const t = obstacleTransform(o, look);
         for (const v of [t.x, t.z, t.yaw, t.sx, t.sy, t.sz]) expect(Number.isFinite(v)).toBe(true);
         expect(t.sx).toBeGreaterThan(0);
@@ -249,12 +293,34 @@ describe('obstacle looks', () => {
     expect(obstacleLook(circle('pine', 0.6, 6))).toBe('pine');
     expect(['roundTree', 'fruitTree']).toContain(obstacleLook(circle('tree', 0.6, 6)));
     expect(obstacleLook(circle('bush', 0.5, 1))).toBe('bush');
-    expect(['coral', 'kelp']).toContain(obstacleLook(circle('coral', 1, 2)));
+    expect(['coral', 'fanCoral']).toContain(obstacleLook(circle('coral', 1, 2)));
+    expect(obstacleLook(circle('seaweed', 0.6, 3))).toBe('kelp');
     expect(obstacleLook(circle('post', 0.4, 3))).toBe('post');
+    expect(obstacleLook(circle('barrel', 0.5, 1.1))).toBe('barrel');
+    expect(obstacleLook(circle('lamp', 0.3, 4))).toBe('lamp');
     expect(['boulder', 'flatRock']).toContain(obstacleLook(box('rock', 1, 1, 1.2)));
-    expect(obstacleLook(box('wreck', 2, 1, 2))).toBe('seaRock');
+    expect(obstacleLook(box('wreck', 2, 1, 2))).toBe('shipwreck');
+    expect(obstacleLook(box('wreck', 1.5, 1.4, 2))).toBe('wreckPiece');
     expect(['building', 'ruin']).toContain(obstacleLook(box('building', 4, 3, 8)));
+    expect(obstacleLook(box('car', 1, 2, 1.4))).toBe('car');
+    expect(obstacleLook(box('crate', 0.6, 0.6, 1))).toBe('crate');
+    expect(obstacleLook(box('ruinWall', 0.4, 3, 2))).toBe('ruinWall');
     expect(SIM_LOOKS).toHaveLength(14);
+  });
+
+  it('dresses a look for the world it is in', () => {
+    expect(obstacleLook(box('rock', 1, 1, 1.2), 'underwater')).toBe('seaRock');
+    expect(obstacleLook(box('rock', 1, 1, 1.2), 'nature')).toBe('boulder');
+    expect(obstacleLook(circle('post', 0.4, 3), 'city')).toBe('signPost');
+    expect(obstacleLook(circle('post', 0.4, 3), 'nature')).toBe('post');
+  });
+
+  it('tells corals apart by their shape', () => {
+    expect(obstacleLook(circle('coral', 0.8, 2.8))).toBe('tubeCoral');
+    expect(obstacleLook(circle('coral', 1.5, 1.1))).toBe('brainCoral');
+    const kinds = new Set<string>();
+    for (let i = 0; i < 40; i++) kinds.add(obstacleLook(circle('coral', 1.2, 2, i * 2.3, i * -1.9)));
+    expect(kinds).toEqual(new Set(['coral', 'fanCoral']));
   });
 
   it('varies the model within a look by size and place', () => {
@@ -280,6 +346,22 @@ describe('obstacle looks', () => {
     // Proportions are kept halfway, so the drawn trunk is within 40% of the collision radius.
     expect(frame.radius * t.sx).toBeGreaterThan(0.5 * 0.6);
     expect(frame.radius * t.sx).toBeLessThan(0.5 * 1.4);
+  });
+
+  it('turns a long model to lie along the longer side of its box, still filling it', () => {
+    // A car in a box twice as wide (x) as deep: built along z, turned a quarter.
+    const wide = box('car', 2, 1, 1.4);
+    const t = obstacleTransform(wide, 'car');
+    expect(Math.abs(Math.sin(t.yaw))).toBeCloseTo(1, 6);
+    expect(t.sz).toBeCloseTo(2, 6);
+    expect(t.sx).toBeCloseTo(1, 6);
+    // Deeper than wide: no quarter turn.
+    const deep = obstacleTransform(box('car', 1, 2, 1.4), 'car');
+    expect(Math.abs(Math.sin(deep.yaw))).toBeCloseTo(0, 6);
+    expect(deep.sz).toBeCloseTo(2, 6);
+    // Short models never turn a quarter (a half turn keeps them in their box).
+    const b = obstacleTransform(box('building', 4, 2, 6), 'building');
+    expect(Math.abs(Math.sin(b.yaw))).toBeCloseTo(0, 6);
   });
 
   it('makes a box model fill its box', () => {

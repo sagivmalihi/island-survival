@@ -1,25 +1,40 @@
 /**
- * The static world: sky gradient and clouds, fog, sun and sky light, the ground (grass,
- * earth paths, sandy shore), the sea and distant islands beyond the playable area, every
- * obstacle (instanced per model) and the non-colliding decoration (instanced per kind).
+ * The static world: sky gradient and clouds, fog, sun and sky light, the ground (grass and
+ * earth paths, rippled sea-floor sand, asphalt streets and pavements), what lies beyond the
+ * playable area (the sea and distant islands, a reef, a ruined skyline), every obstacle
+ * (instanced per model), the non-colliding decoration (instanced per kind) and the
+ * background life of the world (ambience.ts).
  *
- * Draw calls stay flat however big the forest is: one per model, not one per tree.
+ * Draw calls stay flat however big the forest is: one per model, not one per tree. Cheaper
+ * quality levels draw less of it (setDetail): decoration thinned out, nothing beyond the
+ * draw distance, which the fog hides.
  */
 import * as THREE from 'three';
 import type { World, WorldId } from '../sim';
+import { createAmbience } from './ambience';
+import type { Ambience, AmbienceKind } from './ambience';
 import { placeDecor } from './decor';
 import type { DecorItem, DecorKind, DecorLayer } from './decor';
-import { applyCutout } from './cutout';
-import type { CutoutUniforms } from './cutout';
-import { createGroundField, WATER_LEVEL } from './ground';
+import { causticsMod, cutoutMod, installShaderMods, swayMod, tintMaskMod } from './cutout';
+import type { CutoutUniforms, ShaderMod, TimeUniform } from './cutout';
+import { CLEARING_RADIUS, createGroundField, WATER_LEVEL } from './ground';
 import type { GroundStyle, Rgb } from './ground';
 import { createRandom, hash01 } from './hash';
+import { cullInstances } from './instances';
+import type { CulledInstances } from './instances';
 import { MODEL_FRAMES, obstacleLook, obstacleTransform } from './obstacleLooks';
 import type { InstanceTransform, ObstacleLookId } from './obstacleLooks';
-import { gradientPart, ico, jitter, merge, part, sphere } from './geometry';
-import { DECOR_MODELS, OBSTACLE_MODELS } from './worldModels';
+import { box, gradientPart, ico, jitter, merge, part, sphere } from './geometry';
+import { BORDER_MODELS, DECOR_MODELS, OBSTACLE_MODELS } from './worldModels';
+import type { BorderKind } from './worldModels';
 
 type Outside = { kind: 'sea'; shallow: number; deep: number } | { kind: 'plain'; color: number };
+
+/** The fine pattern on the ground: grass blades, sand ripples, cracked concrete. */
+type DetailKind = 'grass' | 'sand' | 'concrete';
+
+/** What stands on the horizon: hills (islands at sea), a reef, a ruined skyline. */
+type HorizonKind = 'hills' | 'reef' | 'skyline';
 
 /** How each world looks. Keyed by WorldId, so a new world fails typecheck until it has a look. */
 type WorldLook = {
@@ -28,11 +43,19 @@ type WorldLook = {
   hemisphere: { sky: number; ground: number; intensity: number };
   sun: { color: number; intensity: number };
   ground: GroundStyle;
+  detail: { kind: DetailKind; metres: number };
   outside: Outside;
+  /** A ring along the edge of the play area, or null (the sea is the edge). */
+  border: BorderKind | null;
   decor: readonly DecorLayer[];
   clouds: boolean;
-  /** Hills on the horizon (islands at sea, dunes, ruins), or null. */
-  horizon: { color: number; top: number } | null;
+  /** Shapes on the horizon, coloured `color` and hazed toward `top`, or null. */
+  horizon: { kind: HorizonKind; color: number; top: number } | null;
+  ambience: AmbienceKind | null;
+  /** Painted lines down the middle of the paths (streets). */
+  laneLines: boolean;
+  /** Sunlight rippling over the ground. */
+  caustics: boolean;
 };
 
 function rgb(hex: number): Rgb {
@@ -64,11 +87,16 @@ const LOOKS: Record<WorldId, WorldLook> = {
       shore: rgb(0xf3dc9b),
       shoreWet: rgb(0xd2b77a),
       pathCount: 4,
+      pathHalfWidth: 0.85,
+      pathWiggle: 1,
+      pavement: null,
       patchAmount: 0.6,
       shade: 0.35,
       island: true,
     },
+    detail: { kind: 'grass', metres: 3.5 },
     outside: { kind: 'sea', shallow: 0x46d3d6, deep: 0x1d6fb5 },
+    border: null,
     decor: [
       layer({
         kind: 'grass',
@@ -109,61 +137,100 @@ const LOOKS: Record<WorldId, WorldLook> = {
       }),
     ],
     clouds: true,
-    horizon: { color: 0x5fae63, top: 0xcdeeff },
+    horizon: { kind: 'hills', color: 0x5fae63, top: 0xcdeeff },
+    ambience: null,
+    laneLines: false,
+    caustics: false,
   },
+  // Bright, clear water: sand in sunlight, colourful coral, fog the colour of the sea.
   underwater: {
-    sky: { top: 0x0f5f8f, horizon: 0x2a95b8 },
-    fog: { near: 10, far: 60 },
-    hemisphere: { sky: 0xa8ecff, ground: 0x2f6b6b, intensity: 1.7 },
-    sun: { color: 0xc8f4ff, intensity: 1.5 },
+    sky: { top: 0x0d5d8c, horizon: 0x47b4c8 },
+    fog: { near: 14, far: 64 },
+    hemisphere: { sky: 0xe0fbff, ground: 0x6aa69a, intensity: 1.9 },
+    sun: { color: 0xeafcff, intensity: 1.6 },
     ground: {
-      base: rgb(0xe0cb8e),
-      baseDark: rgb(0xc9b177),
-      baseLight: rgb(0xf0dea6),
-      path: rgb(0xb89c66),
-      pathDark: rgb(0x9f8656),
+      base: rgb(0xeed9a0),
+      baseDark: rgb(0xdcc48a),
+      baseLight: rgb(0xf8e8b8),
+      path: rgb(0xd2bb84),
+      pathDark: rgb(0xc4ab72),
       shore: null,
       shoreWet: rgb(0xb89c66),
       pathCount: 0,
-      patchAmount: 0.5,
-      shade: 0.3,
-      island: false,
-    },
-    outside: { kind: 'plain', color: 0xb8a06a },
-    decor: [
-      layer({ kind: 'seaweed', cell: 2.5, chance: 0.35, scale: [0.8, 1.6], cluster: 0.7 }),
-      layer({ kind: 'shell', cell: 4, chance: 0.25, scale: [1, 1.8] }),
-      layer({ kind: 'pebble', cell: 5, chance: 0.25, scale: [0.8, 1.8] }),
-    ],
-    clouds: false,
-    horizon: null,
-  },
-  city: {
-    sky: { top: 0x8aa3b8, horizon: 0xd8dcd6 },
-    fog: { near: 30, far: 110 },
-    hemisphere: { sky: 0xf0f0ea, ground: 0x55524a, intensity: 1.5 },
-    sun: { color: 0xfff3e0, intensity: 2 },
-    ground: {
-      base: rgb(0x8c8b85),
-      baseDark: rgb(0x77766f),
-      baseLight: rgb(0x9c9a92),
-      path: rgb(0x55575c),
-      pathDark: rgb(0x4a4c50),
-      shore: null,
-      shoreWet: rgb(0x6d6b65),
-      pathCount: 4,
-      patchAmount: 0.4,
+      pathHalfWidth: 0.85,
+      pathWiggle: 1,
+      pavement: null,
+      patchAmount: 0.55,
       shade: 0.25,
       island: false,
     },
-    outside: { kind: 'plain', color: 0x6d6a60 },
+    detail: { kind: 'sand', metres: 4.5 },
+    outside: { kind: 'plain', color: 0xd9c48c },
+    border: 'reef',
     decor: [
-      layer({ kind: 'weed', cell: 2.2, chance: 0.35, cluster: 0.6, clusterSize: 6 }),
-      layer({ kind: 'rubble', cell: 4, chance: 0.3, scale: [0.8, 1.8], onPaths: true }),
+      layer({ kind: 'seaweed', cell: 2.2, chance: 0.42, scale: [0.9, 1.9], cluster: 0.75, clusterSize: 7 }),
+      layer({ kind: 'coralBit', cell: 3.2, chance: 0.3, scale: [0.9, 1.8], cluster: 0.8, clusterSize: 6 }),
+      layer({ kind: 'shell', cell: 4, chance: 0.22, scale: [1, 1.8] }),
+      layer({ kind: 'starfish', cell: 4.5, chance: 0.22, scale: [1, 1.7] }),
+      layer({ kind: 'pebble', cell: 5, chance: 0.25, scale: [0.8, 1.8] }),
+    ],
+    clouds: false,
+    horizon: { kind: 'reef', color: 0x2f7f8f, top: 0x47b4c8 },
+    ambience: 'sea',
+    laneLines: false,
+    caustics: true,
+  },
+  // Warm afternoon light over quiet streets: weeds in the cracks, a soft dusty sky.
+  city: {
+    sky: { top: 0x7fb0d8, horizon: 0xf6dcb4 },
+    fog: { near: 34, far: 115 },
+    hemisphere: { sky: 0xfff4e4, ground: 0x6a6458, intensity: 1.6 },
+    sun: { color: 0xffe8c8, intensity: 2.3 },
+    ground: {
+      base: rgb(0x9c9a94),
+      baseDark: rgb(0x8c8a83),
+      baseLight: rgb(0xaaa79f),
+      path: rgb(0x6f7176),
+      pathDark: rgb(0x64666b),
+      shore: null,
+      shoreWet: rgb(0x6d6b65),
+      pathCount: 4,
+      pathHalfWidth: 2.3,
+      pathWiggle: 0,
+      pavement: { light: rgb(0xe2d8c4), dark: rgb(0xcfc3ac), kerb: rgb(0xf4eee2), width: 1.8 },
+      patchAmount: 0.3,
+      shade: 0.22,
+      island: false,
+    },
+    detail: { kind: 'concrete', metres: 7 },
+    outside: { kind: 'plain', color: 0x8f8b82 },
+    border: 'barrier',
+    decor: [
+      layer({ kind: 'weed', cell: 1.9, chance: 0.38, cluster: 0.6, clusterSize: 6, onPaths: true }),
+      layer({ kind: 'grass', cell: 2.4, chance: 0.3, cluster: 0.85, clusterSize: 7, scale: [0.8, 1.3] }),
+      layer({ kind: 'flower', cell: 3.2, chance: 0.14, cluster: 0.9, clusterSize: 6, scale: [0.8, 1.2] }),
+      layer({ kind: 'rubble', cell: 4, chance: 0.28, scale: [0.8, 1.8], onPaths: true }),
+      layer({ kind: 'brick', cell: 4.5, chance: 0.22, scale: [0.9, 1.4], onPaths: true }),
+      layer({ kind: 'cone', cell: 9, chance: 0.14, scale: [1, 1.2], onPaths: true }),
     ],
     clouds: true,
-    horizon: null,
+    horizon: { kind: 'skyline', color: 0x9aa4b4, top: 0xf6dcb4 },
+    ambience: 'wind',
+    laneLines: true,
+    caustics: false,
   },
+};
+
+/** How much of the world to draw (from the quality level). */
+export type WorldDetail = {
+  /** 0..1 share of the decoration. */
+  decorDensity: number;
+  /** Metres from the camera beyond which nothing is drawn (Infinity: everything). */
+  drawDistance: number;
+  /** 0..1 share of the ambience (bubbles, fish, leaves). */
+  ambience: number;
+  /** Sunlight rippling over the sea floor. */
+  caustics: boolean;
 };
 
 export type WorldView = {
@@ -171,12 +238,18 @@ export type WorldView = {
   readonly sun: THREE.DirectionalLight;
   /** Direction from the scene toward the sun (unit length). */
   readonly toSun: THREE.Vector3;
-  /** Per frame: keeps the sky around the camera and moves the clouds. */
+  /** Per frame: keeps the sky around the camera, moves clouds, water, fish and bubbles. */
   update(camera: THREE.Camera, time: number): void;
+  setDetail(detail: WorldDetail): void;
   /** Numbers for the gallery and tests. */
   stats(): { obstacles: number; decor: number; instancedMeshes: number };
   dispose(): void;
 };
+
+/** Fog of a world as built (quality levels may bring `far` closer). */
+export function worldFogRange(id: WorldId): { near: number; far: number } {
+  return LOOKS[id].fog;
+}
 
 function skyDome(look: WorldLook): THREE.Mesh {
   const geometry = new THREE.SphereGeometry(450, 32, 16);
@@ -232,60 +305,137 @@ function clouds(seed: number): THREE.Mesh {
   return mesh;
 }
 
-function horizonHills(world: World, look: NonNullable<WorldLook['horizon']>, seed: number): THREE.Mesh {
+function horizonShapes(world: World, look: NonNullable<WorldLook['horizon']>, seed: number): THREE.Mesh {
   const rand = createRandom(seed + 77);
   const cx = (world.bounds.minX + world.bounds.maxX) / 2;
   const cz = (world.bounds.minZ + world.bounds.maxZ) / 2;
-  const hills: THREE.BufferGeometry[] = [];
-  // Hazy colours, pre-mixed toward the horizon (the hills are drawn without fog).
+  const shapes: THREE.BufferGeometry[] = [];
+  // Hazy colours, pre-mixed toward the horizon (these are drawn without fog).
   const haze = (hex: number, k: number): number =>
-    new THREE.Color(hex).lerp(new THREE.Color(look.top), k).getHex();
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + rand() * 0.6;
-    const d = 230 + rand() * 120;
-    const r = 25 + rand() * 30;
-    const h = 10 + rand() * 18;
-    const k = 0.45 + (d - 230) / 400;
-    hills.push(
-      gradientPart(
-        jitter(ico(1, 1), 0.12, i * 13 + 1),
-        haze(0xd9c58e, k),
-        haze(look.color, k),
-        -0.1 * h,
-        0.7 * h,
-        {
-          at: [cx + Math.sin(a) * d, -h * 0.25, cz + Math.cos(a) * d],
-          scale: [r, h, r * (0.7 + rand() * 0.5)],
-        },
-      ),
-    );
+    new THREE.Color(hex).lerp(new THREE.Color(look.top), Math.min(0.92, k)).getHex();
+  switch (look.kind) {
+    case 'hills':
+    case 'reef':
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + rand() * 0.6;
+        const d = 230 + rand() * 120;
+        const r = 25 + rand() * 30;
+        const h = (look.kind === 'reef' ? 14 : 10) + rand() * 18;
+        const k = (look.kind === 'reef' ? 0.35 : 0.45) + (d - 230) / 400;
+        shapes.push(
+          gradientPart(
+            jitter(ico(1, 1), 0.12, i * 13 + 1),
+            haze(look.kind === 'reef' ? 0x1f5f6f : 0xd9c58e, k),
+            haze(look.color, k),
+            -0.1 * h,
+            0.7 * h,
+            {
+              at: [cx + Math.sin(a) * d, -h * 0.25, cz + Math.cos(a) * d],
+              scale: [r, h, r * (0.7 + rand() * 0.5)],
+            },
+          ),
+        );
+      }
+      break;
+    case 'skyline':
+      // Blocks of flats far away, some with broken tops, all around.
+      for (let i = 0; i < 46; i++) {
+        const a = (i / 46) * Math.PI * 2 + rand() * 0.08;
+        const d = 190 + rand() * 90;
+        const w = 9 + rand() * 14;
+        const h = 14 + rand() * 38;
+        const k = 0.35 + (d - 190) / 260;
+        const color = haze(look.color, k);
+        const x = cx + Math.sin(a) * d;
+        const z = cz + Math.cos(a) * d;
+        shapes.push(part(box(w, h, w * 0.8), color, { at: [x, h / 2 - 1, z], rot: [0, a, 0] }));
+        if (rand() < 0.5) {
+          shapes.push(
+            part(box(w * 0.45, h * 0.12, w * 0.5), color, {
+              at: [x, h + h * 0.04, z],
+              rot: [0, a, rand() * 0.4],
+            }),
+          );
+        }
+      }
+      break;
   }
-  const mesh = new THREE.Mesh(merge(hills), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  const mesh = new THREE.Mesh(merge(shapes), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
   mesh.name = 'horizon';
   return mesh;
 }
 
-function detailTexture(seed: number): THREE.CanvasTexture {
-  const size = 128;
+function detailTexture(kind: DetailKind, seed: number): THREE.CanvasTexture {
+  const size = kind === 'grass' ? 128 : 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
+  const grey = (v: number): string => `rgb(${String(v)},${String(v)},${String(v)})`;
   if (ctx !== null) {
     ctx.fillStyle = 'rgb(236,236,236)';
     ctx.fillRect(0, 0, size, size);
     const rand = createRandom(seed);
-    // Little strokes, like blades of grass or grains of sand, lighter and darker.
-    for (let i = 0; i < 900; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const v = 200 + Math.floor(rand() * 55);
-      ctx.strokeStyle = `rgb(${String(v)},${String(v)},${String(v)})`;
-      ctx.lineWidth = 1 + rand();
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + (rand() - 0.5) * 2, y - 2 - rand() * 3);
-      ctx.stroke();
+    switch (kind) {
+      case 'grass':
+        // Little strokes, like blades of grass, lighter and darker.
+        for (let i = 0; i < 900; i++) {
+          const x = rand() * size;
+          const y = rand() * size;
+          ctx.strokeStyle = grey(200 + Math.floor(rand() * 55));
+          ctx.lineWidth = 1 + rand();
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + (rand() - 0.5) * 2, y - 2 - rand() * 3);
+          ctx.stroke();
+        }
+        break;
+      case 'sand':
+        // Ripples left by the current, and grains.
+        for (let row = 0; row < 9; row++) {
+          const y0 = (row / 9) * size;
+          ctx.strokeStyle = grey(row % 2 === 0 ? 255 : 212);
+          ctx.lineWidth = row % 2 === 0 ? 4 : 3;
+          ctx.beginPath();
+          for (let x = 0; x <= size; x += 4) {
+            // Whole waves across the tile, so it repeats without a seam.
+            const y = y0 + Math.sin((x / size) * Math.PI * 4 + row * 1.3) * 5;
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        for (let i = 0; i < 1400; i++) {
+          ctx.fillStyle = grey(205 + Math.floor(rand() * 50));
+          ctx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
+        }
+        break;
+      case 'concrete':
+        // Grit, a few cracks wandering across, and slab seams.
+        for (let i = 0; i < 2600; i++) {
+          ctx.fillStyle = grey(210 + Math.floor(rand() * 45));
+          ctx.fillRect(rand() * size, rand() * size, 2, 2);
+        }
+        ctx.strokeStyle = grey(150);
+        for (let c = 0; c < 5; c++) {
+          let x = rand() * size;
+          let y = rand() * size;
+          let a = rand() * Math.PI * 2;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          for (let k = 0; k < 9; k++) {
+            a += (rand() - 0.5) * 1.2;
+            x += Math.cos(a) * 9;
+            y += Math.sin(a) * 9;
+            ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = grey(222);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(1, 1, size - 2, size - 2);
+        break;
     }
   }
   const t = new THREE.CanvasTexture(canvas);
@@ -306,6 +456,8 @@ function groundMesh(
   world: World,
   field: ReturnType<typeof createGroundField>,
   texture: THREE.Texture,
+  metres: number,
+  mods: readonly ShaderMod[],
 ): THREE.Mesh {
   const b = world.bounds;
   const width = b.maxX - b.minX + GROUND_MARGIN * 2;
@@ -329,8 +481,10 @@ function groundMesh(
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const uv = geometry.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 3.5, pos.getZ(i) / 3.5);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, map: texture }));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / metres, pos.getZ(i) / metres);
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: texture });
+  if (mods.length > 0) installShaderMods(material, mods);
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.name = 'ground';
   return mesh;
@@ -415,6 +569,85 @@ function plain(world: World, color: number): THREE.Mesh {
   return mesh;
 }
 
+/** Dashed white lines down the middle of each street, skipping anything standing on it. */
+function laneLines(world: World, field: ReturnType<typeof createGroundField>): THREE.Mesh | null {
+  const dashes: THREE.BufferGeometry[] = [];
+  for (const path of field.paths) {
+    for (let i = 0; i + 1 < path.length; i++) {
+      const a = path[i];
+      const b = path[i + 1];
+      if (a === undefined || b === undefined) continue;
+      const x = (a.x + b.x) / 2;
+      const z = (a.z + b.z) / 2;
+      const cx = (world.bounds.minX + world.bounds.maxX) / 2;
+      const cz = (world.bounds.minZ + world.bounds.maxZ) / 2;
+      if (Math.hypot(x - cx, z - cz) < CLEARING_RADIUS + 2) continue;
+      if (x < world.bounds.minX + 1 || x > world.bounds.maxX - 1) continue;
+      if (z < world.bounds.minZ + 1 || z > world.bounds.maxZ - 1) continue;
+      const blocked = world.obstacles.some((o) =>
+        o.kind === 'circle'
+          ? Math.hypot(o.x - x, o.z - z) < o.radius + 0.8
+          : Math.abs(o.x - x) < o.halfWidth + 0.8 && Math.abs(o.z - z) < o.halfDepth + 0.8,
+      );
+      if (blocked) continue;
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      dashes.push(part(box(0.16, 0.02, 1.1), 0xfaf4e0, { at: [x, 0.012, z], rot: [0, yaw, 0] }));
+    }
+  }
+  if (dashes.length === 0) return null;
+  const mesh = new THREE.Mesh(
+    merge(dashes),
+    new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1 }),
+  );
+  mesh.receiveShadow = true;
+  mesh.name = 'lanes';
+  return mesh;
+}
+
+/** The edge of the play area, all the way round: reef rocks or road barriers. */
+function borderRing(world: World, kind: BorderKind, seed: number): THREE.InstancedMesh {
+  const model = BORDER_MODELS[kind];
+  const b = world.bounds;
+  const out = 1.2;
+  const places: { x: number; z: number; yaw: number; s: number }[] = [];
+  const side = (x0: number, z0: number, x1: number, z1: number, yaw: number): void => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.max(1, Math.round(len / model.spacing));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const h = hash01(i, Math.round(x0 + z0), seed);
+      places.push({
+        x: x0 + (x1 - x0) * t,
+        z: z0 + (z1 - z0) * t,
+        yaw: yaw + (h - 0.5) * 0.3,
+        s: 0.85 + h * 0.4,
+      });
+    }
+  };
+  side(b.minX - out, b.minZ - out, b.maxX + out, b.minZ - out, 0);
+  side(b.maxX + out, b.minZ - out, b.maxX + out, b.maxZ + out, Math.PI / 2);
+  side(b.maxX + out, b.maxZ + out, b.minX - out, b.maxZ + out, Math.PI);
+  side(b.minX - out, b.maxZ + out, b.minX - out, b.minZ - out, -Math.PI / 2);
+  const mesh = new THREE.InstancedMesh(
+    model.build(),
+    new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: model.flat }),
+    places.length,
+  );
+  places.forEach((p, i) => {
+    const sy = kind === 'reef' ? p.s : 1;
+    setInstance(
+      mesh,
+      i,
+      { x: p.x, z: p.z, yaw: p.yaw, sx: kind === 'reef' ? p.s : 1, sy, sz: kind === 'reef' ? p.s : 1 },
+      0,
+    );
+  });
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  mesh.name = `border:${kind}`;
+  return mesh;
+}
+
 const tmpMatrix = new THREE.Matrix4();
 const tmpQuat = new THREE.Quaternion();
 const tmpEuler = new THREE.Euler();
@@ -434,12 +667,14 @@ export function buildWorldView(world: World, cutout: CutoutUniforms): WorldView 
   group.name = 'world';
   const field = createGroundField(world, look.ground);
   const salt = field.salt;
+  const time: TimeUniform = { value: 0 };
+  const causticStrength = { value: look.caustics ? 0.26 : 0 };
 
   const sky = skyDome(look);
   group.add(sky);
   const cloudMesh = look.clouds ? clouds(salt) : null;
   if (cloudMesh !== null) group.add(cloudMesh);
-  if (look.horizon !== null) group.add(horizonHills(world, look.horizon, salt));
+  if (look.horizon !== null) group.add(horizonShapes(world, look.horizon, salt));
 
   group.add(
     new THREE.HemisphereLight(look.hemisphere.sky, look.hemisphere.ground, look.hemisphere.intensity),
@@ -448,16 +683,31 @@ export function buildWorldView(world: World, cutout: CutoutUniforms): WorldView 
   const toSun = new THREE.Vector3(-0.45, 0.8, 0.4).normalize();
   group.add(sun, sun.target);
 
-  const texture = detailTexture(salt);
-  group.add(groundMesh(world, field, texture));
+  const texture = detailTexture(look.detail.kind, salt);
+  group.add(
+    groundMesh(
+      world,
+      field,
+      texture,
+      look.detail.metres,
+      look.caustics ? [causticsMod(time, causticStrength)] : [],
+    ),
+  );
   if (look.outside.kind === 'sea') group.add(sea(world, look.outside));
   else group.add(plain(world, look.outside.color));
+  if (look.laneLines) {
+    const lanes = laneLines(world, field);
+    if (lanes !== null) group.add(lanes);
+  }
+  if (look.border !== null) group.add(borderRing(world, look.border, salt));
+
+  const culled: { set: CulledInstances; decor: boolean }[] = [];
 
   // Obstacles: one instanced mesh per model.
   const byLook = new Map<ObstacleLookId, InstanceTransform[]>();
   for (const o of world.obstacles) {
     if (![o.x, o.z, o.height].every(Number.isFinite)) continue;
-    const id = obstacleLook(o);
+    const id = obstacleLook(o, world.id);
     const list = byLook.get(id) ?? [];
     list.push(obstacleTransform(o, id));
     byLook.set(id, list);
@@ -466,18 +716,35 @@ export function buildWorldView(world: World, cutout: CutoutUniforms): WorldView 
   for (const [id, transforms] of byLook) {
     const model = OBSTACLE_MODELS[id];
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: model.flat });
-    applyCutout(material, cutout);
+    const mods: ShaderMod[] = [cutoutMod(cutout)];
+    if (model.palette !== null) mods.push(tintMaskMod());
+    if (model.sway > 0) mods.push(swayMod(time, model.sway));
+    installShaderMods(material, mods);
     const mesh = new THREE.InstancedMesh(model.build(), material, transforms.length);
     mesh.name = `obstacles:${id}`;
+    const keep = new Float32Array(transforms.length);
+    let reach = 1;
     transforms.forEach((t, i) => {
       setInstance(mesh, i, t, MODEL_FRAMES[id].shape === 'box' ? 0 : -0.05);
-      const v = 0.86 + hash01(Math.round(t.x * 100), Math.round(t.z * 100), 5) * 0.24;
-      mesh.setColorAt(i, tmpColor.setRGB(v, v, v));
+      const h = hash01(Math.round(t.x * 100), Math.round(t.z * 100), 5);
+      const v = 0.86 + h * 0.24;
+      const palette = model.palette;
+      if (palette !== null && palette.length > 0) {
+        const pick = hash01(Math.round(t.x * 10), Math.round(t.z * 10), 13);
+        tmpColor.setHex(palette[Math.floor(pick * palette.length) % palette.length] ?? 0xffffff);
+        tmpColor.multiplyScalar(0.92 + h * 0.12);
+      } else {
+        tmpColor.setRGB(v, v, v);
+      }
+      mesh.setColorAt(i, tmpColor);
+      keep[i] = 0;
+      reach = Math.max(reach, t.sx * 3, t.sz * 3, t.sy);
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     group.add(mesh);
+    culled.push({ set: cullInstances(mesh, keep, Math.min(12, reach)), decor: false });
     instancedMeshes++;
   }
 
@@ -489,16 +756,17 @@ export function buildWorldView(world: World, cutout: CutoutUniforms): WorldView 
     list.push(item);
     byKind.set(item.kind, list);
   }
-  const decorMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const decorFlat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   for (const [kind, items] of byKind) {
     for (const meshDef of DECOR_MODELS[kind].meshes) {
-      const mesh = new THREE.InstancedMesh(
-        meshDef.build(),
-        kind === 'pebble' || kind === 'rubble' ? decorFlat : decorMaterial,
-        items.length,
-      );
+      const material = new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        flatShading: kind === 'pebble' || kind === 'rubble' || kind === 'brick',
+      });
+      const sway = meshDef.sway ?? 0;
+      if (sway > 0) installShaderMods(material, [swayMod(time, sway)]);
+      const mesh = new THREE.InstancedMesh(meshDef.build(), material, items.length);
       mesh.name = `decor:${kind}`;
+      const keep = new Float32Array(items.length);
       items.forEach((item, i) => {
         setInstance(
           mesh,
@@ -514,25 +782,49 @@ export function buildWorldView(world: World, cutout: CutoutUniforms): WorldView 
           tmpColor.setRGB(v, v, v);
         }
         mesh.setColorAt(i, tmpColor);
+        keep[i] = hash01(Math.round(item.x * 37), Math.round(item.z * 37), 19);
       });
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       group.add(mesh);
+      culled.push({ set: cullInstances(mesh, keep, 1), decor: true });
       instancedMeshes++;
     }
   }
+
+  const ambience: Ambience | null =
+    look.ambience === null ? null : createAmbience(look.ambience, world, salt);
+  if (ambience !== null) group.add(ambience.group);
+
+  let detail: WorldDetail = { decorDensity: 1, drawDistance: Infinity, ambience: 1, caustics: true };
 
   return {
     group,
     sun,
     toSun,
-    update(camera, time) {
+    update(camera, t) {
+      time.value = t;
       sky.position.copy(camera.position);
-      if (cloudMesh !== null) cloudMesh.rotation.y = time * 0.004;
+      if (cloudMesh !== null) cloudMesh.rotation.y = t * 0.004;
+      for (const c of culled) {
+        c.set.refresh(
+          camera.position.x,
+          camera.position.z,
+          detail.drawDistance,
+          c.decor ? detail.decorDensity : 1,
+        );
+      }
+      ambience?.update(t, camera);
+    },
+    setDetail(next) {
+      detail = next;
+      causticStrength.value = look.caustics && next.caustics ? 0.26 : 0;
+      ambience?.setAmount(next.ambience);
     },
     stats: () => ({ obstacles: world.obstacles.length, decor: decor.length, instancedMeshes }),
     dispose() {
-      // Decor meshes share materials: dispose each once.
+      ambience?.dispose();
+      // Decor meshes may share materials: dispose each once.
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       group.traverse((obj) => {
