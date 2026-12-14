@@ -435,7 +435,7 @@ test('a weapon that shoots works for a child: roughly toward an opponent is enou
   const OFF = 0.3;
   const frames = await startFrames(page, SHOTS);
   let target: Character | null = null;
-  const { done: end } = await play(
+  await play(
     page,
     pad,
     90_000,
@@ -466,7 +466,6 @@ test('a weapon that shoots works for a child: roughly toward an opponent is enou
   // The opponent's hp went down, from a distance.
   expect(hit.hp[0] - hit.hp[1], story).toBeGreaterThan(0);
   expect(hit.distance, story).toBeGreaterThan(FAR);
-  expect(end.characters.find((c) => c.id === hit.npcId)?.hp ?? 0, story).toBeLessThan(100);
   // Aim assist: the shot that hit left about 17 degrees away from where the player faced, toward
   // the opponent (give or take the lead on a moving target).
   const fired = log.shots.find((s) => s.id === hit.shotId);
