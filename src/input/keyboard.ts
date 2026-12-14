@@ -24,6 +24,41 @@ export function keyAction(code: string): KeyAction | null {
   return Object.hasOwn(KEY_ACTIONS, code) ? (KEY_ACTIONS[code] ?? null) : null;
 }
 
+/**
+ * One-press commands for the laptop, besides moving and attacking: keys 1-6 pick a weapon
+ * (slot N is the weapon of tier N), Q / E switch to the weapon before / after the one in
+ * hand, M opens or closes the big map, Escape closes whatever is open.
+ */
+export type KeyCommand =
+  | { kind: 'weapon'; slot: number }
+  | { kind: 'cycleWeapon'; step: -1 | 1 }
+  | { kind: 'map' }
+  | { kind: 'close' };
+
+const KEY_COMMANDS: Readonly<Record<string, KeyCommand>> = {
+  Digit1: { kind: 'weapon', slot: 1 },
+  Digit2: { kind: 'weapon', slot: 2 },
+  Digit3: { kind: 'weapon', slot: 3 },
+  Digit4: { kind: 'weapon', slot: 4 },
+  Digit5: { kind: 'weapon', slot: 5 },
+  Digit6: { kind: 'weapon', slot: 6 },
+  Numpad1: { kind: 'weapon', slot: 1 },
+  Numpad2: { kind: 'weapon', slot: 2 },
+  Numpad3: { kind: 'weapon', slot: 3 },
+  Numpad4: { kind: 'weapon', slot: 4 },
+  Numpad5: { kind: 'weapon', slot: 5 },
+  Numpad6: { kind: 'weapon', slot: 6 },
+  KeyQ: { kind: 'cycleWeapon', step: -1 },
+  KeyE: { kind: 'cycleWeapon', step: 1 },
+  KeyM: { kind: 'map' },
+  Escape: { kind: 'close' },
+};
+
+/** The one-press command of a physical key, or null. Pure. */
+export function keyCommand(code: string): KeyCommand | null {
+  return Object.hasOwn(KEY_COMMANDS, code) ? (KEY_COMMANDS[code] ?? null) : null;
+}
+
 /** The stick that a set of held actions adds up to. Diagonals move at full speed, not faster. */
 export function stickFromKeys(held: ReadonlySet<KeyAction>): Stick {
   const x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
@@ -44,14 +79,21 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 }
 
-export function createKeyboard(target: Window): KeyboardSource {
+export function createKeyboard(target: Window, onCommand: (command: KeyCommand) => void): KeyboardSource {
   /** Physical keys held, so releasing ArrowUp does not stop W. */
   const down = new Map<string, KeyAction>();
   let attackLatched = false;
 
   const onKeyDown = (e: KeyboardEvent): void => {
+    if (isTypingTarget(e.target)) return;
+    const command = keyCommand(e.code);
+    if (command !== null) {
+      // One command per press: a held key does not repeat it.
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) onCommand(command);
+      return;
+    }
     const action = keyAction(e.code);
-    if (action === null || isTypingTarget(e.target)) return;
+    if (action === null) return;
     // Also keeps Space from scrolling or pressing a focused button.
     e.preventDefault();
     down.set(e.code, action);
