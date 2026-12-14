@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createFixedStepper } from '../../src/app/fixedStep';
 import { readLaunchOptions } from '../../src/app/launchOptions';
-import { nextScreen } from '../../src/app/screens';
-import { TICK_DT } from '../../src/sim';
+import { SCREEN_NAMES, nextScreen } from '../../src/app/screens';
+import type { ScreenEvent, ScreenName } from '../../src/app/screens';
+import { DEFAULT_OUTFIT, isLocalGameOver } from '../../src/app/sessionRules';
+import { OUTFIT_IDS, TICK_DT, createGame } from '../../src/sim';
+import type { GameEvent } from '../../src/sim';
 
 describe('fixed-step loop', () => {
   const make = () => createFixedStepper({ tickSeconds: TICK_DT, maxTicksPerFrame: 5, maxFrameSeconds: 0.25 });
@@ -36,22 +39,129 @@ describe('fixed-step loop', () => {
   });
 });
 
+/** Follows events from `start`, failing on the first one that is not allowed. */
+function walk(start: ScreenName, events: ScreenEvent[]): ScreenName[] {
+  const path: ScreenName[] = [start];
+  let current = start;
+  for (const event of events) {
+    const next = nextScreen(current, event);
+    if (next === null) throw new Error(`"${event}" is not allowed from "${current}"`);
+    path.push(next);
+    current = next;
+  }
+  return path;
+}
+
 describe('screen state machine', () => {
-  it('follows home -> play -> gameOver -> home', () => {
-    expect(nextScreen('home', 'start')).toBe('play');
-    expect(nextScreen('play', 'gameOver')).toBe('gameOver');
-    expect(nextScreen('gameOver', 'home')).toBe('home');
+  it('follows home -> selfie -> outfit -> world -> play -> gameOver -> home', () => {
+    expect(walk('home', ['start', 'next', 'next', 'play', 'gameOver', 'home'])).toEqual([
+      'home',
+      'selfie',
+      'outfit',
+      'world',
+      'play',
+      'gameOver',
+      'home',
+    ]);
+  });
+
+  it('has a back button on every setup screen, each going to the screen before', () => {
+    expect(nextScreen('selfie', 'back')).toBe('home');
+    expect(nextScreen('outfit', 'back')).toBe('selfie');
+    expect(nextScreen('world', 'back')).toBe('outfit');
+  });
+
+  it('lets a player leave a game for home (pause -> leave)', () => {
+    expect(nextScreen('play', 'home')).toBe('home');
   });
 
   it('refuses jumps that make no sense', () => {
     expect(nextScreen('home', 'gameOver')).toBeNull();
+    expect(nextScreen('home', 'play')).toBeNull();
+    expect(nextScreen('selfie', 'play')).toBeNull();
+    expect(nextScreen('outfit', 'play')).toBeNull();
     expect(nextScreen('gameOver', 'start')).toBeNull();
+    expect(nextScreen('gameOver', 'play')).toBeNull();
+    expect(nextScreen('gameOver', 'back')).toBeNull();
+    expect(nextScreen('play', 'back')).toBeNull();
     expect(nextScreen('error', 'start')).toBeNull();
   });
 
   it('can always get from an error back home', () => {
     expect(nextScreen('play', 'fatal')).toBe('error');
     expect(nextScreen('error', 'home')).toBe('home');
+  });
+
+  it('reaches every screen from home, and home from every screen', () => {
+    const events: ScreenEvent[] = ['start', 'next', 'back', 'play', 'gameOver', 'home', 'fatal'];
+    const reachable = new Set<ScreenName>(['home']);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const from of [...reachable]) {
+        for (const e of events) {
+          const to = nextScreen(from, e);
+          if (to !== null && !reachable.has(to)) {
+            reachable.add(to);
+            grew = true;
+          }
+        }
+      }
+    }
+    expect([...reachable].sort()).toEqual([...SCREEN_NAMES].sort());
+    for (const name of SCREEN_NAMES) {
+      const seen = new Set<ScreenName>([name]);
+      const queue = [name];
+      while (queue.length > 0) {
+        const from = queue.shift();
+        if (from === undefined) break;
+        for (const e of events) {
+          const to = nextScreen(from, e);
+          if (to !== null && !seen.has(to)) {
+            seen.add(to);
+            queue.push(to);
+          }
+        }
+      }
+      expect(seen.has('home')).toBe(true);
+    }
+  });
+});
+
+describe('game over', () => {
+  const over = (id: string): GameEvent => ({ type: 'gameOver', characterId: id });
+
+  it('ends the game only for the player on this device', () => {
+    expect(isLocalGameOver([over('p1')], 'p1')).toBe(true);
+    expect(isLocalGameOver([over('npc2')], 'p1')).toBe(false);
+    expect(isLocalGameOver([], 'p1')).toBe(false);
+    expect(
+      isLocalGameOver([{ type: 'knockout', attackerId: 'npc1', targetId: 'p1' }, over('npc1')], 'p1'),
+    ).toBe(false);
+  });
+
+  it('a new game after a game over starts from zero: no coins, no knock-outs, only the sword', () => {
+    // The app keeps only the profile (name, selfie, outfit) and builds the next game with
+    // createGame(), so nothing from the old GameState can leak into the new one.
+    const next = createGame({
+      seed: 3,
+      worldId: 'nature',
+      players: [{ name: 'אריאל', outfitId: 'cat' }],
+      npcCount: 3,
+    });
+    const me = next.characters[0];
+    expect(me).toMatchObject({
+      name: 'אריאל',
+      outfitId: 'cat',
+      coins: 0,
+      knockouts: 0,
+      inventory: ['sword'],
+    });
+    expect(me?.lives).toBe(3);
+  });
+
+  it('starts first-time players in an outfit that exists', () => {
+    expect(OUTFIT_IDS).toContain(DEFAULT_OUTFIT);
   });
 });
 

@@ -1,22 +1,93 @@
 /**
  * Every piece of interface text the player sees, in one place. Hebrew, short, simple words
- * for an 8-year-old. Address the player in a neutral way where Hebrew allows (plural
- * "נסו", or no verb at all).
+ * for an 8-year-old.
+ *
+ * Address the player without gender where Hebrew allows, and stay consistent:
+ * - buttons and instructions use the present plural ("מצלמים", "בוחרים", "ממשיכים"),
+ * - things that happened to the player use the past tense, which is spelled the same for a
+ *   boy and a girl ("נפלת", "ניצחת", "מצאת").
  *
  * Names of game content (weapons, outfits, worlds, NPC names) live next to their data in
  * src/sim/data/ as `nameHe`, because the sim and a future server need them too.
  */
+
+/**
+ * Wraps text in a left-to-right isolate, so "+5" stays "+5" inside a Hebrew sentence instead
+ * of turning into "5+".
+ */
+export function ltr(text: string): string {
+  return `⁦${text}⁩`;
+}
+
 export const STRINGS = {
   gameTitle: 'לשרוד באי',
+  common: {
+    back: 'חזרה',
+    next: 'ממשיכים',
+  },
   home: {
+    tagline: 'אוספים מטבעות ושורדים באי!',
+    start: 'מתחילים',
+    hello: (name: string): string => `היי ${name}!`,
+  },
+  selfie: {
+    title: 'התמונה והשם שלי',
+    photoAlt: 'התמונה שלי',
+    takePhoto: 'מצלמים תמונה',
+    shutter: 'צילום!',
+    cancel: 'ביטול',
+    retake: 'מצלמים שוב',
+    remove: 'מוחקים',
+    pickPhoto: 'בוחרים תמונה',
+    opening: 'פותחים את המצלמה…',
+    noPhotoHint: 'אפשר גם בלי תמונה',
+    privacy: 'התמונה נשמרת רק במכשיר הזה',
+    cameraDenied: 'המצלמה לא קיבלה אישור.',
+    cameraMissing: 'לא מצאנו מצלמה.',
+    cameraFailed: 'המצלמה לא נפתחה.',
+    fallbackHint: 'אפשר לבחור תמונה, או לשחק בלי.',
+    photoFailed: 'התמונה הזאת לא נפתחה. אפשר לנסות תמונה אחרת.',
+    notSaved: 'התמונה לא נשמרה במכשיר, אבל אפשר לשחק איתה עכשיו.',
     nameLabel: 'איך קוראים לך?',
     namePlaceholder: 'השם שלי',
-    start: 'התחל',
-    nameMissing: 'קודם כותבים שם',
+    /** Used when the name field is left empty. */
+    defaultName: 'שחקנית',
+  },
+  outfit: {
+    title: 'בוחרים בגד',
+    people: 'אנשים',
+    animals: 'חיות',
+  },
+  world: {
+    title: 'בוחרים עולם',
+    soon: 'בקרוב',
+    locked: 'העולם הזה עוד בבנייה. בקרוב!',
   },
   hud: {
     lives: 'חיים',
+    hp: 'כוח',
     coins: 'מטבעות',
+    knockouts: 'ניצחונות',
+    map: 'מפה של כל האי',
+    pause: 'הפסקה',
+  },
+  knockedOut: {
+    title: 'נפלת!',
+    body: 'חוזרים עוד רגע…',
+  },
+  toasts: {
+    knockout: (name: string): string => `ניצחת את ${name}!`,
+    coins: (amount: number): string => (amount === 1 ? `${ltr('+1')} מטבע` : `${ltr(`+${amount}`)} מטבעות`),
+    respawn: 'חזרת למשחק!',
+    weapon: (weaponName: string): string => `מצאת ${weaponName}!`,
+    teleport: 'מצאת טלפורט!',
+  },
+  pause: {
+    title: 'הפסקה',
+    question: 'יוצאים מהמשחק?',
+    note: 'אם יוצאים, המשחק הבא מתחיל מההתחלה.',
+    stay: 'ממשיכים לשחק',
+    leave: 'יוצאים',
   },
   controls: {
     joystick: 'ג׳ויסטיק: גוררים כדי ללכת',
@@ -24,10 +95,15 @@ export const STRINGS = {
   },
   gameOver: {
     title: 'נגמרו החיים!',
-    body: 'מתחילים מחדש: בלי מטבעות ובלי נשקים.',
-    coins: 'מטבעות שאספת',
-    knockouts: 'כמה ניצחת',
-    home: 'חזרה למסך הבית',
+    body: 'במשחק הבא מתחילים מחדש: בלי מטבעות ובלי נשקים.',
+    keeps: 'השם, התמונה והבגד נשארים.',
+    coins: 'מטבעות',
+    knockouts: 'ניצחונות',
+    home: 'חזרה הביתה',
+  },
+  rotate: {
+    title: 'מסובבים את המסך',
+    body: 'המשחק עובד כשהמסך לרוחב.',
   },
   errors: {
     noWebglTitle: 'אוי! המשחק לא נפתח',
