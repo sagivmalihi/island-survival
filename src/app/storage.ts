@@ -1,7 +1,8 @@
 /**
- * Local storage, on this device only. Everything personal (the name, the selfie) stays here
- * and is never sent anywhere: there is no network code in this game at all, and the e2e test
- * fails on any request other than same-origin static files.
+ * Local storage, on this device only. Everything personal (the name, the selfie) stays here,
+ * with the outfit choice and the outfits bought in the shop, and is never sent anywhere:
+ * there is no network code in this game at all, and the e2e test fails on any request other
+ * than same-origin static files.
  *
  * Storage can throw (Safari private mode, storage disabled, quota full), so every access is
  * guarded and the game works without it: it just forgets between visits.
@@ -17,6 +18,7 @@ const KEYS = {
   name: 'island-survival:player-name',
   selfie: 'island-survival:selfie',
   outfit: 'island-survival:outfit',
+  boughtOutfits: 'island-survival:bought-outfits',
 } as const;
 
 /** A 256x256 JPEG is about 20-40 kB as a data URL; anything far bigger is not ours. */
@@ -46,7 +48,28 @@ export type ProfileStore = {
   deleteSelfie(): void;
   loadOutfit(): OutfitId | null;
   saveOutfit(id: OutfitId): void;
+  /** Outfits bought in the shop (they survive a game over). Unknown ids are dropped. */
+  loadBoughtOutfits(): OutfitId[];
+  saveBoughtOutfits(ids: readonly OutfitId[]): void;
 };
+
+/** The outfit ids in a stored JSON list, known ids only, once each, in order. Never throws. */
+export function parseOutfitList(value: string | null): OutfitId[] {
+  if (value === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const ids: OutfitId[] = [];
+  for (const item of parsed as unknown[]) {
+    const id = OUTFIT_IDS.find((known) => known === item);
+    if (id !== undefined && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
 
 /**
  * A profile store over `getStorage()`, which may return null (no storage) or a storage that
@@ -113,6 +136,10 @@ export function createProfileStore(getStorage: () => StorageLike | null): Profil
     },
     saveOutfit(id) {
       write(KEYS.outfit, id);
+    },
+    loadBoughtOutfits: () => parseOutfitList(read(KEYS.boughtOutfits)),
+    saveBoughtOutfits(ids) {
+      write(KEYS.boughtOutfits, JSON.stringify(parseOutfitList(JSON.stringify(ids))));
     },
   };
 }

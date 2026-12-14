@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SELFIE_CHARS, cleanName, createProfileStore, isSelfieDataUrl } from '../../src/app/storage';
+import {
+  MAX_SELFIE_CHARS,
+  cleanName,
+  createProfileStore,
+  isSelfieDataUrl,
+  parseOutfitList,
+} from '../../src/app/storage';
 import type { StorageLike } from '../../src/app/storage';
 
 const SELFIE = `data:image/jpeg;base64,${'/9j/4AAQSkZJRgABAQ'.repeat(100)}==`;
@@ -140,6 +146,39 @@ describe('profile store', () => {
         store.saveName('אריאל');
         store.saveOutfit('cat');
         store.deleteSelfie();
+      }).not.toThrow();
+    }
+  });
+
+  it('keeps the outfits bought, across visits', () => {
+    const storage = memoryStorage();
+    const store = createProfileStore(() => storage);
+    expect(store.loadBoughtOutfits()).toEqual([]);
+    store.saveBoughtOutfits(['panda', 'princess']);
+    expect(createProfileStore(() => storage).loadBoughtOutfits()).toEqual(['panda', 'princess']);
+  });
+
+  it('drops unknown, repeated or damaged bought-outfit entries', () => {
+    expect(parseOutfitList(null)).toEqual([]);
+    expect(parseOutfitList('not json')).toEqual([]);
+    expect(parseOutfitList('{"panda":true}')).toEqual([]);
+    expect(parseOutfitList('["panda","spaceSuit",3,null,"panda","lion"]')).toEqual(['panda', 'lion']);
+    expect(parseOutfitList('["__proto__","toString"]')).toEqual([]);
+    const storage = memoryStorage();
+    storage.data.set('island-survival:bought-outfits', '["fox", "fox", "dragonfly"]');
+    expect(createProfileStore(() => storage).loadBoughtOutfits()).toEqual(['fox']);
+  });
+
+  it('never throws over the bought outfits when storage fails', () => {
+    for (const store of [
+      createProfileStore(() => null),
+      createProfileStore(() => {
+        throw new Error('localStorage is not available');
+      }),
+    ]) {
+      expect(store.loadBoughtOutfits()).toEqual([]);
+      expect(() => {
+        store.saveBoughtOutfits(['panda']);
       }).not.toThrow();
     }
   });
