@@ -5,7 +5,7 @@
  * taps on a menu or the map, and must not be lost to a hit landing in the same instant).
  *
  * The sim is the authority: a purchase it refuses (not enough coins, already owned, lives
- * full, not for sale), a switch to a weapon not owned, or a teleport without the item or
+ * full, not for sale: price 0), a switch to a weapon not owned, or a teleport without the item or
  * during its cooldown changes nothing and sends no event.
  *
  * Nothing here looks at Character.kind.
@@ -26,7 +26,9 @@ import type { Character, GameEvent, GameState, Intent, ShopItem, Vec2, WeaponId 
 
 /**
  * What `item` costs `c` right now, or null if `c` cannot buy it: a life only with fewer than
- * START_LIVES, a weapon or outfit only if not owned (a weapon with price 0 is never sold).
+ * START_LIVES, a weapon or outfit only if not owned. Anything with price 0 is never sold: the
+ * sword and the free outfits belong to everyone (a free outfit missing from `ownedOutfits`
+ * counts as owned, not as a purchase for 0 coins).
  */
 export function shopPrice(c: Character, item: ShopItem): number | null {
   switch (item.kind) {
@@ -36,8 +38,10 @@ export function shopPrice(c: Character, item: ShopItem): number | null {
       const price = weaponDef(item.weaponId).price;
       return price > 0 && !c.inventory.includes(item.weaponId) ? price : null;
     }
-    case 'outfit':
-      return c.ownedOutfits.includes(item.outfitId) ? null : outfitDef(item.outfitId).price;
+    case 'outfit': {
+      const price = outfitDef(item.outfitId).price;
+      return price > 0 && !c.ownedOutfits.includes(item.outfitId) ? price : null;
+    }
   }
 }
 

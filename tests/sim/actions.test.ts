@@ -186,6 +186,22 @@ describe('the shop: an outfit', () => {
     character(state, 'p1').coins = OUTFITS.superhero.price - 1;
     expectRefused(state, buying({ kind: 'outfit', outfitId: 'superhero' }));
   });
+
+  it('never sells a free outfit, owned or not: every player has the free ones', () => {
+    // A player set up with only the outfit it wears (the app normally passes every free one).
+    const state = emptyGame();
+    const p1 = character(state, 'p1');
+    expect(OUTFITS.unicorn.price).toBe(0);
+    expect(p1.ownedOutfits).not.toContain('unicorn');
+    p1.coins = 10;
+    expectRefused(state, buying({ kind: 'outfit', outfitId: 'unicorn' }));
+    // Owned already: refused as well.
+    p1.ownedOutfits.push('cat');
+    expectRefused(state, buying({ kind: 'outfit', outfitId: 'cat' }));
+    // Even with no coins at all (a price of 0 is not a purchase).
+    p1.coins = 0;
+    expectRefused(state, buying({ kind: 'outfit', outfitId: 'wolf' }));
+  });
 });
 
 describe('switching weapons (Intent.equip)', () => {
