@@ -36,7 +36,9 @@ export function deserialize(text: string): GameState {
   for (const key of ['characters', 'pickups', 'projectiles'] as const) {
     if (!Array.isArray(value[key])) throw new Error(`deserialize: ${key} must be an array`);
   }
-  if (!isRecord(value.world)) throw new Error('deserialize: world must be an object');
+  for (const key of ['world', 'spawner'] as const) {
+    if (!isRecord(value[key])) throw new Error(`deserialize: ${key} must be an object`);
+  }
   return value as GameState;
 }
 

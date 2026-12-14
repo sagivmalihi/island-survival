@@ -111,14 +111,32 @@ export type World = {
 export type CharacterKind = 'player' | 'npc';
 
 /**
+ * What the brain is doing: walking about (and fetching coins it sees), going after a foe,
+ * or backing off from one.
+ */
+export type BrainMode = 'wander' | 'chase' | 'retreat';
+
+/**
  * Memory of the AI brain that drives this character whenever step() gets no Intent for it.
  * Every character has one, so a human who drops out can be taken over by the AI.
+ * Only the brain writes it (and step() resets it when the character respawns).
  */
 export type BrainMemory = {
   /** Where the brain is currently walking to, or null if it has not chosen yet. */
   target: Vec2 | null;
   /** Tick at which the brain picks a new target even if it has not arrived. */
   nextThinkTick: number;
+  mode: BrainMode;
+  /** The character it is chasing or backing off from, or null. */
+  foeId: CharacterId | null;
+  /** 'chase': it only starts moving at this tick (reaction time). 'retreat': it stops then. */
+  modeUntilTick: number;
+  /** Earliest tick for its next swing (NPCs pause between swings). */
+  nextSwingTick: number;
+  /** Radians added to the true direction of its foe: NPCs approach and aim imperfectly. */
+  aimError: number;
+  /** Tick at which it next looks around for foes and coins. */
+  nextLookTick: number;
 };
 
 export type Character = {
@@ -145,11 +163,26 @@ export type Character = {
   cooldownTicks: number;
   /** False while knocked out and waiting to respawn. Dead characters ignore their Intent. */
   alive: boolean;
-  /** While !alive: ticks until respawn. 0 while alive. */
+  /**
+   * 0 while alive. While !alive: ticks until it comes back; with no lives left, ticks until
+   * its poof is over and it is out for good (then it stays 0, and an NPC is cleared away).
+   */
   respawnTicks: number;
   /** Has picked up the teleport item, so Intent.teleportTo works. */
   hasTeleport: boolean;
   brain: BrainMemory;
+  /**
+   * Ticks of hit-stun left. While above 0 the character ignores its Intent (no moving, no
+   * attacking) and slides along `knockback`.
+   */
+  stunTicks: number;
+  /** Knock-back velocity in metres per second while stunned; {0, 0} otherwise. */
+  knockback: Vec2;
+  /**
+   * Ticks of spawn protection left: nothing can hurt the character while above 0. Set when it
+   * (re)appears; attacking ends it early. Render can show a shield or a blink.
+   */
+  protectedTicks: number;
 };
 
 export type CoinPickup = { id: EntityId; kind: 'coin'; position: Vec2; amount: number };
@@ -172,6 +205,23 @@ export type Projectile = {
 };
 
 /**
+ * What keeps the world full: the game never ends by itself, so computer characters who are
+ * out for good are replaced, and coins are topped up (src/sim/population.ts, pickups.ts).
+ */
+export type Spawner = {
+  /** How many computer characters the world keeps (GameConfig.npcCount). */
+  npcTarget: number;
+  /** Number of the next NPC id ('npc' + number). Ids are never reused. */
+  nextNpcNumber: number;
+  /** Ticks until the next replacement NPC appears; 0 when none is on the way. */
+  npcTicks: number;
+  /** How many coins the world keeps lying around (from the world table). */
+  coinTarget: number;
+  /** Ticks until the next coin appears; 0 when none is on the way. */
+  coinTicks: number;
+};
+
+/**
  * The whole game, as one plain JSON-serializable object. step() advances it one tick.
  * Two GameStates that serialize to the same string behave identically forever after,
  * given the same intents.
@@ -186,10 +236,15 @@ export type GameState = {
   /** Next free EntityId for pickups and projectiles. */
   nextEntityId: EntityId;
   world: World;
-  /** All characters, players and NPCs, in a stable order. Order matters for determinism. */
+  /**
+   * All characters, players and NPCs, in a stable order. Order matters for determinism.
+   * New NPCs are appended (event 'spawn'); NPCs out for good are removed (event 'despawn').
+   * Players are never removed.
+   */
   characters: Character[];
   pickups: Pickup[];
   projectiles: Projectile[];
+  spawner: Spawner;
 };
 
 /** One player joining a new game. */
@@ -204,7 +259,10 @@ export type GameConfig = {
   worldId: WorldId;
   /** Human players. They get ids 'p1', 'p2', … in this order. */
   players: PlayerSetup[];
-  /** Computer characters to add. They get ids 'npc1', 'npc2', … */
+  /**
+   * Computer characters to add. They get ids 'npc1', 'npc2', … The world keeps this many:
+   * one that is out for good is replaced by a fresh one (higher number) after a while.
+   */
   npcCount: number;
 };
 
@@ -224,8 +282,18 @@ export type GameEvent =
   /** A character collected a pickup. */
   | { type: 'pickup'; characterId: CharacterId; pickup: Pickup }
   | { type: 'teleport'; characterId: CharacterId; from: Vec2; to: Vec2 }
+  /** A knocked-out character with lives left came back (full hp, spawn protection). */
   | { type: 'respawn'; characterId: CharacterId }
   /** A character lost its last life. For a human on this device, the UI goes to game over. */
-  | { type: 'gameOver'; characterId: CharacterId };
+  | { type: 'gameOver'; characterId: CharacterId }
+  /** A new character joined the game (a replacement NPC). It is now in state.characters. */
+  | { type: 'spawn'; characterId: CharacterId }
+  /** A character that was out for good was removed from state.characters. Drop its view. */
+  | { type: 'despawn'; characterId: CharacterId }
+  /**
+   * A character got a weapon it did not own (it beat someone who had it, or picked it up).
+   * `equipped` is true if it switched to it because it is better (higher tier).
+   */
+  | { type: 'weaponGained'; characterId: CharacterId; weaponId: WeaponId; equipped: boolean };
 
 export type GameEventType = GameEvent['type'];

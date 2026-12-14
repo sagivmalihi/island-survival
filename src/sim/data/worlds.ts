@@ -40,6 +40,8 @@ export type WorldDef = {
   circles: { count: number; radius: NumberRange; height: NumberRange; look: CircleLook };
   /** Axis-aligned box obstacles (rocks, wrecks, buildings). */
   boxes: { count: number; halfSize: NumberRange; height: NumberRange; look: BoxLook };
+  /** Coins kept lying around the world; missing ones come back over time. */
+  coinTarget: number;
   /** Forest layout on top of the scattered obstacles, or null for a plain scatter. */
   forest: ForestDef | null;
 };
@@ -53,6 +55,8 @@ export const WORLDS = {
     spawnClearRadius: 8,
     circles: { count: 24, radius: { min: 0.4, max: 0.9 }, height: { min: 4, max: 8 }, look: 'tree' },
     boxes: { count: 14, halfSize: { min: 0.7, max: 2 }, height: { min: 0.6, max: 1.6 }, look: 'rock' },
+    // One coin per ~360 square metres: walking in any direction finds one within seconds.
+    coinTarget: 40,
     forest: {
       clearings: { count: 8, radius: { min: 6, max: 10 } },
       clearingGap: 8,
@@ -68,6 +72,7 @@ export const WORLDS = {
     spawnClearRadius: 7,
     circles: { count: 18, radius: { min: 0.6, max: 1.6 }, height: { min: 1, max: 3 }, look: 'coral' },
     boxes: { count: 10, halfSize: { min: 1, max: 2.5 }, height: { min: 1, max: 2.5 }, look: 'wreck' },
+    coinTarget: 24,
     forest: null,
   },
   city: {
@@ -76,6 +81,7 @@ export const WORLDS = {
     spawnClearRadius: 7,
     circles: { count: 6, radius: { min: 0.3, max: 0.5 }, height: { min: 2, max: 4 }, look: 'post' },
     boxes: { count: 20, halfSize: { min: 2, max: 4.5 }, height: { min: 3, max: 10 }, look: 'building' },
+    coinTarget: 24,
     forest: null,
   },
 } as const satisfies Record<string, WorldDef>;

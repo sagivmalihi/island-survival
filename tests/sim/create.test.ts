@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CHARACTER_RADIUS,
   MAX_HP,
+  NPC_LIVES,
   OUTFITS,
+  SPAWN_PROTECTION_TICKS,
   START_LIVES,
   STARTING_WEAPON,
   WORLD_IDS,
@@ -26,11 +28,13 @@ describe('createGame', () => {
     expect(state.tick).toBe(0);
   });
 
-  it('starts every character with full hp, 3 lives, no coins and the sword', () => {
+  it('starts every character with full hp, no coins, the sword and spawn protection', () => {
     const state = newGame();
     for (const c of state.characters) {
       expect(c.hp).toBe(MAX_HP);
-      expect(c.lives).toBe(START_LIVES);
+      expect(c.lives).toBe(c.kind === 'player' ? START_LIVES : NPC_LIVES);
+      expect(c.protectedTicks).toBe(SPAWN_PROTECTION_TICKS);
+      expect(c.stunTicks).toBe(0);
       expect(c.coins).toBe(0);
       expect(c.knockouts).toBe(0);
       expect(c.weaponId).toBe(STARTING_WEAPON);
