@@ -5,7 +5,7 @@
  * recorder, two fingers on the glass and a steering loop.
  */
 import { writeFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { test } from '@playwright/test';
 import type { CDPSession, Page } from '@playwright/test';
 import type { Character, GameState, Vec2 } from '../src/sim/types';
 
@@ -315,7 +315,8 @@ export type Frames = {
    * Writes <dir>/<name>.png: the first frame painted at or after `since` (Date.now()
    * ms) that shows `probe` within `windowMs`, or simply the first frame after `since` if
    * `probe` is null. If no frame showed it, a plain screenshot instead (and a note in the
-   * report); the assertions never depend on pictures.
+   * report). It never fails and never waits more than about 5 s for frames plus 15 s for the
+   * screenshot: the assertions never depend on pictures.
    */
   save(name: string, since: number, probe: Probe | null, windowMs?: number): Promise<void>;
   stop(): Promise<void>;
@@ -340,6 +341,23 @@ export async function frameShows(page: Page, png: string, probe: Probe): Promise
   );
 }
 
+/**
+ * Checks `check` every `intervalMs` until it holds (true) or `timeoutMs` has passed (false).
+ * Unlike `expect.poll`, running out of time is an answer, not a failure.
+ */
+export async function waitUntil(
+  check: () => boolean | Promise<boolean>,
+  timeoutMs: number,
+  intervalMs = 100,
+): Promise<boolean> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    if (await check()) return true;
+    if (Date.now() > end) return false;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
+
 export async function startFrames(page: Page, dir: string): Promise<Frames> {
   const cdp = await page.context().newCDPSession(page);
   const frames: { at: number; data: string }[] = [];
@@ -358,25 +376,24 @@ export async function startFrames(page: Page, dir: string): Promise<Frames> {
       const last = probe === null ? Infinity : since + windowMs + 1000;
       // Wait for the recording to pass the moment we want, but never fail on it: a still screen
       // (the game-over card) paints no new frames, and the frames already recorded may do.
-      await expect
-        .poll(() => frames.at(-1)?.at ?? 0, { timeout: 5_000 })
-        .toBeGreaterThan(probe === null ? since : last)
-        .catch(() => undefined);
+      await waitUntil(() => (frames.at(-1)?.at ?? 0) > (probe === null ? since : last), 5_000);
       for (const frame of frames.filter((f) => f.at >= since && f.at <= last)) {
-        if (probe === null || (await frameShows(page, frame.data, probe))) {
+        const shows = probe === null || (await frameShows(page, frame.data, probe).catch(() => false));
+        if (shows) {
           writeFileSync(path, Buffer.from(frame.data, 'base64'));
           return;
         }
       }
-      test.info().annotations.push({
-        type: 'picture',
-        description: `${name}: no frame showed it; a plain screenshot`,
-      });
-      await page.screenshot({ path });
+      // Pictures never fail a test: a screenshot of a busy page can time out.
+      const plain = await page
+        .screenshot({ path, timeout: 15_000 })
+        .then(() => 'a plain screenshot')
+        .catch((error: unknown) => `no picture (${String(error).split('\n')[0] ?? ''})`);
+      test.info().annotations.push({ type: 'picture', description: `${name}: no frame showed it; ${plain}` });
     },
     async stop() {
-      await cdp.send('Page.stopScreencast');
-      await cdp.detach();
+      await cdp.send('Page.stopScreencast').catch(() => undefined);
+      await cdp.detach().catch(() => undefined);
     },
   };
 }
