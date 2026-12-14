@@ -144,3 +144,67 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   keeps owned outfits across a game over (as decided above for bought outfits).
 - **2026-12-14: Teleport stays with the player once found, with a cooldown between jumps
   (`teleportCooldownTicks`), until game over.** To be confirmed with Arielle.
+- **2026-12-14: Phase 2 weapon numbers (sim balance pass; supersedes the placeholders).**
+  Damage / time between attacks / reach: sword 25 / 0.5 s / 1.8 m, 120-degree arc (unchanged);
+  hammer 35 / 0.73 s / 2.1 m, 100-degree arc; bow 25 / 0.7 s / 16 m, arrows at 20 m/s; wand
+  17 / 0.3 s / 12 m, sparks at 16 m/s; rifle 34 / 0.6 s / 24 m, bullets at 40 m/s; bazooka 50 /
+  1.2 s / 20 m, rockets at 14 m/s, 3 m blast. Best time to knock someone out (every hit lands):
+  1.5, 1.5, 2.1, 1.5, 1.2, 1.2 s. Why: each feels different (a slow heavy push, dodgeable
+  arrows, a spray of weak sparks, a far fast rifle, a slow rocket for groups); higher tiers win
+  mostly by reach and safety, not by speed, and nothing knocks out in under 1.2 s, so whoever is
+  hit always has time to run, teleport or hit back.
+- **2026-12-14: Shots fly straight** and hit the first other living character in their path;
+  obstacles and the world's edge stop them; at the end of their range they vanish (no
+  `projectileHit`). A rocket bursts where it hits, or at the end of its range. A knocked-out
+  shooter's shots in flight still land and still credit it.
+- **2026-12-14: No self-damage.** A rocket never hurts its own shooter; spawn protection
+  shields from blasts as from swords. Blast damage falls off linearly from full at the centre to
+  40% at 3 m (a direct hit always does full damage); walls do not shield from a blast (simpler,
+  and a child would not expect it).
+- **2026-12-14: Aim assist, the same for everyone:** a shot goes towards the best-placed
+  opponent within range, within 35 degrees either side of facing and in clear view, leading a
+  moving target by half its travel; otherwise straight ahead. Why: a child on a touch screen
+  cannot aim precisely; NPCs get their imperfect aim from their brain, not from the rule.
+- **2026-12-14: Knock-back grows with damage:** 0.8 m for 25 damage (as Phase 1), at most
+  1.6 m, so the hammer (1.1 m) and the bazooka (1.6 m) push hardest.
+- **2026-12-14: Weapons lying around:** 3 in each world, one more every 40 s while fewer; never
+  the sword; odds hammer 35%, bow 30%, wand 17%, rifle 12%, bazooka 6%. One teleport lies
+  around, back 60 s after it is taken. Something a character cannot use (a weapon it owns, a
+  second teleport) stays on the ground for others.
+- **2026-12-14: Computer characters get better weapons as a game goes on.** A newcomer carries
+  a better weapon (besides the sword) with a chance of 15% at the start, plus 6 points a minute,
+  at most 60% (from minute 8); the wand fades in over minutes 1-3, the rifle 3-5, the bazooka
+  5-7. Expected newcomer mix (sword/hammer/bow/wand/rifle/bazooka): minute 0 86/10/4/0/0/0%,
+  minute 4 61/15/13/8/3/0%, minute 8 on 40/21/18/11/7/4%. It depends only on the tick, so it is
+  deterministic. Measured over 72 fifteen-minute games: 21% of newcomers armed in minutes 0-2,
+  45% in minutes 4-6, about 60% from minute 8; the first bazookas in minutes 4-6.
+- **2026-12-14: NPCs wear any of the 17 outfits** (supersedes "NPCs wear only free outfits").
+- **2026-12-14: Switching weapons (`Intent.equip`)** to any owned weapon is instant, with the
+  `equip` event; the new weapon is ready 0.2 s later (`EQUIP_DELAY_TICKS`), and a switch never
+  shortens a cooldown already running (no faster bazooka by switching back and forth).
+- **2026-12-14: Teleport rules:** 8 s between jumps (`TELEPORT_COOLDOWN_TICKS`); a point
+  outside the map is pulled inside; a point on an obstacle moves to the nearest free spot;
+  arriving ends any knock-back. NPCs never teleport, switch weapons or shop. Buying, switching
+  and teleporting work during hit-stun (a tap is never lost to a hit), not while knocked out.
+- **2026-12-14: Shop prices:** a life 40 coins (only with fewer than 3 lives), hammer 15, bow
+  30, wand 45, rifle 70, bazooka 100; outfits unchanged at 20-60 (390 for all ten, a
+  collection over several games). The sword is never sold. Measured with a bot that always
+  fights and saves up (8 seeds per world, 15 minutes): it earns 5-27 coins a minute (median
+  about 12; less in the city, where it fights more), buys its first item after a median of
+  0.6 min in the forest and the reef and 1.6 min in the city (at most 8.6 min), and bought the
+  bazooka after 5-14 minutes when no fight had given it one first. A lost life costs about three
+  minutes of coins, so buying it back is a real choice.
+- **2026-12-14: NPC brain with a weapon that shoots:** it keeps 4-9 m away (backing off when
+  closer), waits 1.2-2.2 s between shots (2.5-4 s with the bazooka), and aims up to 64 degrees
+  off (76 with the bazooka; the aim assist corrects only within 35), so it hits about half its
+  shots at someone standing still. It also notices, from up to 14 m, someone aiming a shooting
+  weapon at it, so a sniper draws a reply. Measured: a human driven by the same brain is out
+  after a median 1.9-2.7 min; one standing still after 3.5-5.7 min (forest 3.7, reef 5.7, city
+  3.5); the always-attacking bot above (perfect aim, no reaction time) was never out in 15
+  minutes in any world. A child should land between those.
+- **2026-12-14: The underwater world is a reef, the city an abandoned city, both 120 m like the
+  forest.** Reef: 8 sandy clearings (spawn points), a few wrecks, about 20 coral clumps, 12
+  seaweed forests and lone rocks. City: 5x5 blocks with 7-9.5 m streets, a plaza at the centre
+  and 3 more (spawn points), buildings (30% ruined, with broken walls), 18 cars, street lamps,
+  barrels and crates. Every obstacle keeps at least 1.2 m from every other and from the edge,
+  so every free spot can be reached (a flood-fill test checks it for each world).
