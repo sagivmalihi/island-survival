@@ -235,3 +235,18 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   and 3 more (spawn points), buildings (30% ruined, with broken walls), 18 cars, street lamps,
   barrels and crates. Every obstacle keeps at least 1.2 m from every other and from the edge,
   so every free spot can be reached (a flood-fill test checks it for each world).
+
+- **2026-12-14: Free outfits are never sold.** Price 0 means everyone owns it (like the sword):
+  the app gives every player all free outfits in `PlayerSetup`, and step() refuses
+  `Intent.buy` for any price-0 outfit, owned or not, so a free outfit missing from
+  `ownedOutfits` counts as owned instead of selling for 0 coins.
+- **2026-12-14: Nothing lies within 3 m of a spawn point or a living character when it appears**
+  (`PICKUP_SPAWN_CLEARANCE`), at the start of a game and when coins and items are topped up, so
+  nobody gets a pickup for free on the first tick or on coming back.
+- **2026-12-14: Losing the last life keeps the play screen up 2.5 s** (`GAME_OVER_DELAY_SECONDS`,
+  counted in ticks) with "נגמרו החיים!" over the game, the sim still running and the player's
+  input ignored; then the game-over card. The child sees the last poof and the empty hearts.
+- **2026-12-14: A message stays up 2.5-6 s, longer for more text (a hint at least 4 s), one at a
+  time;** a plain coin count never cuts short a win or a hint. Over the shop or the big map it
+  sits at the bottom, clear of the title, the coins and the close button, and opening either
+  clears the message on screen.
