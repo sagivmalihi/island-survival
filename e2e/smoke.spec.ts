@@ -118,9 +118,11 @@ async function colourCount(page: Page, locator: Locator): Promise<number> {
 }
 
 /**
- * Number of near-white pixels (all channels >= 240) inside a box of `locator`, given as
+ * Number of light, near-white pixels (all channels >= 200) inside a box of `locator`, given as
  * fractions of its width and height. The player's badge has a white plate; in the follow
- * view nothing else just above the player's head is that white (sky and fog are blue).
+ * view nothing else just above the player's head is that light (sky and fog are blue). At
+ * 200 rather than pure white, the plate still counts on a phone, where it is a few pixels
+ * tall and its edges and letters blend into it.
  */
 async function whitePixels(
   page: Page,
@@ -143,7 +145,7 @@ async function whitePixels(
       const data = ctx.getImageData(x, y, w, h).data;
       let count = 0;
       for (let i = 0; i + 2 < data.length; i += 4) {
-        if ((data[i] ?? 0) >= 240 && (data[i + 1] ?? 0) >= 240 && (data[i + 2] ?? 0) >= 240) count++;
+        if ((data[i] ?? 0) >= 200 && (data[i + 1] ?? 0) >= 200 && (data[i + 2] ?? 0) >= 200) count++;
       }
       return count;
     },
@@ -153,6 +155,14 @@ async function whitePixels(
 
 /** Where the local player's badge is in the follow view: centred, just above the head. */
 const BADGE_BOX = { x0: 0.38, y0: 0.38, x1: 0.62, y1: 0.5 };
+
+/**
+ * Light pixels the badge must show: 300 on the iPad's 820 px tall screen, scaled with the
+ * square of the screen height (the 3D camera's field of view is vertical, so the badge's size
+ * on screen follows the height). Measured with seed 7: about 3 times this on the iPad
+ * (918), the phone (202) and the laptop (1112), and 0 elsewhere in the box.
+ */
+const BADGE_MIN_PIXELS = Math.round(300 * (DEVICE.height / DEVICES.ipad.height) ** 2);
 
 type Rgb = [number, number, number];
 
@@ -359,7 +369,7 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   // The player's badge (white plate, selfie, name, hp bar) floats above the character.
   await expect
     .poll(() => whitePixels(page, page.getByTestId('game-canvas'), BADGE_BOX), { timeout: 30_000 })
-    .toBeGreaterThan(300);
+    .toBeGreaterThan(BADGE_MIN_PIXELS);
   await expectFits(page);
   await shot(page, '10-play');
 
