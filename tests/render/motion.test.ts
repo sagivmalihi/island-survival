@@ -22,7 +22,20 @@ import {
   snapToLightTexels,
   updateFollowRig,
 } from '../../src/render/cameraMath';
-import { burstDuration, hitBurst, particleAt, poofBurst, sparkleBurst } from '../../src/render/particles';
+import {
+  bubbleTrail,
+  burstDuration,
+  celebrationBurst,
+  explosionBurst,
+  hitBurst,
+  impactBurst,
+  muzzleBurst,
+  particleAt,
+  poofBurst,
+  sparkleBurst,
+  swirlBurst,
+} from '../../src/render/particles';
+import type { Particle } from '../../src/render/particles';
 
 describe('sword swing', () => {
   it('starts and ends at rest, and is at rest outside the swing', () => {
@@ -203,6 +216,13 @@ describe('particles', () => {
       ...poofBurst(0, 1, 0, 1),
       ...hitBurst(0, 1, 0, 2),
       ...sparkleBurst(0, 1, 0, 3, [0xffd700]),
+      ...explosionBurst(0, 0, 2.5, 4),
+      ...swirlBurst(0, 0, 5, [0xc08cff], 'vanish'),
+      ...swirlBurst(0, 0, 6, [0xc08cff], 'appear'),
+      ...muzzleBurst(0, 1, 0, 1, 0, 7, [0xffffff], true),
+      ...impactBurst(0, 1, 0, 8, [0xffffff], true),
+      ...celebrationBurst(0, 1, 0, 9, [0xff5f97]),
+      ...bubbleTrail(0, 1.8, 0, 10),
     ]) {
       expect(particleAt(p, p.delay - 0.01)).toBeNull();
       expect(particleAt(p, p.delay + p.life + 1e-9)).toBeNull();
@@ -220,6 +240,79 @@ describe('particles', () => {
       const f = particleAt(p, p.delay);
       expect(f?.x).toBeCloseTo(p.x, 9);
       expect(f?.z).toBeCloseTo(p.z, 9);
+    }
+  });
+});
+
+describe('weapon effects', () => {
+  /** How far from (x, z) a burst's particles get, over their whole lives. */
+  const reach = (burst: readonly Particle[], x: number, z: number): number => {
+    let r = 0;
+    for (const p of burst) {
+      for (let k = 0; k <= 10; k++) {
+        const f = particleAt(p, p.delay + (p.life * k) / 10.001);
+        if (f !== null && f.scale > 0.01) r = Math.max(r, Math.hypot(f.x - x, f.z - z) + f.scale / 2);
+      }
+    }
+    return r;
+  };
+
+  it('sizes an explosion by its splash radius', () => {
+    const big = explosionBurst(3, -2, 2.5, 1);
+    const small = explosionBurst(3, -2, 1, 1);
+    expect(reach(big, 3, -2)).toBeGreaterThan(reach(small, 3, -2) * 1.6);
+    // Roughly as wide as the splash: a child sees who was caught in it.
+    expect(reach(big, 3, -2)).toBeGreaterThan(2.5 * 0.8);
+    expect(reach(big, 3, -2)).toBeLessThan(2.5 * 2);
+    expect(big.some((p) => p.shape === 'ring')).toBe(true);
+    expect(big.filter((p) => p.shape === 'puff').length).toBeGreaterThanOrEqual(12);
+  });
+
+  it('keeps an explosion cartoon: clouds and stars, never fire red', () => {
+    for (const p of explosionBurst(0, 0, 2.5, 3)) {
+      const r = (p.color >> 16) & 255;
+      const g = (p.color >> 8) & 255;
+      // Light and warm at most: no deep red or orange-red flames.
+      expect(r + g).toBeGreaterThan(380);
+    }
+  });
+
+  it('copes with a broken radius', () => {
+    for (const radius of [Number.NaN, -3, 0, Infinity]) {
+      const burst = explosionBurst(0, 0, radius, 1);
+      expect(burst.length).toBeGreaterThan(0);
+      for (const p of burst) expect(Number.isFinite(p.size)).toBe(true);
+    }
+  });
+
+  it('swirls in at the start of a teleport and out at its end', () => {
+    const vanish = swirlBurst(0, 0, 1, [0xc08cff], 'vanish');
+    const appear = swirlBurst(0, 0, 1, [0xc08cff], 'appear');
+    expect(appear.some((p) => p.shape === 'ring')).toBe(true);
+    for (const p of [...vanish, ...appear]) {
+      if (p.shape === 'spark') expect(p.orbit).toBeDefined();
+    }
+    // Vanishing sparks rise, appearing ones come down.
+    const rising = (burst: readonly Particle[]): boolean =>
+      burst.filter((p) => p.shape === 'spark').every((p) => p.vy > 0);
+    expect(rising(vanish)).toBe(true);
+    expect(rising(appear)).toBe(false);
+  });
+
+  it('flashes at the muzzle along the aim, smoke only when asked', () => {
+    const shot = muzzleBurst(0, 1, 0, 0, 1, 1, [0xffffff], false);
+    const rocket = muzzleBurst(0, 1, 0, 0, 1, 1, [0xffffff], true);
+    expect(rocket.length).toBeGreaterThan(shot.length);
+    const sparks = shot.filter((p) => p.shape === 'spark');
+    expect(sparks.length).toBeGreaterThan(0);
+    for (const p of sparks) expect(p.vz).toBeGreaterThan(0);
+  });
+
+  it('makes bubbles rise', () => {
+    for (const p of bubbleTrail(0, 1.8, 0, 2)) {
+      const start = particleAt(p, p.delay + 0.01);
+      const later = particleAt(p, p.delay + p.life * 0.9);
+      expect(later?.y ?? 0).toBeGreaterThan(start?.y ?? 0);
     }
   });
 });

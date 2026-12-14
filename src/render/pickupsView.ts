@@ -1,26 +1,28 @@
 /**
- * Things lying in the world and shots in flight: spinning, bobbing gold coins (one instanced
- * mesh for all of them), glowing items for weapon and teleport pickups, and a generic glowing
- * bolt for every projectile. Synced with GameState every frame, so pickups and projectiles
- * that appear or disappear mid-game just show up or go away.
+ * Things lying in the world: spinning, bobbing gold coins (one instanced mesh for all of
+ * them), weapon pickups that show the actual weapon turning in a golden glow, and the teleport:
+ * a floating magic crystal with stars circling it over a turning rune ring. Synced with
+ * GameState every frame, so pickups that appear or disappear mid-game just show up or go away.
  */
 import * as THREE from 'three';
 import type { EntityId, GameState, Pickup, WeaponId } from '../sim';
-import { buildWeapon } from './characterModels';
+import { WEAPON_LOOKS, buildWeapon } from './characterModels';
+import { glowTexture } from './effectsView';
 import { cyl, merge, part } from './geometry';
 import { hash01 } from './hash';
 
 type ItemKind = Exclude<Pickup['kind'], 'coin'>;
 
 /** Glow colour of each item kind. Keyed by kind, so a new pickup kind needs a look here. */
-const ITEM_GLOW: Record<ItemKind, { glow: number; orb: number }> = {
-  weapon: { glow: 0xffd84a, orb: 0xffe680 },
-  teleport: { glow: 0xb06bff, orb: 0xd6a8ff },
+const ITEM_GLOW: Record<ItemKind, number> = {
+  weapon: 0xffd84a,
+  teleport: 0xb06bff,
 };
 
 const COIN_HEIGHT = 0.6;
-const ITEM_HEIGHT = 0.9;
-const PROJECTILE_HEIGHT = 1.0;
+const ITEM_HEIGHT = 0.95;
+/** Longest side of a weapon lying as a pickup, metres: bigger than held, to see it from afar. */
+const WEAPON_PICKUP_SIZE = 1.25;
 
 export type PickupsView = {
   readonly group: THREE.Group;
@@ -37,22 +39,37 @@ function coinGeometry(): THREE.BufferGeometry {
   ]);
 }
 
-function glowTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (ctx !== null) {
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
+/** A little five-pointed star, flat, for the stars circling the teleport crystal. */
+function smallStar(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const r = i % 2 === 0 ? 0.09 : 0.04;
+    if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
   }
-  const t = new THREE.CanvasTexture(canvas);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false });
+  g.center();
+  return g;
+}
+
+/** A flat ring with eight notches, like a ring of runes on the ground. */
+function runeRing(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [
+    part(new THREE.RingGeometry(0.62, 0.7, 40), 0xffffff, { rot: [-Math.PI / 2, 0, 0] }),
+    part(new THREE.RingGeometry(0.44, 0.48, 32), 0xffffff, { rot: [-Math.PI / 2, 0, 0] }),
+  ];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    parts.push(
+      part(new THREE.CircleGeometry(0.05, 4), 0xffffff, {
+        at: [Math.sin(a) * 0.57, 0, Math.cos(a) * 0.57],
+        rot: [-Math.PI / 2, 0, a],
+      }),
+    );
+  }
+  return merge(parts);
 }
 
 export function createPickupsView(): PickupsView {
@@ -87,125 +104,133 @@ export function createPickupsView(): PickupsView {
 
   // ---- items (weapon, teleport) ----
   const glowTex = keep(glowTexture());
-  const orbGeo = keep(new THREE.IcosahedronGeometry(0.22, 1));
-  const ringGeo = keep(new THREE.TorusGeometry(0.42, 0.03, 6, 32));
-  const itemMaterials = new Map<string, THREE.Material>();
   const haloMaterials = new Map<ItemKind, THREE.SpriteMaterial>();
-  const material = (key: string, make: () => THREE.Material): THREE.Material => {
-    let m = itemMaterials.get(key);
+  const halo = (kind: ItemKind): THREE.SpriteMaterial => {
+    let m = haloMaterials.get(kind);
     if (m === undefined) {
-      m = keep(make());
-      itemMaterials.set(key, m);
-    }
-    return m;
-  };
-  const weaponGeos = new Map<WeaponId, THREE.BufferGeometry>();
-  const weaponGeo = (id: WeaponId): THREE.BufferGeometry => {
-    let g = weaponGeos.get(id);
-    if (g === undefined) {
-      g = keep(buildWeapon(id));
-      weaponGeos.set(id, g);
-    }
-    return g;
-  };
-
-  type ItemView = { root: THREE.Group; spinner: THREE.Object3D; ring: THREE.Object3D; phase: number };
-  const items = new Map<EntityId, ItemView>();
-
-  const makeItem = (p: Exclude<Pickup, { kind: 'coin' }>): ItemView => {
-    const look = ITEM_GLOW[p.kind];
-    const root = new THREE.Group();
-    let haloMaterial = haloMaterials.get(p.kind);
-    if (haloMaterial === undefined) {
-      haloMaterial = keep(
+      m = keep(
         new THREE.SpriteMaterial({
           map: glowTex,
-          color: look.glow,
+          color: ITEM_GLOW[kind],
           transparent: true,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
         }),
       );
-      haloMaterials.set(p.kind, haloMaterial);
+      haloMaterials.set(kind, m);
     }
-    const halo = new THREE.Sprite(haloMaterial);
-    halo.scale.setScalar(1.5);
-    root.add(halo);
-    let spinner: THREE.Object3D;
-    if (p.kind === 'weapon') {
-      const mesh = new THREE.Mesh(
-        weaponGeo(p.weaponId),
-        material('weapon', () => new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x403010 })),
-      );
-      mesh.rotation.set(-Math.PI / 2 + 0.4, 0, 0);
-      mesh.position.y = -0.3;
-      mesh.castShadow = true;
-      spinner = new THREE.Group();
-      spinner.add(mesh);
-    } else {
-      spinner = new THREE.Mesh(
-        orbGeo,
-        material(
-          `orb:${p.kind}`,
-          () =>
-            new THREE.MeshLambertMaterial({
-              color: look.orb,
-              emissive: look.glow,
-              emissiveIntensity: 0.6,
-              flatShading: true,
-            }),
-        ),
-      );
-    }
-    root.add(spinner);
-    const ring = new THREE.Mesh(
-      ringGeo,
-      material(
-        `ring:${p.kind}`,
-        () => new THREE.MeshBasicMaterial({ color: look.glow, transparent: true, opacity: 0.8 }),
-      ),
-    );
-    root.add(ring);
-    group.add(root);
-    return { root, spinner, ring, phase: hash01(p.id, 7) * Math.PI * 2 };
+    return m;
   };
-
-  // ---- projectiles ----
-  const boltGeo = keep(new THREE.CapsuleGeometry(0.07, 0.5, 3, 8));
-  boltGeo.rotateX(Math.PI / 2);
-  const boltMat = keep(new THREE.MeshBasicMaterial({ color: 0xfff3a6 }));
-  const boltGlowMat = keep(
-    new THREE.MeshBasicMaterial({
-      color: 0xffb02e,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+  const weaponMaterial = keep(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x4a3a14 }));
+  const weaponRingMaterial = keep(
+    new THREE.MeshBasicMaterial({ color: ITEM_GLOW.weapon, transparent: true, opacity: 0.85 }),
+  );
+  const weaponRingGeo = keep(new THREE.TorusGeometry(0.5, 0.03, 6, 36));
+  const crystalGeo = keep(new THREE.OctahedronGeometry(0.22, 0));
+  crystalGeo.scale(1, 1.7, 1);
+  const crystalMaterial = keep(
+    new THREE.MeshLambertMaterial({
+      color: 0xd9b8ff,
+      emissive: 0x7a3fd8,
+      emissiveIntensity: 0.75,
+      flatShading: true,
     }),
   );
-  let boltCapacity = 0;
-  let bolts: THREE.InstancedMesh | null = null;
-  let boltGlow: THREE.InstancedMesh | null = null;
-  const ensureBolts = (n: number): [THREE.InstancedMesh, THREE.InstancedMesh] => {
-    if (bolts !== null && boltGlow !== null && n <= boltCapacity) return [bolts, boltGlow];
-    for (const m of [bolts, boltGlow]) {
-      if (m !== null) {
-        group.remove(m);
-        m.dispose();
+  const crystalCoreMaterial = keep(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const coreGeo = keep(new THREE.OctahedronGeometry(0.09, 0));
+  coreGeo.scale(1, 1.7, 1);
+  const starGeo = keep(smallStar());
+  const starMaterial = keep(new THREE.MeshBasicMaterial({ color: 0xfff27a }));
+  const runeGeo = keep(runeRing());
+  const runeMaterial = keep(
+    new THREE.MeshBasicMaterial({
+      color: 0xc08cff,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    }),
+  );
+
+  /** A weapon's model, turned for show and centred on its middle, so it spins in place. */
+  type WeaponModel = { geometry: THREE.BufferGeometry; offset: THREE.Vector3; scale: number };
+  const weaponModels = new Map<WeaponId, WeaponModel>();
+  const weaponModel = (id: WeaponId): WeaponModel => {
+    let m = weaponModels.get(id);
+    if (m === undefined) {
+      const geometry = keep(buildWeapon(id));
+      const [rx, ry, rz] = WEAPON_LOOKS[id].display;
+      geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+      geometry.computeBoundingBox();
+      const offset = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      geometry.boundingBox?.getCenter(offset).negate();
+      geometry.boundingBox?.getSize(size);
+      const longest = Math.max(0.1, size.x, size.y, size.z);
+      m = { geometry, offset, scale: WEAPON_PICKUP_SIZE / longest };
+      weaponModels.set(id, m);
+    }
+    return m;
+  };
+
+  type ItemView = {
+    root: THREE.Group;
+    spinner: THREE.Object3D;
+    ring: THREE.Object3D;
+    extra: THREE.Object3D | null;
+    phase: number;
+  };
+  const items = new Map<EntityId, ItemView>();
+
+  const makeItem = (p: Exclude<Pickup, { kind: 'coin' }>): ItemView => {
+    const root = new THREE.Group();
+    root.name = `pickup:${p.kind}`;
+    const glow = new THREE.Sprite(halo(p.kind));
+    root.add(glow);
+    const spinner = new THREE.Group();
+    root.add(spinner);
+    let ring: THREE.Object3D;
+    let extra: THREE.Object3D | null = null;
+    switch (p.kind) {
+      case 'weapon': {
+        glow.scale.setScalar(1.9);
+        const model = weaponModel(p.weaponId);
+        const mesh = new THREE.Mesh(model.geometry, weaponMaterial);
+        mesh.position.copy(model.offset);
+        mesh.castShadow = true;
+        spinner.scale.setScalar(model.scale);
+        spinner.add(mesh);
+        ring = new THREE.Mesh(weaponRingGeo, weaponRingMaterial);
+        root.add(ring);
+        break;
+      }
+      case 'teleport': {
+        glow.scale.setScalar(1.7);
+        const crystal = new THREE.Mesh(crystalGeo, crystalMaterial);
+        crystal.castShadow = true;
+        spinner.add(crystal, new THREE.Mesh(coreGeo, crystalCoreMaterial));
+        // Three stars circling the crystal.
+        const stars = new THREE.Group();
+        for (let i = 0; i < 3; i++) {
+          const star = new THREE.Mesh(starGeo, starMaterial);
+          const a = (i / 3) * Math.PI * 2;
+          star.position.set(Math.sin(a) * 0.48, Math.sin(a * 2) * 0.12, Math.cos(a) * 0.48);
+          stars.add(star);
+        }
+        root.add(stars);
+        extra = stars;
+        // The rune ring lies on the ground under it.
+        ring = new THREE.Mesh(runeGeo, runeMaterial);
+        ring.position.y = -ITEM_HEIGHT + 0.04;
+        ring.renderOrder = 2;
+        root.add(ring);
+        break;
       }
     }
-    boltCapacity = Math.max(32, Math.ceil(n * 1.5));
-    bolts = new THREE.InstancedMesh(boltGeo, boltMat, boltCapacity);
-    boltGlow = new THREE.InstancedMesh(boltGeo, boltGlowMat, boltCapacity);
-    for (const m of [bolts, boltGlow]) {
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.frustumCulled = false;
-      m.count = 0;
-      group.add(m);
-    }
-    return [bolts, boltGlow];
+    group.add(root);
+    return { root, spinner, ring, extra, phase: hash01(p.id, 7) * Math.PI * 2 };
   };
-  const previous = new Map<EntityId, { x: number; z: number }>();
 
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
@@ -215,11 +240,10 @@ export function createPickupsView(): PickupsView {
 
   return {
     group,
-    captureBeforeTick(state) {
-      previous.clear();
-      for (const p of state.projectiles) previous.set(p.id, { x: p.position.x, z: p.position.z });
+    captureBeforeTick() {
+      // Pickups do not move between ticks.
     },
-    update(state, alpha, time) {
+    update(state, _alpha, time) {
       // Coins.
       let coinCount = 0;
       for (const p of state.pickups) if (p.kind === 'coin') coinCount++;
@@ -246,13 +270,20 @@ export function createPickupsView(): PickupsView {
           view = makeItem(p);
           items.set(p.id, view);
         }
-        view.root.position.set(
-          p.position.x,
-          ITEM_HEIGHT + Math.sin(time * 2 + view.phase) * 0.1,
-          p.position.z,
-        );
+        const bob = Math.sin(time * 2 + view.phase) * 0.1;
+        view.root.position.set(p.position.x, ITEM_HEIGHT + bob, p.position.z);
         view.spinner.rotation.y = time * 1.8 + view.phase;
-        view.ring.rotation.set(Math.PI / 2 + Math.sin(time * 1.3 + view.phase) * 0.35, 0, time * 0.7);
+        switch (p.kind) {
+          case 'weapon':
+            view.ring.rotation.set(Math.PI / 2 + Math.sin(time * 1.3 + view.phase) * 0.35, 0, time * 0.7);
+            break;
+          case 'teleport':
+            view.ring.position.y = -ITEM_HEIGHT - bob + 0.04;
+            view.ring.rotation.y = -time * 0.9;
+            view.ring.scale.setScalar(1 + Math.sin(time * 3 + view.phase) * 0.06);
+            if (view.extra !== null) view.extra.rotation.y = time * 2.4 + view.phase;
+            break;
+        }
       }
       coinMesh.count = i;
       coinMesh.visible = i > 0;
@@ -263,33 +294,11 @@ export function createPickupsView(): PickupsView {
           items.delete(id);
         }
       }
-
-      // Projectiles, drawn between their last two tick positions.
-      const [boltMesh, glowMesh] = ensureBolts(state.projectiles.length);
-      let b = 0;
-      for (const p of state.projectiles) {
-        if (!Number.isFinite(p.position.x) || !Number.isFinite(p.position.z)) continue;
-        const prev = previous.get(p.id);
-        const x = prev === undefined ? p.position.x : prev.x + (p.position.x - prev.x) * alpha;
-        const z = prev === undefined ? p.position.z : prev.z + (p.position.z - prev.z) * alpha;
-        const yaw = Math.atan2(p.velocity.x, p.velocity.z);
-        quat.setFromEuler(euler.set(0, Number.isFinite(yaw) ? yaw : 0, 0));
-        matrix.compose(pos.set(x, PROJECTILE_HEIGHT, z), quat, scale.setScalar(1));
-        boltMesh.setMatrixAt(b, matrix);
-        matrix.compose(pos, quat, scale.set(2.2, 2.2, 1.3));
-        glowMesh.setMatrixAt(b, matrix);
-        b++;
-      }
-      for (const m of [boltMesh, glowMesh]) {
-        m.count = b;
-        m.visible = b > 0;
-        if (b > 0) m.instanceMatrix.needsUpdate = true;
-      }
     },
     dispose() {
       for (const view of items.values()) view.root.removeFromParent();
       items.clear();
-      for (const m of [coins, bolts, boltGlow]) m?.dispose();
+      coins?.dispose();
       for (const d of disposables) d.dispose();
       group.removeFromParent();
     },
