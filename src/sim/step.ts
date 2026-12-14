@@ -1,8 +1,12 @@
 import { decideIntent } from './ai';
 import { CHARACTER_RADIUS, FACING_DEADZONE, MOVE_SPEED, TICK_DT } from './constants';
 import { resolveAgainstWorld } from './collision';
-import { weaponDef } from './data/weapons';
+import { resolveAttacks, slide } from './combat';
+import { noNegativeZero } from './geometry';
 import { sanitizeIntent } from './intent';
+import { updateRespawns } from './life';
+import { collectPickups, topUpCoins } from './pickups';
+import { updatePopulation } from './population';
 import type { Character, CharacterId, GameEvent, GameState, Intent } from './types';
 
 /** Intents for one tick, keyed by character id. Missing ids are driven by the AI. */
@@ -14,16 +18,24 @@ function moveCharacter(state: GameState, c: Character, intent: Intent): void {
   c.position.x += intent.moveX * MOVE_SPEED * TICK_DT;
   c.position.z += intent.moveZ * MOVE_SPEED * TICK_DT;
   if (speed > FACING_DEADZONE) {
-    c.facing = Math.atan2(intent.moveX, intent.moveZ);
+    c.facing = noNegativeZero(Math.atan2(intent.moveX, intent.moveZ));
   }
   resolveAgainstWorld(c.position, CHARACTER_RADIUS, state.world);
 }
 
-function attack(c: Character, intent: Intent, events: GameEvent[]): void {
-  if (!intent.attack || c.cooldownTicks > 0) return;
-  c.cooldownTicks = weaponDef(c.weaponId).cooldownTicks;
-  events.push({ type: 'attack', characterId: c.id, weaponId: c.weaponId });
-  // Combat rules (who gets hit, damage, knock-outs, coins) are not built yet.
+/**
+ * Counts down the character's cooldown and hit-stun and moves it: along its Intent, or,
+ * while in hit-stun, along its knock-back. Returns whether it may act (swing) this tick.
+ */
+function advanceCharacter(state: GameState, c: Character, intent: Intent): boolean {
+  if (!c.alive) return false;
+  if (c.cooldownTicks > 0) c.cooldownTicks -= 1;
+  if (c.stunTicks > 0) {
+    slide(state, c);
+    return false;
+  }
+  moveCharacter(state, c, intent);
+  return true;
 }
 
 /**
@@ -37,24 +49,41 @@ function attack(c: Character, intent: Intent, events: GameEvent[]): void {
  *   change what a brain sees.
  * - Returns the events of this tick, for render/audio/UI. The sim never reads them back.
  *
+ * Order within a tick:
+ *   1. upkeep: knocked-out characters count down and come back (life.ts); computer
+ *      characters out for good are cleared away and replaced (population.ts); coins are
+ *      topped up (pickups.ts);
+ *   2. every Intent is decided (brains for characters without one);
+ *   3. timers count down, characters move (or slide back while in hit-stun);
+ *   4. swings and hits, all at once (combat.ts);
+ *   5. living characters collect the pickups they stand on;
+ *   6. spawn protection counts down (after the hits, so it covers exactly
+ *      SPAWN_PROTECTION_TICKS ticks, the one the character appears in included).
+ *
  * Deterministic: the same state and the same intents always give the same result.
  */
 export function step(state: GameState, intents: IntentMap): GameEvent[] {
   const events: GameEvent[] = [];
+
+  updateRespawns(state, events);
+  updatePopulation(state, events);
+  topUpCoins(state);
 
   const decided = state.characters.map((c) => {
     const supplied = Object.hasOwn(intents, c.id) ? intents[c.id] : undefined;
     return sanitizeIntent(supplied ?? decideIntent(state, c.id));
   });
 
-  state.characters.forEach((c, i) => {
+  const ready = state.characters.map((c, i) => {
     const intent = decided[i];
-    if (intent === undefined || !c.alive) return;
-    if (c.cooldownTicks > 0) c.cooldownTicks -= 1;
-    moveCharacter(state, c, intent);
-    attack(c, intent, events);
-    // Not built yet: teleport (intent.teleportTo), pickups, projectiles, respawn, game over.
+    return intent !== undefined && advanceCharacter(state, c, intent);
   });
+
+  resolveAttacks(state, decided, ready, events);
+  collectPickups(state, events);
+  for (const c of state.characters) {
+    if (c.protectedTicks > 0) c.protectedTicks -= 1;
+  }
 
   state.tick += 1;
   return events;

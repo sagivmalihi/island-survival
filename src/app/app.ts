@@ -169,6 +169,7 @@ export function startApp(root: HTMLElement, win: Window): void {
       playerName: profile.name,
       outfitId: profile.outfit,
       seed: launch.seed ?? Math.floor(Math.random() * 2 ** 31),
+      npcCount: launch.npcCount,
       worldId,
       onGameOver: showGameOver,
     });

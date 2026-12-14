@@ -309,7 +309,7 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   const errors = watchErrors(page);
   const network = watchNetwork(page, baseURL);
   await recordCameraStreams(page);
-  await page.goto('/?seed=7');
+  await page.goto('/?seed=7&npcs=0');
 
   // Home: Hebrew, right-to-left, one big start button.
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -510,7 +510,7 @@ test('camera denied: a friendly message, then a picked photo, centre-cropped', a
     navigator.mediaDevices.getUserMedia = () =>
       Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
   });
-  await page.goto('/?seed=7');
+  await page.goto('/?seed=7&npcs=0');
   await press(page.getByTestId('start-button'));
   await press(page.getByTestId('take-photo'));
   await expect(page.getByTestId('photo-notice')).toContainText(STRINGS.selfie.cameraDenied);

@@ -18,6 +18,8 @@ export type PlaySessionOptions = {
   playerName: string;
   outfitId: OutfitId;
   seed: number;
+  /** Computer characters; null for the normal number. */
+  npcCount: number | null;
   worldId: WorldId;
   onGameOver: (player: Character) => void;
 };
@@ -31,7 +33,7 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
     seed: options.seed,
     worldId: options.worldId,
     players: [{ name: options.playerName, outfitId: options.outfitId }],
-    npcCount: NPC_COUNT,
+    npcCount: options.npcCount ?? NPC_COUNT,
   });
   const local = state.characters[0];
   if (local === undefined) throw new Error('createGame returned no player');

@@ -66,3 +66,48 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   same for a boy and a girl.
 - **2026-12-14: "Turn the screen" only on screens up to 600 px wide held upright** (phones). An
   iPad held upright still plays.
+
+- **2026-12-14: Phase 1 rules (src/sim). Every number is a named constant in
+  `src/sim/constants.ts`, the weapon/world tables, or `src/sim/ai/fighter.ts`.** Measured with
+  6 NPCs in the forest over 12 seeds each: a player who stands still is out after a median
+  of 4 min (1.7 to 7.3); a bot that walks at the nearest opponent and taps attack lasts a
+  median of 4.6 min and wins about 10 fights per game; an AI-driven player lasts 2.7 min.
+- **2026-12-14: Sword fights last four hits.** 25 damage of 100 hp, a swing every 0.5 s at
+  most, reach 1.8 m to the target's edge, a 120-degree arc (wide, so a child steering with a
+  touch stick hits what she walks toward). Swings in one tick land together, whatever the
+  character order. A hit stuns for 0.2 s and pushes the target 0.8 m back, so hits read on
+  screen.
+- **2026-12-14: Spawn protection is 2 s, and attacking ends it**, so nobody is hit the moment
+  they appear and nobody fights from behind it.
+- **2026-12-14: A knock-out gives the winner 5 coins** (five coins' worth from the ground) and
+  takes one life from the loser, who comes back after 3 s with full hp, at least 12 m from
+  everyone (in a clearing if one is free), facing the nearest character. At 0 lives the
+  character is out for good; a player stays in the list, out, for the game-over screen.
+- **2026-12-14: Beat someone and you get a copy of their weapon.** The loser keeps theirs.
+  The new weapon is equipped automatically only if its `tier` (weapon table) is higher than the
+  one in hand, so beating a sword holder never swaps a better weapon away. Weapons are kept
+  across lives (lost only at game over, with everything else).
+- **2026-12-14: NPCs have 1 life; the world keeps `npcCount` of them.** An NPC that is out is
+  cleared away when its poof is over (3 s, event `despawn`) and a fresh one with a new id
+  appears 5 s later (event `spawn`), 25 m or more from every player. `src/sim/population.ts`
+  and `createGame` are the only sim code that reads `Character.kind`
+  (`tests/sim/kindRule.test.ts` checks). Suggested `npcCount` for the 120 m forest: 6 (about
+  5 of them are up at any moment).
+- **2026-12-14: NPCs fight everyone, but a child wins.** They notice others within 9 m,
+  react after 0.4 to 0.8 s, chase at 80% of full speed (a child at full stick gets away),
+  swing every 0.9 to 1.6 s with an aim error that misses about a quarter of the time, back off
+  after 30% of swings, may run when at 35 hp or less, and leave someone be a quarter of the
+  times they notice them. Wandering, they head for where someone is 35% of the time (everyone
+  sees the map), so a player who stands still still meets opponents.
+- **2026-12-14: Coins: 40 lying in the forest (one per ~360 square metres), 24 in the smaller
+  worlds, worth 1 each; one missing coin comes back every 1.5 s**, always where a character can
+  stand. The measured bot picks up about 13 coins a minute.
+- **2026-12-14: The nature world is a 120 x 120 m forest:** 9 clearings (the centre one and 8
+  more; their centres are spawn points), about 24 dense clumps of broadleaf trees and pines,
+  scattered lone trees, bushes and rocks, about 210 obstacles. Obstacles keep 1.2 m apart and
+  from the edge, wider than a character, so every free spot is reachable (a flood-fill test
+  proves it). Obstacles carry a `look` ('tree', 'pine', 'bush', 'rock'; 'coral'/'wreck' and
+  'post'/'building' in the other worlds) for the renderer. NPCs start 15 m or more from the
+  centre: a calm first few seconds.
+- **2026-12-14: No health regeneration for now.** The numbers above already give minutes per
+  game; regeneration is a lever if Arielle finds it too hard.

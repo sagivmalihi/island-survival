@@ -167,11 +167,17 @@ describe('game over', () => {
 
 describe('launch options', () => {
   it('reads seed and world from the URL', () => {
-    expect(readLaunchOptions('?seed=42&world=city')).toEqual({ seed: 42, worldId: 'city' });
+    expect(readLaunchOptions('?seed=42&world=city&npcs=0')).toEqual({
+      seed: 42,
+      worldId: 'city',
+      npcCount: 0,
+    });
+    expect(readLaunchOptions('?npcs=99').npcCount).toBe(20);
   });
 
   it('ignores junk', () => {
-    expect(readLaunchOptions('?seed=abc&world=moon')).toEqual({ seed: null, worldId: null });
-    expect(readLaunchOptions('')).toEqual({ seed: null, worldId: null });
+    const none = { seed: null, worldId: null, npcCount: null };
+    expect(readLaunchOptions('?seed=abc&world=moon&npcs=-3')).toEqual(none);
+    expect(readLaunchOptions('')).toEqual(none);
   });
 });
