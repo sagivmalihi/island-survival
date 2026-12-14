@@ -700,6 +700,25 @@ function buildUnicorn(): CharacterParts {
   );
 }
 
+// PHASE2-PLACEHOLDER: a shop outfit drawn as a free outfit's model with its vertex colours
+// multiplied by `tint`, until it gets a model of its own. Delete once nothing uses it.
+function tinted(build: () => CharacterParts, tint: number): OutfitLook {
+  return {
+    build() {
+      const p = build();
+      const t = new THREE.Color(tint);
+      // A pair of arms or legs may share one geometry: tint each geometry once.
+      const geometries = new Set([p.torso, p.head, p.armL, p.armR, p.legL, p.legR, p.tail, p.wingL, p.wingR]);
+      for (const g of geometries) {
+        if (!g?.hasAttribute('color')) continue;
+        const c = g.getAttribute('color');
+        for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * t.r, c.getY(i) * t.g, c.getZ(i) * t.b);
+      }
+      return p;
+    },
+  };
+}
+
 export const OUTFIT_LOOKS: Record<OutfitId, OutfitLook> = {
   dress: { build: buildDress },
   pantsShirt: { build: buildPantsShirt },
@@ -708,6 +727,16 @@ export const OUTFIT_LOOKS: Record<OutfitId, OutfitLook> = {
   cat: { build: buildCat },
   dragon: { build: buildDragon },
   unicorn: { build: buildUnicorn },
+  princess: tinted(buildDress, 0xffd0ff), // PHASE2-PLACEHOLDER
+  pirate: tinted(buildPantsShirt, 0xc08060), // PHASE2-PLACEHOLDER
+  ninja: tinted(buildPantsShirt, 0x505060), // PHASE2-PLACEHOLDER
+  astronaut: tinted(buildKnight, 0xf0f0ff), // PHASE2-PLACEHOLDER
+  superhero: tinted(buildPantsShirt, 0xff6060), // PHASE2-PLACEHOLDER
+  bunny: tinted(buildCat, 0xfff0f0), // PHASE2-PLACEHOLDER
+  panda: tinted(buildCat, 0xb0b0b0), // PHASE2-PLACEHOLDER
+  fox: tinted(buildWolf, 0xffa060), // PHASE2-PLACEHOLDER
+  penguin: tinted(buildCat, 0x6070a0), // PHASE2-PLACEHOLDER
+  lion: tinted(buildWolf, 0xffd070), // PHASE2-PLACEHOLDER
 };
 
 // ---------- weapons ----------
@@ -717,6 +746,8 @@ export const OUTFIT_LOOKS: Record<OutfitId, OutfitLook> = {
  * weapon gets the sword, a shooting weapon a chunky generic launcher. Give a weapon its own
  * model by switching on its WeaponId here.
  */
+// PHASE2-PLACEHOLDER: hammer, bow, wand, rifle and bazooka need their own models (a
+// Record<WeaponId, ...> here would make typecheck catch the next weapon).
 export function buildWeapon(weaponId: WeaponId): THREE.BufferGeometry {
   const kind = weaponDef(weaponId).attack.kind;
   switch (kind) {

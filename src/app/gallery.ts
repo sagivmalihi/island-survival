@@ -23,6 +23,7 @@
 import { createGalleryRenderer } from '../render';
 import type { CameraShot, GalleryRenderer, RenderStats } from '../render';
 import {
+  FREE_OUTFIT_IDS,
   HIT_STUN_TICKS,
   MAX_HP,
   OUTFIT_IDS,
@@ -212,14 +213,16 @@ function stageGrid(stage: HTMLElement, columns: number, rows: number): void {
 function outfitsScene(stage: HTMLElement, selfie: string): Scene {
   stageGrid(stage, 1, 2);
   const spacing = 3;
+  // PHASE2-PLACEHOLDER: the free outfits only, until the shop outfits have their own models.
+  const shown = FREE_OUTFIT_IDS;
   const row = (kind: CharacterKind, prefix: string): Character[] =>
-    OUTFIT_IDS.map((id, i) =>
+    shown.map((id, i) =>
       character(
         `${prefix}${String(i + 1)}`,
         kind,
         outfitDef(id).nameHe,
         id,
-        (i - (OUTFIT_IDS.length - 1) / 2) * spacing,
+        (i - (shown.length - 1) / 2) * spacing,
         0,
         0,
       ),

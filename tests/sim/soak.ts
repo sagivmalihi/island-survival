@@ -34,7 +34,7 @@ export function newSoakGame(seed: number): GameState {
   return createGame({
     seed,
     worldId: 'nature',
-    players: [{ name: 'בודקת', outfitId: 'unicorn' }],
+    players: [{ name: 'בודקת', outfitId: 'unicorn', ownedOutfits: ['unicorn'] }],
     npcCount: SOAK_NPCS,
   });
 }

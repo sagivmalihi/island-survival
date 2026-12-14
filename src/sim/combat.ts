@@ -73,7 +73,9 @@ function findHits(state: GameState, swingers: readonly Character[]): Hit[] {
         }
         break;
       case 'projectile':
-        // Shots in flight come with the bow, rifle and bazooka (a later phase).
+        // TODO(Phase 2, sim agent: projectiles): fire a Projectile into state.projectiles,
+        // move it each tick, emit 'projectileHit' and, with splashRadius > 0, 'explosion'.
+        // Until then a projectile weapon only emits 'attack'.
         break;
     }
   }

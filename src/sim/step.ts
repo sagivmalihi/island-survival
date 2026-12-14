@@ -74,6 +74,10 @@ export function step(state: GameState, intents: IntentMap): GameEvent[] {
     return sanitizeIntent(supplied ?? decideIntent(state, c.id));
   });
 
+  // TODO(Phase 2, sim agent: shop, weapon switching and teleport): apply Intent.buy
+  // ('purchase' event), Intent.equip ('equip' event) and Intent.teleportTo with
+  // Character.teleportCooldownTicks. Until then step() ignores these Intent fields.
+
   const ready = state.characters.map((c, i) => {
     const intent = decided[i];
     return intent !== undefined && advanceCharacter(state, c, intent);

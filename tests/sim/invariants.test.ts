@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { MAX_HP, RESPAWN_TICKS, cloneState } from '../../src/sim';
-import type { GameState, WeaponId } from '../../src/sim';
+import type { GameState, OutfitId, WeaponId } from '../../src/sim';
 import { newGame, run } from './helpers';
 import { assertInvariants } from './invariants';
 
@@ -121,6 +121,34 @@ const BREAKS: [string, (s: GameState) => void, RegExp][] = [
       at(s.characters, 0).inventory.push('laser' as unknown as WeaponId);
     },
     /expected only known weapons/,
+  ],
+  [
+    'outfit worn but not owned',
+    (s) => {
+      at(s.characters, 0).ownedOutfits = ['cat'];
+    },
+    /character p1 outfitId = "dress", expected one of its ownedOutfits \["cat"\]/,
+  ],
+  [
+    'duplicate outfit',
+    (s) => {
+      at(s.characters, 0).ownedOutfits = ['dress', 'dress'];
+    },
+    /ownedOutfits = \["dress","dress"\], expected no duplicates/,
+  ],
+  [
+    'unknown outfit',
+    (s) => {
+      at(s.characters, 0).ownedOutfits.push('robot' as unknown as OutfitId);
+    },
+    /expected only known outfits/,
+  ],
+  [
+    'negative teleport cooldown',
+    (s) => {
+      at(s.characters, 0).teleportCooldownTicks = -1;
+    },
+    /character p1 teleportCooldownTicks = -1, expected a whole number >= 0/,
   ],
   [
     'alive with a respawn timer',

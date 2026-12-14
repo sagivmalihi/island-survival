@@ -76,8 +76,8 @@ describe('population', () => {
         seed,
         npcCount: 4,
         players: [
-          { name: 'א', outfitId: 'cat' },
-          { name: 'ב', outfitId: 'wolf' },
+          { name: 'א', outfitId: 'cat', ownedOutfits: ['cat'] },
+          { name: 'ב', outfitId: 'wolf', ownedOutfits: ['wolf'] },
         ],
       });
       knockOutNow(state, ['npc2']);

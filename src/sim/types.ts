@@ -46,20 +46,41 @@ export type Intent = {
   attack: boolean;
   /** Teleport target for this tick, or null. Ignored unless the character hasTeleport. */
   teleportTo: Vec2 | null;
+  /**
+   * Switch to this weapon this tick, or null to keep the one in hand. Ignored unless the
+   * character owns it (it is in `inventory`). Phase 2: step() does not apply it yet.
+   */
+  equip: WeaponId | null;
+  /**
+   * Buy this this tick, or null. step() is to check the price against `coins` and that it is
+   * not owned already, so a server can own purchases; an outfit bought is worn at once.
+   * Phase 2: step() does not apply it yet.
+   */
+  buy: ShopItem | null;
 };
+
+/**
+ * Something the shop sells (the brief: buying back a life, weapons, outfits). Prices come
+ * from the weapon and outfit tables; a life's price is a sim constant.
+ */
+export type ShopItem =
+  { kind: 'life' } | { kind: 'weapon'; weaponId: WeaponId } | { kind: 'outfit'; outfitId: OutfitId };
 
 /** Axis-aligned playable rectangle. Characters are kept inside it. */
 export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 /**
  * What a round obstacle looks like. Render only: collision uses the shape, never the look.
- * 'tree' is a broadleaf tree, 'pine' a conifer, 'bush' a low shrub (nature); 'coral'
- * (underwater); 'post' (city).
+ * 'tree' is a broadleaf tree, 'pine' a conifer, 'bush' a low shrub (nature); 'coral',
+ * 'seaweed' (underwater); 'post', 'barrel', 'lamp' (city).
  */
-export type CircleLook = 'tree' | 'pine' | 'bush' | 'coral' | 'post';
+export type CircleLook = 'tree' | 'pine' | 'bush' | 'coral' | 'post' | 'seaweed' | 'barrel' | 'lamp';
 
-/** What a box obstacle looks like: 'rock' (nature), 'wreck' (underwater), 'building' (city). */
-export type BoxLook = 'rock' | 'wreck' | 'building';
+/**
+ * What a box obstacle looks like: 'rock' (nature), 'wreck' (underwater), 'building', 'car',
+ * 'crate', 'ruinWall' (city).
+ */
+export type BoxLook = 'rock' | 'wreck' | 'building' | 'car' | 'crate' | 'ruinWall';
 
 export type ObstacleLook = CircleLook | BoxLook;
 
@@ -145,6 +166,11 @@ export type Character = {
   /** Display name. A player's own name, or an NPC name from src/sim/data/npcNames.ts. */
   name: string;
   outfitId: OutfitId;
+  /**
+   * Outfits this character owns, in the order it got them. Always contains `outfitId`, no
+   * duplicates. A player starts with the ones in its PlayerSetup; an NPC owns what it wears.
+   */
+  ownedOutfits: OutfitId[];
   position: Vec2;
   /** Yaw in radians. Forward is (sin(facing), cos(facing)) in (x, z); 0 faces +z. */
   facing: number;
@@ -170,6 +196,8 @@ export type Character = {
   respawnTicks: number;
   /** Has picked up the teleport item, so Intent.teleportTo works. */
   hasTeleport: boolean;
+  /** Ticks until Intent.teleportTo works again. 0 = ready. Phase 2: nothing sets it yet. */
+  teleportCooldownTicks: number;
   brain: BrainMemory;
   /**
    * Ticks of hit-stun left. While above 0 the character ignores its Intent (no moving, no
@@ -251,6 +279,11 @@ export type GameState = {
 export type PlayerSetup = {
   name: string;
   outfitId: OutfitId;
+  /**
+   * Outfits the player owns (bought ones survive a game over; the app keeps them). createGame
+   * adds `outfitId` if it is missing and drops duplicates.
+   */
+  ownedOutfits: OutfitId[];
 };
 
 export type GameConfig = {
@@ -294,6 +327,17 @@ export type GameEvent =
    * A character got a weapon it did not own (it beat someone who had it, or picked it up).
    * `equipped` is true if it switched to it because it is better (higher tier).
    */
-  | { type: 'weaponGained'; characterId: CharacterId; weaponId: WeaponId; equipped: boolean };
+  | { type: 'weaponGained'; characterId: CharacterId; weaponId: WeaponId; equipped: boolean }
+  /** A character bought something in the shop and paid `cost` coins. */
+  | { type: 'purchase'; characterId: CharacterId; item: ShopItem; cost: number }
+  /** A character switched to another weapon it owns. */
+  | { type: 'equip'; characterId: CharacterId; weaponId: WeaponId }
+  /** A splash weapon went off: everyone within `radius` of `position` may be hurt. */
+  | { type: 'explosion'; position: Vec2; radius: number; weaponId: WeaponId }
+  /**
+   * A projectile stopped at `position`: it hit character `targetId`, or (null) no one, e.g. an
+   * obstacle or the edge of the world.
+   */
+  | { type: 'projectileHit'; position: Vec2; weaponId: WeaponId; targetId: CharacterId | null };
 
 export type GameEventType = GameEvent['type'];

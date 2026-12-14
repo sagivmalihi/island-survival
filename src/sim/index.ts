@@ -14,7 +14,7 @@ export { decideIntent } from './ai';
 export type { Brain } from './ai';
 export { WEAPONS, WEAPON_IDS, STARTING_WEAPON, weaponDef } from './data/weapons';
 export type { WeaponDef, MeleeAttack, ProjectileAttack } from './data/weapons';
-export { OUTFITS, OUTFIT_IDS, outfitDef } from './data/outfits';
+export { OUTFITS, OUTFIT_IDS, FREE_OUTFIT_IDS, outfitDef } from './data/outfits';
 export type { OutfitDef, OutfitKind } from './data/outfits';
 export { WORLDS, WORLD_IDS, worldDef } from './data/worlds';
 export type { WorldDef, ForestDef, NumberRange } from './data/worlds';

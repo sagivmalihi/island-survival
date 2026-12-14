@@ -8,7 +8,7 @@ import {
 } from './constants';
 import { isFree } from './collision';
 import { NPC_NAMES } from './data/npcNames';
-import { OUTFIT_IDS } from './data/outfits';
+import { FREE_OUTFIT_IDS } from './data/outfits';
 import { STARTING_WEAPON, WEAPONS } from './data/weapons';
 import { WORLDS, worldDef } from './data/worlds';
 import { yawTo } from './geometry';
@@ -52,8 +52,8 @@ export function newBrainMemory(): BrainMemory {
 }
 
 /**
- * A fresh character with full hp, `lives` lives, no coins, the starting weapon and spawn
- * protection.
+ * A fresh character with full hp, `lives` lives, no coins, the starting weapon, spawn
+ * protection, and only the outfit it wears (createGame gives a player the rest it owns).
  */
 export function newCharacter(
   id: CharacterId,
@@ -69,6 +69,7 @@ export function newCharacter(
     kind,
     name,
     outfitId,
+    ownedOutfits: [outfitId],
     position: { x: position.x, z: position.z },
     facing,
     hp: MAX_HP,
@@ -81,6 +82,7 @@ export function newCharacter(
     alive: true,
     respawnTicks: 0,
     hasTeleport: false,
+    teleportCooldownTicks: 0,
     brain: newBrainMemory(),
     stunTicks: 0,
     knockback: { x: 0, z: 0 },
@@ -160,13 +162,19 @@ export function createGame(config: GameConfig): GameState {
     const angle = (i / Math.max(1, playerCount)) * Math.PI * 2;
     const ring = playerCount === 1 ? 0 : PLAYER_SPAWN_RING;
     const position = { x: Math.sin(angle) * ring, z: Math.cos(angle) * ring };
-    characters.push(newCharacter(`p${String(i + 1)}`, 'player', setup.name, setup.outfitId, position, 0));
+    const player = newCharacter(`p${String(i + 1)}`, 'player', setup.name, setup.outfitId, position, 0);
+    for (const id of setup.ownedOutfits) {
+      if (!player.ownedOutfits.includes(id)) player.ownedOutfits.push(id);
+    }
+    characters.push(player);
   });
 
   for (let i = 0; i < config.npcCount; i++) {
     const position = npcSpawnPoint(rng, world);
     const facing = random(rng) * Math.PI * 2;
-    const outfitId = randomPick(rng, OUTFIT_IDS);
+    // PHASE2-PLACEHOLDER: NPCs wear only the free outfits until every outfit has its own
+    // model; then pick from OUTFIT_IDS (also in population.ts).
+    const outfitId = randomPick(rng, FREE_OUTFIT_IDS);
     characters.push(
       newCharacter(`npc${String(i + 1)}`, 'npc', npcName(i), outfitId, position, facing, NPC_LIVES),
     );

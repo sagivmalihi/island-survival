@@ -78,9 +78,8 @@ export function wanderIntent(state: GameState, self: Character): Intent {
   const dist = Math.hypot(dx, dz);
   if (dist < ARRIVE_DISTANCE) return idleIntent();
   return {
+    ...idleIntent(),
     moveX: (dx / dist) * WANDER_SPEED,
     moveZ: (dz / dist) * WANDER_SPEED,
-    attack: false,
-    teleportTo: null,
   };
 }

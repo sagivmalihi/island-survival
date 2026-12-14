@@ -18,8 +18,8 @@ describe('createGame', () => {
   it('creates players first, then NPCs, with stable ids', () => {
     const state = newGame({
       players: [
-        { name: 'א', outfitId: 'dress' },
-        { name: 'ב', outfitId: 'cat' },
+        { name: 'א', outfitId: 'dress', ownedOutfits: ['dress'] },
+        { name: 'ב', outfitId: 'cat', ownedOutfits: ['cat'] },
       ],
       npcCount: 3,
     });

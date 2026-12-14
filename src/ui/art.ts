@@ -136,6 +136,16 @@ export const OUTFIT_ART: Record<OutfitId, string> = {
   cat: CAT,
   dragon: DRAGON,
   unicorn: UNICORN,
+  princess: DRESS, // PHASE2-PLACEHOLDER
+  pirate: PANTS_SHIRT, // PHASE2-PLACEHOLDER
+  ninja: PANTS_SHIRT, // PHASE2-PLACEHOLDER
+  astronaut: KNIGHT, // PHASE2-PLACEHOLDER
+  superhero: PANTS_SHIRT, // PHASE2-PLACEHOLDER
+  bunny: CAT, // PHASE2-PLACEHOLDER
+  panda: CAT, // PHASE2-PLACEHOLDER
+  fox: WOLF, // PHASE2-PLACEHOLDER
+  penguin: CAT, // PHASE2-PLACEHOLDER
+  lion: WOLF, // PHASE2-PLACEHOLDER
 };
 
 const NATURE = svg(

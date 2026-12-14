@@ -146,7 +146,7 @@ describe('game over', () => {
     const next = createGame({
       seed: 3,
       worldId: 'nature',
-      players: [{ name: 'אריאל', outfitId: 'cat' }],
+      players: [{ name: 'אריאל', outfitId: 'cat', ownedOutfits: ['cat'] }],
       npcCount: 3,
     });
     const me = next.characters[0];

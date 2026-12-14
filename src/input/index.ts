@@ -71,6 +71,9 @@ export function createInputController(targets: InputTargets, labels: InputLabels
         moveZ: move.z,
         attack: keyAttack || mouseAttack || buttonAttack,
         teleportTo: null,
+        // Phase 2: the weapon picker and the shop will set these.
+        equip: null,
+        buy: null,
       };
     },
     dispose() {

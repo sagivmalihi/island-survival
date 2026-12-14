@@ -87,6 +87,12 @@ export function messageForEvents(
       case 'spawn':
       case 'despawn':
         break;
+      case 'purchase':
+      case 'equip':
+      case 'explosion':
+      case 'projectileHit':
+        // PHASE2-PLACEHOLDER: no toast yet (UI agent: a toast for a purchase, maybe a switch).
+        break;
     }
   }
   const coinText = coins > 0 ? STRINGS.toasts.coins(coins) : null;

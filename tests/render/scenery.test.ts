@@ -63,7 +63,12 @@ const LAYERS: DecorLayer[] = [
 ];
 
 function gameWorld(seed: number, worldId: World['id'] = 'nature'): World {
-  return createGame({ seed, worldId, players: [{ name: 'א', outfitId: 'dress' }], npcCount: 2 }).world;
+  return createGame({
+    seed,
+    worldId,
+    players: [{ name: 'א', outfitId: 'dress', ownedOutfits: ['dress'] }],
+    npcCount: 2,
+  }).world;
 }
 
 function inRange01(c: Rgb): boolean {
@@ -249,7 +254,7 @@ describe('obstacle looks', () => {
     expect(['boulder', 'flatRock']).toContain(obstacleLook(box('rock', 1, 1, 1.2)));
     expect(obstacleLook(box('wreck', 2, 1, 2))).toBe('seaRock');
     expect(['building', 'ruin']).toContain(obstacleLook(box('building', 4, 3, 8)));
-    expect(SIM_LOOKS).toHaveLength(8);
+    expect(SIM_LOOKS).toHaveLength(14);
   });
 
   it('varies the model within a look by size and place', () => {

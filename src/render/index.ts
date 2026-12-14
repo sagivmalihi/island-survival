@@ -485,6 +485,12 @@ function buildRenderer(
             );
             break;
           }
+          case 'purchase':
+          case 'equip':
+          case 'explosion':
+          case 'projectileHit':
+            // PHASE2-PLACEHOLDER: nothing drawn yet (render agent: shots, blasts, a switch).
+            break;
         }
       }
     },
