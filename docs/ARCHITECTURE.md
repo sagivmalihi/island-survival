@@ -143,13 +143,14 @@ arc; projectile: damage, range, speed, splashRadius; plus cooldownTicks and pric
 own models, key that look-up by `Record<WeaponId, …>` so typecheck catches a missing one. Add
 a sim test if the weapon needs special rules.
 
-**An outfit.** Add an entry to `OUTFITS` in `src/sim/data/outfits.ts`. `src/render/characterView.ts`
-has `OUTFIT_COLORS: Record<OutfitId, …>`, so typecheck fails until the outfit has a look.
-Outfits never change rules.
+**An outfit.** Add an entry to `OUTFITS` in `src/sim/data/outfits.ts`. `src/render/characterModels.ts`
+has `OUTFIT_LOOKS: Record<OutfitId, …>`, so typecheck fails until the outfit has a model. Look
+at it front and back in `gallery.html?scene=closeup&outfit=<id>`. Outfits never change rules.
 
 **A world.** Add an entry to `WORLDS` in `src/sim/data/worlds.ts` (size and obstacle numbers)
-and a look in `LOOKS` in `src/render/worldView.ts` (typecheck enforces it). Try it with
-`?world=<id>`.
+and a look in `LOOKS` in `src/render/worldView.ts` (typecheck enforces it), plus which models
+its obstacles use in `LOOK_RULES` in `src/render/obstacleLooks.ts`. Try it with `?world=<id>`,
+or without playing in `gallery.html?scene=world&world=<id>`.
 
 **A screen.** Build it in `src/ui` as a function returning `{ element, dispose }`, with its text
 in `src/ui/strings.ts`. Add its name and exits to `src/app/screens.ts` (the transition table

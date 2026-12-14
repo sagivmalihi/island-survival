@@ -41,3 +41,18 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   outfit and 3 NPCs.**
 - **2026-12-14: The e2e test emulates the iPad at device scale 1, not 2.** Software WebGL needs
   about 400 ms per frame at 2x (78 s per run vs 26 s); CSS layout is identical.
+- **2026-12-14: Badges replace the ground rings.** Every character has a name badge over its
+  head: a player's has a face in a yellow-ringed circle (the selfie for the player on this
+  device, a drawn face for everyone else, since selfies never leave the device), a computer
+  character's has a robot in a purple circle. The rings are gone.
+- **2026-12-14: Trees never hide the player: the camera sees through them.** Obstacle pixels
+  between the camera and the player dissolve in a dithered oval around the player, instead of
+  pulling the camera in, which jitters in a dense forest. No transparency sorting, no raycasts.
+- **2026-12-14: Render picks each obstacle's model from its kind and size** (tall circle: tree,
+  low circle: bush or rock, box: building). If the sim later adds a `look` field, render uses it
+  first (`obstacleLook` in `src/render/obstacleLooks.ts`).
+- **2026-12-14: Characters use toon shading** (three light steps), so faces stay bright on the
+  shaded side.
+- **2026-12-14: `gallery.html` ships with the site but no link points to it.** It shows every
+  outfit, the worlds and the effects for review and for screenshot tests, with a drawn
+  placeholder selfie (never a real face).
