@@ -389,7 +389,6 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   const start = await gameState(page);
   expect(start.world.id).toBe('nature');
   expect(start.characters.find((c) => c.kind === 'player')?.outfitId).toBe('cat');
-  expect(start.characters.filter((c) => c.kind === 'npc').length).toBeGreaterThanOrEqual(2);
   await expectFits(page);
   await shot(page, '10-play');
 
@@ -459,13 +458,8 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   await page.mouse.click(DEVICE.width * 0.6, DEVICE.height * 0.5);
   await expect.poll(async () => (await player(page)).cooldownTicks, { intervals: [50] }).toBeGreaterThan(0);
 
-  // NPCs wander through the same Intent path.
+  // This test plays alone (?npcs=0); the fight test covers the computer characters.
   const end = await gameState(page);
-  const npcMoved = end.characters.filter((c) => {
-    const before = start.characters.find((s) => s.id === c.id);
-    return c.kind === 'npc' && before !== undefined && distance(c, before) > 0.5;
-  });
-  expect(npcMoved.length).toBeGreaterThanOrEqual(1);
   expect(end.tick).toBeGreaterThan(start.tick);
 
   // Pause: the game stops; "keep playing" goes on; leaving asks first.
