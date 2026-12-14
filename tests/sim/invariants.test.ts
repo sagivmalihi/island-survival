@@ -3,8 +3,8 @@
  * Each case breaks one fact in a healthy mid-game state and expects a precise message.
  */
 import { describe, expect, it } from 'vitest';
-import { MAX_HP, RESPAWN_TICKS, cloneState } from '../../src/sim';
-import type { GameState, OutfitId, WeaponId } from '../../src/sim';
+import { MAX_HP, RESPAWN_TICKS, TELEPORT_COOLDOWN_TICKS, WEAPONS, cloneState } from '../../src/sim';
+import type { GameState, OutfitId, Projectile, WeaponId } from '../../src/sim';
 import { newGame, run } from './helpers';
 import { assertInvariants } from './invariants';
 
@@ -21,7 +21,115 @@ function healthy(): GameState {
   return state;
 }
 
+/** Adds a healthy arrow flying from p1's spot, and returns it for breaking. */
+function shot(s: GameState): Projectile {
+  const p1 = at(s.characters, 0);
+  const arrow: Projectile = {
+    id: s.nextEntityId,
+    ownerId: 'p1',
+    weaponId: 'bow',
+    position: { ...p1.position },
+    velocity: { x: 0, z: WEAPONS.bow.attack.speed },
+    ticksLeft: 3,
+  };
+  s.nextEntityId += 1;
+  s.projectiles.push(arrow);
+  return arrow;
+}
+
 const BREAKS: [string, (s: GameState) => void, RegExp][] = [
+  [
+    'a projectile outside the world',
+    (s) => {
+      shot(s).position.x = s.world.bounds.maxX + 0.5;
+    },
+    /projectile \d+ \(bow\) at .* is outside the world bounds/,
+  ],
+  [
+    'a projectile inside an obstacle',
+    (s) => {
+      const o = at(s.world.obstacles, 2);
+      shot(s).position = { x: o.x, z: o.z };
+    },
+    /projectile \d+ \(bow\) at .* is inside obstacle 2/,
+  ],
+  [
+    'a projectile at the wrong speed',
+    (s) => {
+      shot(s).velocity.z = 3;
+    },
+    /projectile \d+ \(bow\) flies at 3 m\/s, its weapon at 20/,
+  ],
+  [
+    'a projectile with no flight left',
+    (s) => {
+      shot(s).ticksLeft = 0;
+    },
+    /projectile \d+ \(bow\) ticksLeft = 0/,
+  ],
+  [
+    'a projectile from a melee weapon',
+    (s) => {
+      shot(s).weaponId = 'hammer';
+    },
+    /projectile \d+ \(hammer\) is from a melee weapon/,
+  ],
+  [
+    'a projectile whose owner never existed',
+    (s) => {
+      shot(s).ownerId = 'npc999';
+    },
+    /owner npc999 never existed/,
+  ],
+  [
+    'a projectile with a NaN velocity',
+    (s) => {
+      shot(s).velocity.x = Number.NaN;
+    },
+    /state\.projectiles\[0\]\.velocity\.x = NaN is not a finite number/,
+  ],
+  [
+    'a teleport cooldown longer than TELEPORT_COOLDOWN_TICKS',
+    (s) => {
+      Object.assign(at(s.characters, 0), {
+        hasTeleport: true,
+        teleportCooldownTicks: TELEPORT_COOLDOWN_TICKS + 1,
+      });
+    },
+    /teleportCooldownTicks = \d+, expected 0\.\.\d+/,
+  ],
+  [
+    'a teleport cooldown without the teleport',
+    (s) => {
+      at(s.characters, 0).teleportCooldownTicks = 5;
+    },
+    /teleportCooldownTicks = 5, expected 0 without the teleport/,
+  ],
+  [
+    'an inventory without the sword',
+    (s) => {
+      Object.assign(at(s.characters, 0), { inventory: ['bow'], weaponId: 'bow' });
+    },
+    /inventory = \["bow"\], expected to hold the sword/,
+  ],
+  [
+    'a sword lying on the ground',
+    (s) => {
+      const coin = at(s.pickups, 0);
+      s.pickups[0] = { id: coin.id, kind: 'weapon', position: coin.position, weaponId: 'sword' };
+    },
+    /pickup \d+ \(weapon\) lies there with "sword"/,
+  ],
+  [
+    'too many weapons lying around',
+    (s) => {
+      for (let i = 0; i < 4; i++) {
+        const coin = at(s.pickups, i);
+        s.pickups[i] = { id: coin.id, kind: 'weapon', position: coin.position, weaponId: 'bow' };
+      }
+    },
+    /weapons lying around, target 3/,
+  ],
   [
     'hp above MAX_HP',
     (s) => {
@@ -148,7 +256,7 @@ const BREAKS: [string, (s: GameState) => void, RegExp][] = [
     (s) => {
       at(s.characters, 0).teleportCooldownTicks = -1;
     },
-    /character p1 teleportCooldownTicks = -1, expected a whole number >= 0/,
+    /character p1 teleportCooldownTicks = -1, expected 0\.\.240/,
   ],
   [
     'alive with a respawn timer',
