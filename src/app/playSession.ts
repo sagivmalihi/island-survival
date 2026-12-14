@@ -1,6 +1,6 @@
 import { createInputController } from '../input';
 import { createRenderer } from '../render';
-import { TICK_DT, createGame, step } from '../sim';
+import { FREE_OUTFIT_IDS, TICK_DT, createGame, step } from '../sim';
 import type { Character, GameState, OutfitId, WorldId } from '../sim';
 import { STRINGS } from '../ui';
 import type { PlayScreen } from '../ui';
@@ -34,7 +34,9 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
   const state = createGame({
     seed: options.seed,
     worldId: options.worldId,
-    players: [{ name: options.playerName, outfitId: options.outfitId }],
+    // PHASE2-PLACEHOLDER: the free outfits until the app stores the ones bought (they survive
+    // a game over); createGame adds the one worn if it is missing.
+    players: [{ name: options.playerName, outfitId: options.outfitId, ownedOutfits: [...FREE_OUTFIT_IDS] }],
     npcCount: options.npcCount ?? NPC_COUNT,
   });
   const local = state.characters[0];

@@ -13,6 +13,7 @@ import {
   HIT_STUN_TICKS,
   MAX_HP,
   NPC_REPLACE_TICKS,
+  OUTFIT_IDS,
   RESPAWN_TICKS,
   SCHEMA_VERSION,
   SPAWN_PROTECTION_TICKS,
@@ -214,6 +215,17 @@ function checkCharacter(state: GameState, c: Character): void {
     if (!WEAPON_IDS.includes(id))
       bad('inventory', c.inventory, `only known weapons (${WEAPON_IDS.join(', ')})`);
   }
+
+  if (!c.ownedOutfits.includes(c.outfitId))
+    bad('outfitId', c.outfitId, `one of its ownedOutfits ${JSON.stringify(c.ownedOutfits)}`);
+  if (new Set(c.ownedOutfits).size !== c.ownedOutfits.length)
+    bad('ownedOutfits', c.ownedOutfits, 'no duplicates');
+  for (const id of c.ownedOutfits) {
+    if (!OUTFIT_IDS.includes(id))
+      bad('ownedOutfits', c.ownedOutfits, `only known outfits (${OUTFIT_IDS.join(', ')})`);
+  }
+  if (!isNonNegativeInteger(c.teleportCooldownTicks))
+    bad('teleportCooldownTicks', c.teleportCooldownTicks, 'a whole number >= 0');
 
   if (!isNonNegativeInteger(c.cooldownTicks) || c.cooldownTicks > MAX_COOLDOWN) {
     bad('cooldownTicks', c.cooldownTicks, `0..${String(MAX_COOLDOWN)}`);

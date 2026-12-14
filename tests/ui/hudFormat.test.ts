@@ -55,7 +55,7 @@ describe('messages', () => {
   const state = createGame({
     seed: 5,
     worldId: 'nature',
-    players: [{ name: 'אריאל', outfitId: 'cat' }],
+    players: [{ name: 'אריאל', outfitId: 'cat', ownedOutfits: ['cat'] }],
     npcCount: 2,
   });
   const npcName = state.characters[1]?.name ?? '';

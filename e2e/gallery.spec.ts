@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { OUTFIT_IDS } from '../src/sim/data/outfits';
+import { FREE_OUTFIT_IDS } from '../src/sim/data/outfits';
 
 const SHOTS = 'e2e/screenshots';
 
@@ -101,7 +101,8 @@ for (const scene of SCENES) {
 
 test('gallery: every outfit close up, front and back', async ({ page }) => {
   const errors = watchErrors(page);
-  for (const outfit of OUTFIT_IDS) {
+  // PHASE2-PLACEHOLDER: the free outfits only, until the shop outfits have their own models.
+  for (const outfit of FREE_OUTFIT_IDS) {
     await openScene(page, `scene=closeup&outfit=${outfit}`);
     await page.screenshot({ path: `${SHOTS}/gallery-closeup-${outfit}.png` });
   }

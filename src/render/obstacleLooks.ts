@@ -34,6 +34,9 @@ const CIRCLE_MODELS: Record<CircleObstacle['look'], ModelRule<CircleObstacle>> =
   // Tall thin corals are kelp.
   coral: (o) => (o.height >= 2.4 && o.radius < 1.2 ? 'kelp' : 'coral'),
   post: () => 'post',
+  seaweed: () => 'kelp', // PHASE2-PLACEHOLDER
+  barrel: () => 'post', // PHASE2-PLACEHOLDER
+  lamp: () => 'post', // PHASE2-PLACEHOLDER
 };
 
 const BOX_MODELS: Record<BoxObstacle['look'], ModelRule<BoxObstacle>> = {
@@ -42,6 +45,9 @@ const BOX_MODELS: Record<BoxObstacle['look'], ModelRule<BoxObstacle>> = {
   wreck: () => 'seaRock',
   // Low buildings are ruins.
   building: (o) => (o.height < 4.5 ? 'ruin' : 'building'),
+  car: () => 'seaRock', // PHASE2-PLACEHOLDER
+  crate: () => 'boulder', // PHASE2-PLACEHOLDER
+  ruinWall: () => 'ruin', // PHASE2-PLACEHOLDER
 };
 
 /** Every look the sim can give an obstacle (for tests). */

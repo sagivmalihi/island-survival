@@ -14,7 +14,7 @@
  */
 import { NPC_LIVES, NPC_REPLACE_TICKS, NPC_SPAWN_PLAYER_DISTANCE, RESPAWN_CLEAR_DISTANCE } from './constants';
 import { newCharacter, npcName } from './create';
-import { OUTFIT_IDS } from './data/outfits';
+import { FREE_OUTFIT_IDS } from './data/outfits';
 import { isOutForGood } from './life';
 import { random, randomPick } from './rng';
 import { chooseSpawnSpot, distanceToNearest } from './spawn';
@@ -43,7 +43,8 @@ function spawnNpc(state: GameState, events: GameEvent[]): void {
       distanceToNearest(spot, state.characters, () => true) / RESPAWN_CLEAR_DISTANCE,
     ),
   );
-  const outfitId = randomPick(state, OUTFIT_IDS);
+  // PHASE2-PLACEHOLDER: free outfits only until every outfit has its own model (see create.ts).
+  const outfitId = randomPick(state, FREE_OUTFIT_IDS);
   const facing = random(state) * Math.PI * 2;
   const id = `npc${String(number)}`;
   state.characters.push(newCharacter(id, 'npc', npcName(number - 1), outfitId, position, facing, NPC_LIVES));

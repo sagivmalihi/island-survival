@@ -96,7 +96,7 @@ function nearestCoin(state: GameState, from: Vec2, radius: number): Vec2 | null 
 }
 
 function walk(yaw: number, speed: number): Intent {
-  return { moveX: Math.sin(yaw) * speed, moveZ: Math.cos(yaw) * speed, attack: false, teleportTo: null };
+  return { ...idleIntent(), moveX: Math.sin(yaw) * speed, moveZ: Math.cos(yaw) * speed };
 }
 
 function toWander(b: BrainMemory): void {

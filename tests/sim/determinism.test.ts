@@ -69,6 +69,6 @@ describe('serialize / deserialize', () => {
     expect(() => deserialize('{"schemaVersion": 999}')).toThrow(/schemaVersion/);
     const broken: unknown = { ...JSON.parse(serialize(newGame())), characters: 'nope' };
     expect(() => deserialize(JSON.stringify(broken))).toThrow(/characters/);
-    expect(SCHEMA_VERSION).toBe(2);
+    expect(SCHEMA_VERSION).toBe(3);
   });
 });

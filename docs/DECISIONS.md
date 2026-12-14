@@ -128,3 +128,19 @@ changes, add a new line that supersedes the old one rather than rewriting histor
 - **2026-12-14: `gallery.html` ships with the site but no link points to it.** It shows every
   outfit, the worlds and the effects for review and for screenshot tests, with a drawn
   placeholder selfie (never a real face).
+
+- **2026-12-14: Phase 2 weapons, weakest to strongest: sword, hammer, bow, magic wand, rifle,
+  bazooka** (tiers 1 to 6, in that order in the table and the shop). The hammer is a slow,
+  heavy melee weapon; the bow, wand, rifle and bazooka shoot; the bazooka hurts everyone near
+  where it lands. Every number but the sword's is a placeholder until the sim agent balances
+  them.
+- **2026-12-14: Ten more outfits, sold in the shop:** people princess, pirate, ninja,
+  astronaut, superhero; animals bunny, panda, fox, penguin, lion (20-60 coins for now). The 7
+  original outfits stay free. Until the new ones have models, NPCs wear only free outfits.
+- **2026-12-14: Buying and switching weapons go through the Intent** (`buy`, `equip`), and
+  step() checks the price and ownership, like every other action, so a server can own
+  purchases and a peer cannot buy what it cannot pay for.
+- **2026-12-14: Buying an outfit wears it at once and adds it to `ownedOutfits`.** The app
+  keeps owned outfits across a game over (as decided above for bought outfits).
+- **2026-12-14: Teleport stays with the player once found, with a cooldown between jumps
+  (`teleportCooldownTicks`), until game over.** To be confirmed with Arielle.

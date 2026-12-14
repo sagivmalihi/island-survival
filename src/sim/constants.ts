@@ -12,7 +12,7 @@ export const TICK_RATE = 30;
 export const TICK_DT = 1 / TICK_RATE;
 
 /** Version of the GameState shape. Bump it when the shape changes so old saves are rejected. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** Ground speed of a character at full stick, in metres per second. */
 export const MOVE_SPEED = 4.5;

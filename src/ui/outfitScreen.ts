@@ -56,6 +56,8 @@ export function createOutfitScreen(options: OutfitScreenOptions): OutfitScreen {
     for (const id of OUTFIT_IDS) {
       const def = OUTFITS[id];
       if (def.kind !== group.kind) continue;
+      // PHASE2-PLACEHOLDER: only the free outfits for now (UI agent: locked, priced cards).
+      if (def.price > 0) continue;
       const card = h(
         'button',
         { className: 'choice-card outfit-card', testId: `outfit-${id}`, attrs: { type: 'button' } },

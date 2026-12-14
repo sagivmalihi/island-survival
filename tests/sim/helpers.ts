@@ -5,7 +5,7 @@ export function newGame(overrides: Partial<GameConfig> = {}): GameState {
   return createGame({
     seed: 1234,
     worldId: 'nature',
-    players: [{ name: 'אריאל', outfitId: 'dress' }],
+    players: [{ name: 'אריאל', outfitId: 'dress', ownedOutfits: ['dress'] }],
     npcCount: 3,
     ...overrides,
   });
@@ -95,5 +95,7 @@ export function scriptedIntent(tick: number): Intent {
     moveZ: Math.cos(tick * 0.05),
     attack: tick % 23 === 0,
     teleportTo: null,
+    equip: null,
+    buy: null,
   };
 }
