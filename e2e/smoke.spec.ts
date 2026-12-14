@@ -194,6 +194,43 @@ async function colourCount(page: Page, locator: Locator): Promise<number> {
   }, png.toString('base64'));
 }
 
+/**
+ * Number of near-white pixels (all channels >= 240) inside a box of `locator`, given as
+ * fractions of its width and height. The player's badge has a white plate; in the follow
+ * view nothing else just above the player's head is that white (sky and fog are blue).
+ */
+async function whitePixels(
+  page: Page,
+  locator: Locator,
+  box: { x0: number; y0: number; x1: number; y1: number },
+): Promise<number> {
+  const png = await locator.screenshot();
+  return page.evaluate(
+    async ({ b64, b }) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d');
+      if (ctx === null) throw new Error('no 2d context');
+      ctx.drawImage(bitmap, 0, 0);
+      const x = Math.round(b.x0 * bitmap.width);
+      const y = Math.round(b.y0 * bitmap.height);
+      const w = Math.max(1, Math.round((b.x1 - b.x0) * bitmap.width));
+      const h = Math.max(1, Math.round((b.y1 - b.y0) * bitmap.height));
+      const data = ctx.getImageData(x, y, w, h).data;
+      let count = 0;
+      for (let i = 0; i + 2 < data.length; i += 4) {
+        if ((data[i] ?? 0) >= 240 && (data[i + 1] ?? 0) >= 240 && (data[i + 2] ?? 0) >= 240) count++;
+      }
+      return count;
+    },
+    { b64: png.toString('base64'), b: box },
+  );
+}
+
+/** Where the local player's badge is in the follow view: centred, just above the head. */
+const BADGE_BOX = { x0: 0.38, y0: 0.38, x1: 0.62, y1: 0.5 };
+
 type Rgb = [number, number, number];
 
 /** Size of the stored selfie and the colour of a few of its pixels. Null if none is stored. */
@@ -353,21 +390,34 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   await shot(page, '05-selfie-name');
   await press(page.getByTestId('next-button'));
 
-  // Outfit: people and animals, a preview slot for the 3D character.
+  // Outfit: people and animals, and a live 3D preview of the chosen character (with the
+  // player's badge) in place of the drawing.
   await expect.poll(() => screen(page)).toBe('outfit');
-  await expect(page.getByTestId('outfit-preview')).toBeVisible();
+  const preview = page.getByTestId('outfit-preview');
+  await expect(preview).toBeVisible();
+  const previewCanvas = preview.locator('canvas');
+  await expect(previewCanvas).toHaveCount(1);
+  await expect(preview.locator('.outfit-preview-fallback')).toBeHidden();
   await expect(page.getByTestId('outfit-pantsShirt')).toHaveAttribute('aria-pressed', 'true');
+  // Drawn, not blank: the character, its badge and the grass give many colours.
+  await expect.poll(() => colourCount(page, previewCanvas), { timeout: 30_000 }).toBeGreaterThan(40);
   await expectFits(page);
   await shot(page, '06-outfit');
   await press(page.getByTestId('outfit-cat'));
   await expect(page.getByTestId('outfit-cat')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('outfit-pantsShirt')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('outfit-preview-name')).toHaveText('חתול');
+  await expect(preview).toHaveAttribute('data-outfit', 'cat');
+  await expect(previewCanvas).toHaveCount(1);
+  await expect.poll(() => colourCount(page, previewCanvas), { timeout: 30_000 }).toBeGreaterThan(40);
+  await page.waitForTimeout(1500);
   await shot(page, '07-outfit-cat');
   await press(page.getByTestId('next-button'));
+  // Leaving the screen gives the preview's WebGL context back.
+  await expect.poll(() => screen(page)).toBe('world');
+  await expect(page.getByTestId('outfit-preview-canvas')).toHaveCount(0);
 
   // World: nature is open; the city is shown but locked.
-  await expect.poll(() => screen(page)).toBe('world');
   await expectFits(page);
   await shot(page, '08-world');
   await press(page.getByTestId('world-city'));
@@ -389,6 +439,10 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   const start = await gameState(page);
   expect(start.world.id).toBe('nature');
   expect(start.characters.find((c) => c.kind === 'player')?.outfitId).toBe('cat');
+  // The player's badge (white plate, selfie, name, hp bar) floats above the character.
+  await expect
+    .poll(() => whitePixels(page, page.getByTestId('game-canvas'), BADGE_BOX), { timeout: 30_000 })
+    .toBeGreaterThan(300);
   await expectFits(page);
   await shot(page, '10-play');
 
@@ -587,11 +641,14 @@ test('no photo: cancel the camera, go back and forth, play with the default face
   await expect(page.locator('.player-tag-face')).toHaveAttribute('src', /^data:image\/svg\+xml,/);
   await shot(page, '31-outfit-default');
 
-  // Every setup screen goes back to the one before it.
+  // Every setup screen goes back to the one before it. Each visit to the outfit screen has
+  // exactly one live preview: the old one was disposed.
   await press(page.getByTestId('back-button'));
   await expect.poll(() => screen(page)).toBe('selfie');
+  await expect(page.getByTestId('outfit-preview-canvas')).toHaveCount(0);
   await press(page.getByTestId('next-button'));
   await expect.poll(() => screen(page)).toBe('outfit');
+  await expect(page.getByTestId('outfit-preview').locator('canvas')).toHaveCount(1);
   await press(page.getByTestId('outfit-unicorn'));
   await press(page.getByTestId('next-button'));
   await expect.poll(() => screen(page)).toBe('world');

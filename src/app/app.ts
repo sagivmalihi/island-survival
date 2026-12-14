@@ -1,3 +1,5 @@
+import { createOutfitPreview } from '../render';
+import type { OutfitPreview } from '../render';
 import { cloneState } from '../sim';
 import type { Character, WorldId } from '../sim';
 import {
@@ -99,14 +101,17 @@ export function startApp(root: HTMLElement, win: Window): void {
   };
 
   const showOutfit = (event: ScreenEvent): void => {
-    go(event, () =>
-      createOutfitScreen({
+    go(event, () => {
+      // The live 3D character, if this device can draw it; otherwise the screen keeps its drawing.
+      let preview: OutfitPreview | null = null;
+      const outfitScreen = createOutfitScreen({
         name: profile.name,
         selfie: profile.selfie,
         selected: profile.outfit,
         onSelect: (outfit) => {
           profile.outfit = outfit;
           store.saveOutfit(outfit);
+          preview?.setOutfit(outfit);
         },
         onBack: () => {
           showSelfie('back');
@@ -116,8 +121,22 @@ export function startApp(root: HTMLElement, win: Window): void {
           store.saveOutfit(outfit);
           showWorld('next');
         },
-      }),
-    );
+      });
+      const created = createOutfitPreview(outfitScreen.previewSlot, profile.outfit, {
+        name: profile.name,
+        selfieUrl: profile.selfie,
+      });
+      if (created.ok) preview = created.preview;
+      return {
+        element: outfitScreen.element,
+        dispose() {
+          // Gives its WebGL context back: leaving and coming back must not pile them up.
+          preview?.dispose();
+          preview = null;
+          outfitScreen.dispose();
+        },
+      };
+    });
   };
 
   const showWorld = (event: ScreenEvent): void => {
@@ -167,6 +186,7 @@ export function startApp(root: HTMLElement, win: Window): void {
     go('play', () => playScreen);
     const started = startPlaySession(playScreen, {
       playerName: profile.name,
+      selfie: profile.selfie,
       outfitId: profile.outfit,
       seed: launch.seed ?? Math.floor(Math.random() * 2 ** 31),
       npcCount: launch.npcCount,

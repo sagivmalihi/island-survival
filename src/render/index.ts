@@ -24,7 +24,11 @@ import { createFramePacer } from './framePacer';
 import { hashString } from './hash';
 import { hitBurst, poofBurst, ringBurst, sparkleBurst } from './particles';
 import { createPickupsView } from './pickupsView';
+import { loadSelfie } from './selfieImage';
 import { buildWorldView, worldBackground, worldFog } from './worldView';
+
+export { createOutfitPreview } from './outfitPreview';
+export type { CreateOutfitPreviewResult, OutfitPreview, OutfitPreviewOptions } from './outfitPreview';
 
 export type GameRenderer = {
   /** Remember where everyone is, just before the sim advances a tick. */
@@ -179,27 +183,9 @@ function buildRenderer(
   sun.shadow.radius = 2.5;
   const shadowTexel = (SHADOW_HALF * 2) / SHADOW_MAP_SIZE;
 
-  let selfie: HTMLImageElement | null = null;
-  let selfieLoader: HTMLImageElement | null = null;
-  let selfieSettled: Promise<void> = Promise.resolve();
-  if (typeof options.selfieUrl === 'string' && options.selfieUrl !== '') {
-    const img = new Image();
-    img.decoding = 'async';
-    selfieSettled = new Promise((resolve) => {
-      img.onload = () => {
-        selfie = img;
-        resolve();
-      };
-      img.onerror = () => {
-        selfie = null;
-        resolve();
-      };
-    });
-    img.src = options.selfieUrl;
-    selfieLoader = img;
-  }
+  const selfie = loadSelfie(options.selfieUrl);
 
-  const kit = createCharacterKit(MAX_HP, () => selfie);
+  const kit = createCharacterKit(MAX_HP, () => selfie.get());
   const views = new Map<CharacterId, CharacterView>();
   const effects = createEffectsView();
   scene.add(effects.group);
@@ -391,7 +377,7 @@ function buildRenderer(
 
   const renderer: GalleryRenderer = {
     canvas,
-    ready: () => selfieSettled,
+    ready: () => selfie.settled,
     captureBeforeTick(s) {
       for (const c of s.characters) {
         previous.set(c.id, { x: c.position.x, z: c.position.z, facing: c.facing });
@@ -530,11 +516,7 @@ function buildRenderer(
       window.removeEventListener('orientationchange', resize);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
-      if (selfieLoader !== null) {
-        selfieLoader.onload = null;
-        selfieLoader.onerror = null;
-      }
-      selfie = null;
+      selfie.dispose();
       for (const view of views.values()) view.dispose();
       views.clear();
       kit.dispose();
