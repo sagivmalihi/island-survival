@@ -1409,6 +1409,12 @@ input:focus-visible {
   text-align: center;
 }
 
+/* Over the shop or the big map, a message sits at the bottom, clear of the title and close button. */
+.play-screen:not([data-overlay='none']) .toast {
+  top: auto;
+  bottom: calc(var(--safe-bottom) + 14px);
+}
+
 .toast-text {
   font-size: clamp(20px, 3.2vh, 28px);
   font-weight: 900;

@@ -5,6 +5,8 @@ import type { Character, GameState, Intent, OutfitId, ShopItem, Vec2, WeaponId, 
 import { STRINGS, WEAPON_ICONS } from '../ui';
 import type { PlayScreen } from '../ui';
 import { createFixedStepper } from './fixedStep';
+import { PLAYING, afterTick, stillRunning, takesInput } from './gameEnd';
+import type { GameEnd } from './gameEnd';
 import { keyEffect } from './keyCommands';
 import { NPC_COUNT, isLocalGameOver, outfitsBought } from './sessionRules';
 import { createTickCommands } from './tickCommands';
@@ -45,6 +47,10 @@ export type PlaySessionOptions = {
  * The shop and the big map pause the game like the pause dialog. A purchase made in the shop
  * still goes through the sim: the session runs exactly one tick to carry `Intent.buy`, so
  * step() checks the price and the shop shows the answer at once.
+ *
+ * When the player loses the last life the game keeps running for a moment (src/app/gameEnd.ts)
+ * with the player's input ignored, so the last poof and "נגמרו החיים!" are seen; then
+ * `onGameOver`.
  */
 export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions): PlaySession | null {
   const state = createGame({
@@ -94,18 +100,20 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
   const stepper = createFixedStepper({ tickSeconds: TICK_DT, maxTicksPerFrame: 15, maxFrameSeconds: 0.5 });
 
   let frameRequest = 0;
-  let over = false;
+  let end: GameEnd = PLAYING;
   let paused = false;
 
+  /** One tick, with the devices' `intent` while the game takes input, else standing still. */
   const runTick = (intent: Intent): void => {
     renderer.captureBeforeTick(state);
-    const events = step(state, { [localId]: commands.apply(intent) });
+    const live = takesInput(end);
+    const events = step(state, { [localId]: live ? commands.apply(intent) : idleIntent() });
     renderer.handleEvents(events);
     screen.handleEvents(events, state, localId);
-    const outcome = commands.settle(events, localId);
+    const outcome = live ? commands.settle(events, localId) : null;
     if (outcome !== null) screen.purchaseSettled(outcome.kind);
     for (const outfitId of outfitsBought(events, localId)) options.onOutfitBought(outfitId);
-    if (isLocalGameOver(events, localId)) over = true;
+    end = afterTick(end, isLocalGameOver(events, localId));
   };
 
   const frame = (nowMs: number): void => {
@@ -114,9 +122,9 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
       // Drop the time and any press made while paused, so nothing jumps on resume.
       input.readIntent(renderer.cameraYaw());
       // A purchase asked for in the shop: one tick carries it, standing still.
-      if (commands.purchaseStatus() === 'queued' && !over) runTick(idleIntent());
+      if (commands.purchaseStatus() === 'queued' && takesInput(end)) runTick(idleIntent());
     } else {
-      for (let i = 0; i < ticks && !over; i++) runTick(input.readIntent(renderer.cameraYaw()));
+      for (let i = 0; i < ticks && stillRunning(end); i++) runTick(input.readIntent(renderer.cameraYaw()));
     }
     renderer.draw(state, stepper.alpha(), paused ? 0 : stepper.frameSeconds());
     screen.update(state, local);
@@ -124,7 +132,7 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
       attackWeapon = local.weaponId;
       input.setAttackLook(WEAPON_ICONS[attackWeapon], attackLabel(attackWeapon));
     }
-    if (over) {
+    if (!stillRunning(end)) {
       options.onGameOver(local);
       return;
     }

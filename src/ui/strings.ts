@@ -107,6 +107,9 @@ export const STRINGS = {
   knockedOut: {
     title: 'נפלת!',
     body: 'חוזרים עוד רגע…',
+    /** The last life is gone: shown a moment before the game-over card. */
+    lastTitle: 'נגמרו החיים!',
+    lastBody: 'זה היה הלב האחרון.',
   },
   toasts: {
     knockout: (name: string): string => `ניצחת את ${name}!`,

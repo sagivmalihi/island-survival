@@ -14,7 +14,16 @@ import { DEFAULT_FACE_URL, ICONS } from './art';
 import { createBigMap } from './bigMap';
 import { art, faceImage, h, listeners, pop, shake } from './dom';
 import type { Screen } from './dom';
-import { heartSlots, hpFraction, hpLevel, messageForEvents, respawnSeconds } from './hudFormat';
+import {
+  heartSlots,
+  hpFraction,
+  hpLevel,
+  knockedOutView,
+  messageForEvents,
+  replacesToast,
+  respawnSeconds,
+  toastMs,
+} from './hudFormat';
 import type { HudMessage } from './hudFormat';
 import { createMinimap } from './minimap';
 import type { Minimap } from './minimap';
@@ -24,10 +33,6 @@ import { createShopOverlay } from './shopOverlay';
 import { STRINGS } from './strings';
 import { createCooldownRing, mapTapAction, teleportStatus } from './teleportModel';
 import { createWeaponBar } from './weaponBar';
-
-/** How long a message stays up, in ms; a hint (how to use something new) stays longer. */
-const MESSAGE_MS = 1800;
-const HINT_MS = 4000;
 
 /** Length of the cooldown ring's circle (r = 16 in a 40 x 40 box). */
 const RING_LENGTH = 2 * Math.PI * 16;
@@ -81,7 +86,8 @@ type Shown = {
   lives: number;
   coins: number;
   knockouts: number;
-  alive: boolean;
+  /** The knocked-out overlay: 'none', 'back' (with the countdown) or 'last'. */
+  out: string;
   respawn: number;
 };
 
@@ -197,16 +203,12 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
   toast.hidden = true;
 
   const countdown = h('span', { className: 'respawn-countdown', testId: 'respawn-countdown' });
+  const knockedOutTitle = h('p', { className: 'knocked-out-title', text: STRINGS.knockedOut.title });
+  const knockedOutBody = h('p', { className: 'knocked-out-body', text: STRINGS.knockedOut.body });
   const knockedOut = h(
     'div',
     { className: 'knocked-out', testId: 'knocked-out' },
-    h(
-      'div',
-      { className: 'knocked-out-card' },
-      h('p', { className: 'knocked-out-title', text: STRINGS.knockedOut.title }),
-      h('p', { className: 'knocked-out-body', text: STRINGS.knockedOut.body }),
-      countdown,
-    ),
+    h('div', { className: 'knocked-out-card' }, knockedOutTitle, knockedOutBody, countdown),
   );
   knockedOut.hidden = true;
 
@@ -257,6 +259,8 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
   let overlay: PlayOverlay = 'none';
   let lastState: GameState | null = null;
   let lastPlayer: Character | null = null;
+  /** The last life is lost: nothing opens any more (the game-over card comes next). */
+  let ended = false;
 
   const shop = createShopOverlay({
     prices: options.prices,
@@ -285,14 +289,19 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
     dialog,
     shop.element,
     bigMap.element,
-    // Above the overlays, so "you bought it!" shows over the shop.
+    // Above the overlays, so "you bought it!" shows over the shop (at the bottom then, clear
+    // of the dialog's title, coins and close button).
     toast,
   );
+  element.dataset.overlay = 'none';
 
   function setOverlay(next: PlayOverlay): void {
     if (next === overlay) return;
     const wasPaused = overlay !== 'none';
     overlay = next;
+    element.dataset.overlay = next;
+    // A message about the game (e.g. "tap the map") must not sit over the dialog that opens.
+    if (next !== 'none') hideMessage();
     dialog.hidden = next !== 'pause';
     if (next !== 'shop') shop.close();
     if (next !== 'map') bigMap.close();
@@ -302,13 +311,13 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
   }
 
   const openShop = (): void => {
-    if (lastPlayer === null || overlay !== 'none') return;
+    if (lastPlayer === null || overlay !== 'none' || ended) return;
     setOverlay('shop');
     shop.open(lastPlayer);
   };
 
   const tapMap = (): void => {
-    if (lastState === null || lastPlayer === null || overlay !== 'none') return;
+    if (lastState === null || lastPlayer === null || overlay !== 'none' || ended) return;
     const status = teleportStatus(lastPlayer);
     const action = mapTapAction(status);
     if (action === 'wait') {
@@ -327,7 +336,7 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
   };
 
   on.on(pauseButton, 'click', () => {
-    setOverlay('pause');
+    if (!ended) setOverlay('pause');
   });
   on.on(shopButton, 'click', openShop);
   on.on(mapButton, 'click', tapMap);
@@ -343,21 +352,25 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
 
   // ---------- Updates ----------
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The message on screen, or null. Only one at a time; see replacesToast(). */
+  let toastShown: HudMessage | null = null;
+  function hideMessage(): void {
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = null;
+    toastShown = null;
+    toast.hidden = true;
+  }
   function showMessage(message: HudMessage): void {
+    if (!replacesToast(toastShown, message)) return;
     toastText.textContent = message.text;
     toastDetail.textContent = message.detail ?? '';
     toastDetail.hidden = message.detail === null;
     toast.dataset.tone = message.tone;
     toast.hidden = false;
+    toastShown = message;
     pop(toast);
     if (toastTimer !== null) clearTimeout(toastTimer);
-    toastTimer = setTimeout(
-      () => {
-        toast.hidden = true;
-        toastTimer = null;
-      },
-      message.tone === 'hint' ? HINT_MS : MESSAGE_MS,
-    );
+    toastTimer = setTimeout(hideMessage, toastMs(message));
   }
 
   const cooldown = createCooldownRing();
@@ -401,7 +414,7 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
         lives: -1,
         coins: -1,
         knockouts: -1,
-        alive: true,
+        out: 'none',
         respawn: -1,
       };
       if (player.name !== prev.name) name.textContent = player.name;
@@ -427,8 +440,22 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
         knockouts.textContent = String(player.knockouts);
         if (!first) pop(koChip);
       }
-      const respawn = respawnSeconds(player.respawnTicks, TICK_RATE);
-      if (player.alive !== prev.alive) knockedOut.hidden = player.alive;
+      const out = knockedOutView(player, TICK_RATE);
+      const respawn = out.kind === 'back' ? out.seconds : 0;
+      if (out.kind !== prev.out) {
+        const last = out.kind === 'last';
+        knockedOutTitle.textContent = last ? STRINGS.knockedOut.lastTitle : STRINGS.knockedOut.title;
+        knockedOutBody.textContent = last ? STRINGS.knockedOut.lastBody : STRINGS.knockedOut.body;
+        countdown.hidden = last;
+        knockedOut.dataset.kind = out.kind;
+        knockedOut.hidden = out.kind === 'none';
+        if (last && !ended) {
+          // The game is over: close whatever was open, and nothing opens again.
+          ended = true;
+          setOverlay('none');
+          for (const button of [pauseButton, shopButton, mapButton]) button.disabled = true;
+        }
+      }
       if (respawn !== prev.respawn) countdown.textContent = respawn > 0 ? String(respawn) : '';
       shown = {
         name: player.name,
@@ -436,7 +463,7 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
         lives: player.lives,
         coins: player.coins,
         knockouts: player.knockouts,
-        alive: player.alive,
+        out: out.kind,
         respawn,
       };
       minimap.draw(state, player.id);
@@ -463,7 +490,7 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
       setOverlay('none');
     },
     dispose() {
-      if (toastTimer !== null) clearTimeout(toastTimer);
+      hideMessage();
       on.removeAll();
       minimap.dispose();
       weaponBar.dispose();

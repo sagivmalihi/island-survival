@@ -4,12 +4,15 @@ import {
   COIN_TOP_UP_TICKS,
   COIN_VALUE,
   PICKUP_RADIUS,
+  PICKUP_SPAWN_CLEARANCE,
   WORLDS,
   WORLD_IDS,
+  createGame,
   serialize,
   step,
 } from '../../src/sim';
-import type { CoinPickup, GameState } from '../../src/sim';
+import type { CoinPickup, GameState, Vec2 } from '../../src/sim';
+import { distance } from '../../src/sim/geometry';
 import { isFree } from '../../src/sim/collision';
 import { IDLE, character, emptyGame, eventsOf, move, newGame, place, run } from './helpers';
 
@@ -103,6 +106,23 @@ describe('coins in the world', () => {
     for (const c of coins(state)) expect(isFree(c.position, CHARACTER_RADIUS, state.world)).toBe(true);
   });
 
+  it('missing coins never come back under someone or on a spawn point', () => {
+    const state = newGame({ npcCount: 0 });
+    const p1 = character(state, 'p1');
+    // Everything but one coin is gone, and the player stands still: dozens of coins come back.
+    const keep = coins(state)[0];
+    state.pickups = state.pickups.filter((p) => p.kind !== 'coin' || p === keep);
+    const before = new Set(state.pickups.map((p) => p.id));
+    run(state, 30 * COIN_TOP_UP_TICKS, { p1: IDLE });
+    const fresh = coins(state).filter((c) => !before.has(c.id));
+    expect(fresh.length).toBeGreaterThan(20);
+    for (const c of fresh) {
+      expect(distance(c.position, p1.position)).toBeGreaterThanOrEqual(PICKUP_SPAWN_CLEARANCE);
+      for (const s of state.world.spawnPoints)
+        expect(distance(c.position, s)).toBeGreaterThanOrEqual(PICKUP_SPAWN_CLEARANCE);
+    }
+  });
+
   it('a teleport pickup gives the teleport', () => {
     const state = emptyGame();
     state.pickups = [{ id: state.nextEntityId, kind: 'teleport', position: { x: 0, z: 0 } }];
@@ -116,4 +136,37 @@ describe('coins in the world', () => {
     const state = newGame();
     expect((JSON.parse(serialize(state)) as GameState).pickups).toEqual(state.pickups);
   });
+});
+
+describe('no free pickups when a game starts', () => {
+  /** Shortest distance from any pickup to a spawn point or a character. */
+  function closest(state: GameState): number {
+    const spots: Vec2[] = [...state.world.spawnPoints, ...state.characters.map((c) => c.position)];
+    let best = Infinity;
+    for (const p of state.pickups) for (const s of spots) best = Math.min(best, distance(p.position, s));
+    return best;
+  }
+
+  it.each(WORLD_IDS)(
+    'the %s world, 150 seeds: every pickup lies PICKUP_SPAWN_CLEARANCE or more from every spawn point and character, and nobody collects anything on the first tick',
+    (worldId) => {
+      expect(PICKUP_SPAWN_CLEARANCE).toBeGreaterThan(PICKUP_RADIUS + CHARACTER_RADIUS);
+      const bad: string[] = [];
+      for (let seed = 0; seed < 150; seed++) {
+        const state = createGame({
+          seed,
+          worldId,
+          players: [{ name: 'אריאל', outfitId: 'cat', ownedOutfits: ['cat'] }],
+          npcCount: 6,
+        });
+        const d = closest(state);
+        const picked = eventsOf(step(state, { p1: IDLE }), 'pickup');
+        if (d < PICKUP_SPAWN_CLEARANCE || picked.length > 0)
+          bad.push(
+            `seed ${String(seed)}: closest ${d.toFixed(2)} m, ${String(picked.length)} picked up on tick 0`,
+          );
+      }
+      expect(bad).toEqual([]);
+    },
+  );
 });

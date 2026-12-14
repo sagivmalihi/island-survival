@@ -77,6 +77,13 @@ export const COIN_TOP_UP_TICKS = 45;
 export const COIN_MIN_SPACING = 3;
 
 /**
+ * Nothing (a coin, a weapon, the teleport) appears closer than this to a spawn point or to a
+ * living character, in metres: well beyond PICKUP_RADIUS, so nobody gets a pickup for free
+ * the moment a game starts, the moment they come back, or the moment a coin is topped up.
+ */
+export const PICKUP_SPAWN_CLEARANCE = 3;
+
+/**
  * A computer character that is out for good is cleared away when its poof is over
  * (RESPAWN_TICKS), and a fresh one appears this long after that (5 s).
  */
