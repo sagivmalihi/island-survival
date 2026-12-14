@@ -1,3 +1,4 @@
+import { applyActions } from './actions';
 import { decideIntent } from './ai';
 import { CHARACTER_RADIUS, FACING_DEADZONE, MOVE_SPEED, TICK_DT } from './constants';
 import { resolveAgainstWorld } from './collision';
@@ -5,7 +6,7 @@ import { resolveAttacks, slide } from './combat';
 import { noNegativeZero } from './geometry';
 import { sanitizeIntent } from './intent';
 import { updateRespawns } from './life';
-import { collectPickups, topUpCoins } from './pickups';
+import { collectPickups, topUpCoins, topUpItems } from './pickups';
 import { updatePopulation } from './population';
 import type { Character, CharacterId, GameEvent, GameState, Intent } from './types';
 
@@ -51,13 +52,16 @@ function advanceCharacter(state: GameState, c: Character, intent: Intent): boole
  *
  * Order within a tick:
  *   1. upkeep: knocked-out characters count down and come back (life.ts); computer
- *      characters out for good are cleared away and replaced (population.ts); coins are
- *      topped up (pickups.ts);
+ *      characters out for good are cleared away and replaced (population.ts); coins,
+ *      weapons and the teleport are topped up (pickups.ts);
  *   2. every Intent is decided (brains for characters without one);
  *   3. timers count down, characters move (or slide back while in hit-stun);
- *   4. swings and hits, all at once (combat.ts);
- *   5. living characters collect the pickups they stand on;
- *   6. spawn protection counts down (after the hits, so it covers exactly
+ *   4. instant actions: buy, switch weapon, teleport (actions.ts), so a switch's delay
+ *      starts counting on the next tick;
+ *   5. swings and shots, all at once, then their hits; then every shot in flight moves and
+ *      lands (combat.ts, projectiles.ts);
+ *   6. living characters collect the pickups they stand on;
+ *   7. spawn protection counts down (after the hits, so it covers exactly
  *      SPAWN_PROTECTION_TICKS ticks, the one the character appears in included).
  *
  * Deterministic: the same state and the same intents always give the same result.
@@ -68,20 +72,19 @@ export function step(state: GameState, intents: IntentMap): GameEvent[] {
   updateRespawns(state, events);
   updatePopulation(state, events);
   topUpCoins(state);
+  topUpItems(state);
 
   const decided = state.characters.map((c) => {
     const supplied = Object.hasOwn(intents, c.id) ? intents[c.id] : undefined;
     return sanitizeIntent(supplied ?? decideIntent(state, c.id));
   });
 
-  // TODO(Phase 2, sim agent: shop, weapon switching and teleport): apply Intent.buy
-  // ('purchase' event), Intent.equip ('equip' event) and Intent.teleportTo with
-  // Character.teleportCooldownTicks. Until then step() ignores these Intent fields.
-
   const ready = state.characters.map((c, i) => {
     const intent = decided[i];
     return intent !== undefined && advanceCharacter(state, c, intent);
   });
+
+  applyActions(state, decided, events);
 
   resolveAttacks(state, decided, ready, events);
   collectPickups(state, events);

@@ -47,9 +47,20 @@ export type WeaponDef = {
 };
 
 /**
- * In ascending tier order (the table order is the shop order). Only the sword's numbers are
- * balanced; the others are Phase 2 placeholders for the sim agent to tune. Projectile attacks
- * do nothing yet beyond the 'attack' event (see findHits in src/sim/combat.ts).
+ * In ascending tier order (the table order is the shop order). Each one feels different, and
+ * a higher tier is clearly better, without making its holder unbeatable (docs/DECISIONS.md
+ * has the reasoning; "time to knock out" is the ideal time for a holder who lands every hit):
+ *
+ *   weapon   hits to knock out  time to knock out  reach
+ *   sword    4                  1.5 s              1.8 m, 120-degree arc
+ *   hammer   3                  1.5 s              2.1 m, pushes the target out of reach
+ *   bow      4                  2.1 s              16 m, slow enough arrows to dodge
+ *   wand     6                  1.5 s              12 m, rapid sparks
+ *   rifle    3                  1.2 s              24 m, fast bullets
+ *   bazooka  2 (direct)         1.2 s              20 m, slow rocket, hurts everyone within 3 m
+ *
+ * Ranged weapons shoot a Projectile (src/sim/projectiles.ts) with aim assist; the NPC brain
+ * (src/sim/ai/fighter.ts) shoots far less often and less precisely than the weapon allows.
  */
 export const WEAPONS = {
   // Four hits knock out (MAX_HP 100). A swing every 0.5 s at most. The 120-degree arc is
@@ -61,45 +72,50 @@ export const WEAPONS = {
     cooldownTicks: 15,
     attack: { kind: 'melee', damage: 25, range: 1.8, arc: (2 * Math.PI) / 3 },
   },
-  // Placeholder numbers. Slow and heavy: three hits knock out, a swing every 0.9 s.
+  // Slow and heavy: three hits knock out, a swing every 0.73 s, a little more reach than the
+  // sword, and each blow pushes the target about 1.1 m back (knock-back grows with damage),
+  // so a sword holder has to walk back in after every hit.
   hammer: {
     nameHe: 'פטיש',
     price: 15,
     tier: 2,
-    cooldownTicks: 27,
-    attack: { kind: 'melee', damage: 40, range: 1.9, arc: Math.PI / 2 },
+    cooldownTicks: 22,
+    attack: { kind: 'melee', damage: 35, range: 2.1, arc: (5 * Math.PI) / 9 },
   },
-  // Placeholder numbers. Arrows: medium speed and range.
+  // Arrows: hits from afar, four to knock out. 20 m/s: a child running across the line of
+  // fire can dodge one from far away.
   bow: {
     nameHe: 'קשת',
-    price: 25,
+    price: 30,
     tier: 3,
     cooldownTicks: 21,
-    attack: { kind: 'projectile', damage: 25, range: 18, speed: 22, splashRadius: 0 },
+    attack: { kind: 'projectile', damage: 25, range: 16, speed: 20, splashRadius: 0 },
   },
-  // Placeholder numbers. A magic wand: quick sparks that hit softly.
+  // A magic wand: soft, quick sparks (six to knock out, three a second), shorter reach.
   wand: {
     nameHe: 'שרביט קסם',
-    price: 35,
+    price: 45,
     tier: 4,
     cooldownTicks: 9,
-    attack: { kind: 'projectile', damage: 15, range: 15, speed: 18, splashRadius: 0 },
+    attack: { kind: 'projectile', damage: 17, range: 12, speed: 16, splashRadius: 0 },
   },
-  // Placeholder numbers. Fast bullets, long range.
+  // Fast bullets, the longest reach: three hits knock out.
   rifle: {
     nameHe: 'רובה',
-    price: 50,
+    price: 70,
     tier: 5,
     cooldownTicks: 18,
-    attack: { kind: 'projectile', damage: 30, range: 28, speed: 45, splashRadius: 0 },
+    attack: { kind: 'projectile', damage: 34, range: 24, speed: 40, splashRadius: 0 },
   },
-  // Placeholder numbers. A slow rocket that hurts everyone near where it lands.
+  // A slow rocket that bursts where it lands (a character, an obstacle, the edge, or at the
+  // end of its range): 50 to the one it hits, less further out (SPLASH_EDGE_SHARE at 3 m),
+  // to everyone but the shooter.
   bazooka: {
     nameHe: 'בזוקה',
-    price: 80,
+    price: 100,
     tier: 6,
-    cooldownTicks: 60,
-    attack: { kind: 'projectile', damage: 50, range: 24, speed: 14, splashRadius: 2.5 },
+    cooldownTicks: 36,
+    attack: { kind: 'projectile', damage: 50, range: 20, speed: 14, splashRadius: 3 },
   },
 } as const satisfies Record<string, WeaponDef>;
 

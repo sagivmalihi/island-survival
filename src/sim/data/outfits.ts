@@ -25,7 +25,8 @@ export const OUTFITS = {
   cat: { nameHe: 'חתול', kind: 'animal', price: 0 },
   dragon: { nameHe: 'דרקון', kind: 'animal', price: 0 },
   unicorn: { nameHe: 'חד־קרן', kind: 'animal', price: 0 },
-  // Sold in the shop (Phase 2). Prices are placeholders.
+  // Sold in the shop: one to three minutes of coins each. Bought ones survive a game over, so
+  // the ten are a collection that grows over several games (about 390 coins in all).
   princess: { nameHe: 'נסיכה', kind: 'human', price: 40 },
   pirate: { nameHe: 'פיראט', kind: 'human', price: 30 },
   ninja: { nameHe: "נינג'ה", kind: 'human', price: 40 },

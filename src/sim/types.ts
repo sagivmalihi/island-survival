@@ -42,19 +42,25 @@ export type Intent = {
    */
   moveX: number;
   moveZ: number;
-  /** True while attack is held. The equipped weapon's cooldown limits how often it fires. */
+  /**
+   * True while attack is held. The equipped weapon's cooldown limits how often it fires. A
+   * projectile weapon's shot goes at an opponent roughly ahead (aim assist), else straight.
+   */
   attack: boolean;
-  /** Teleport target for this tick, or null. Ignored unless the character hasTeleport. */
+  /**
+   * Teleport target for this tick, or null. Ignored unless the character hasTeleport and its
+   * teleportCooldownTicks is 0. The point is kept inside the world and moved out of obstacles.
+   */
   teleportTo: Vec2 | null;
   /**
    * Switch to this weapon this tick, or null to keep the one in hand. Ignored unless the
-   * character owns it (it is in `inventory`). Phase 2: step() does not apply it yet.
+   * character owns it (it is in `inventory`). The switch never shortens a running cooldown.
    */
   equip: WeaponId | null;
   /**
-   * Buy this this tick, or null. step() is to check the price against `coins` and that it is
-   * not owned already, so a server can own purchases; an outfit bought is worn at once.
-   * Phase 2: step() does not apply it yet.
+   * Buy this this tick, or null. step() checks the price against `coins` and that it is not
+   * owned already (a life: that lives are below START_LIVES), so a server owns purchases; an
+   * outfit bought is worn at once. A refused purchase changes nothing and sends no event.
    */
   buy: ShopItem | null;
 };
@@ -196,12 +202,12 @@ export type Character = {
   respawnTicks: number;
   /** Has picked up the teleport item, so Intent.teleportTo works. */
   hasTeleport: boolean;
-  /** Ticks until Intent.teleportTo works again. 0 = ready. Phase 2: nothing sets it yet. */
+  /** Ticks until Intent.teleportTo works again. 0 = ready. Set to TELEPORT_COOLDOWN_TICKS by a jump. */
   teleportCooldownTicks: number;
   brain: BrainMemory;
   /**
-   * Ticks of hit-stun left. While above 0 the character ignores its Intent (no moving, no
-   * attacking) and slides along `knockback`.
+   * Ticks of hit-stun left. While above 0 the character cannot move or attack and slides
+   * along `knockback` (buying, switching weapons and teleporting still work).
    */
   stunTicks: number;
   /** Knock-back velocity in metres per second while stunned; {0, 0} otherwise. */
@@ -220,15 +226,23 @@ export type TeleportPickup = { id: EntityId; kind: 'teleport'; position: Vec2 };
 /** Something lying on the ground that a character collects by walking over it. */
 export type Pickup = CoinPickup | WeaponPickup | TeleportPickup;
 
-/** A shot in flight (arrow, bullet, rocket). Moves in a straight line each tick. */
+/**
+ * A shot in flight (arrow, spark, bullet, rocket). Moves in a straight line each tick
+ * (src/sim/projectiles.ts) until it hits a character, an obstacle or the edge, or has flown
+ * its weapon's range.
+ */
 export type Projectile = {
   id: EntityId;
+  /**
+   * Who fired it. Never hit by its own shot. May have left the game since (a computer
+   * character cleared away); a knock-out by such a shot gives nobody the credit.
+   */
   ownerId: CharacterId;
   weaponId: WeaponId;
   position: Vec2;
-  /** Metres per second. */
+  /** Metres per second; its length is the weapon's speed. */
   velocity: Vec2;
-  /** Ticks until it disappears if it hits nothing. */
+  /** Ticks of flight left (at least 1); the last one may be a partial step. */
   ticksLeft: number;
 };
 
@@ -324,19 +338,24 @@ export type GameEvent =
   /** A character that was out for good was removed from state.characters. Drop its view. */
   | { type: 'despawn'; characterId: CharacterId }
   /**
-   * A character got a weapon it did not own (it beat someone who had it, or picked it up).
-   * `equipped` is true if it switched to it because it is better (higher tier).
+   * A character got a weapon it did not own (it beat someone who had it, picked it up, or
+   * bought it: then right after 'purchase'). `equipped` is true if it switched to it because
+   * it is better (higher tier).
    */
   | { type: 'weaponGained'; characterId: CharacterId; weaponId: WeaponId; equipped: boolean }
   /** A character bought something in the shop and paid `cost` coins. */
   | { type: 'purchase'; characterId: CharacterId; item: ShopItem; cost: number }
   /** A character switched to another weapon it owns. */
   | { type: 'equip'; characterId: CharacterId; weaponId: WeaponId }
-  /** A splash weapon went off: everyone within `radius` of `position` may be hurt. */
+  /**
+   * A splash weapon went off: everyone within `radius` of `position` may be hurt. Comes right
+   * after the rocket's 'projectileHit', or alone if it burst at the end of its range.
+   */
   | { type: 'explosion'; position: Vec2; radius: number; weaponId: WeaponId }
   /**
    * A projectile stopped at `position`: it hit character `targetId`, or (null) no one, e.g. an
-   * obstacle or the edge of the world.
+   * obstacle or the edge of the world. A 'hit' follows unless spawn protection held. A shot
+   * that flies its whole range without hitting anything just disappears, with no event.
    */
   | { type: 'projectileHit'; position: Vec2; weaponId: WeaponId; targetId: CharacterId | null };
 

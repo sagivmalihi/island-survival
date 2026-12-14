@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_HP, TICK_RATE, WEAPONS, cloneState, decideIntent, step } from '../../src/sim';
-import type { GameEvent, GameState } from '../../src/sim';
+import type { GameEvent, GameState, WeaponId } from '../../src/sim';
 import { IDLE, character, emptyGame, eventsOf, newGame, place, run, scriptedIntent } from './helpers';
 
 /** p1 (driven by the test) and npc1 (driven by its brain) on an empty map. */
@@ -39,7 +39,10 @@ describe('NPC brains: contract', () => {
         expect(Number.isFinite(intent.moveX)).toBe(true);
         expect(Number.isFinite(intent.moveZ)).toBe(true);
         expect(Math.hypot(intent.moveX, intent.moveZ)).toBeLessThanOrEqual(1 + 1e-12);
+        // It never teleports, switches weapons or shops.
         expect(intent.teleportTo).toBeNull();
+        expect(intent.equip).toBeNull();
+        expect(intent.buy).toBeNull();
       }
       step(state, {});
     }
@@ -108,7 +111,8 @@ describe('NPC brains: contract', () => {
   });
 
   it('a brain drives a player and an NPC the same way', () => {
-    const base = newGame({ npcCount: 3, seed: 9 });
+    // A seed whose first 30 s hold a knock-out and some shots (an NPC starts with a bow).
+    const base = newGame({ npcCount: 3, seed: 14 });
     base.spawner.npcTarget = 0;
     const asNpc = cloneState(base);
     const asPlayer = cloneState(base);
@@ -123,6 +127,7 @@ describe('NPC brains: contract', () => {
       return s;
     };
     expect(eventsOf(npcEvents, 'knockout').length).toBeGreaterThan(0);
+    expect(eventsOf(npcEvents, 'projectileHit').length).toBeGreaterThan(0);
     expect(npcEvents.filter((e) => e.type !== 'despawn')).toStrictEqual(playerEvents);
     expect(stillIn(asPlayer)).toStrictEqual(stillIn(asNpc));
   });
@@ -253,5 +258,79 @@ describe('NPC brains: fighting', () => {
     const hits = eventsOf(events, 'hit');
     expect(hits.some((h) => h.attackerId === 'npc1' && h.targetId === 'npc2')).toBe(true);
     expect(hits.some((h) => h.attackerId === 'npc2' && h.targetId === 'npc1')).toBe(true);
+  });
+});
+
+describe('NPC brains: weapons that shoot', () => {
+  /** p1 standing still at the origin (kept at full hp), npc1 with `weaponId` on its brain. */
+  function shootout(weaponId: WeaponId, npcAt: { x: number; z: number }, seconds: number) {
+    const state = arena(npcAt);
+    const npc1 = character(state, 'npc1');
+    npc1.inventory = ['sword', weaponId];
+    npc1.weaponId = weaponId;
+    const shots: number[] = [];
+    const gaps: number[] = [];
+    let hits = 0;
+    for (let i = 0; i < seconds * TICK_RATE; i++) {
+      const p1 = character(state, 'p1');
+      p1.hp = MAX_HP;
+      p1.position = { x: 0, z: 0 };
+      const tick = state.tick;
+      const events = step(state, { p1: IDLE });
+      if (events.some((e) => e.type === 'attack' && e.characterId === 'npc1')) shots.push(tick);
+      hits += events.filter((e) => e.type === 'hit' && e.attackerId === 'npc1').length;
+      if (shots.length > 0) gaps.push(gap(state, 'p1', 'npc1'));
+    }
+    return { state, shots, hits, distances: gaps };
+  }
+
+  it('keeps its distance and shoots, pausing far longer than the weapon needs', () => {
+    const { shots, distances } = shootout('bow', { x: 0, z: 7 }, 30);
+    expect(shots.length).toBeGreaterThan(10);
+    const pauses = shots.slice(1).map((t, i) => t - (shots[i] ?? 0));
+    for (const p of pauses) expect(p).toBeGreaterThanOrEqual(1.2 * TICK_RATE);
+    expect(Math.min(...pauses)).toBeGreaterThan(WEAPONS.bow.cooldownTicks);
+    // Neither walks up to sword reach nor wanders off out of range.
+    expect(Math.min(...distances)).toBeGreaterThan(3);
+    expect(Math.max(...distances)).toBeLessThan(WEAPONS.bow.attack.range);
+  });
+
+  it('aims imperfectly: about half its shots hit someone standing still', () => {
+    const { shots, hits } = shootout('rifle', { x: 0, z: 7 }, 60);
+    expect(shots.length).toBeGreaterThan(25);
+    expect(hits / shots.length).toBeGreaterThan(0.3);
+    expect(hits / shots.length).toBeLessThan(0.8);
+  });
+
+  it('backs off from a foe who comes close', () => {
+    const { distances } = shootout('wand', { x: 0, z: 2 }, 6);
+    expect(Math.max(...distances.slice(-30))).toBeGreaterThan(3.5);
+  });
+
+  it('with a bazooka it fires much less often: no one-shot nightmare', () => {
+    const { shots } = shootout('bazooka', { x: 0, z: 7 }, 40);
+    expect(shots.length).toBeGreaterThan(5);
+    const pauses = shots.slice(1).map((t, i) => t - (shots[i] ?? 0));
+    for (const p of pauses) expect(p).toBeGreaterThanOrEqual(2.5 * TICK_RATE);
+  });
+
+  it('notices someone aiming a weapon that shoots at it from beyond its usual notice radius', () => {
+    let noticed = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      for (const weaponId of ['bow', 'sword'] as const) {
+        const state = arena({ x: 0, z: 13 });
+        state.rng = seed;
+        const p1 = character(state, 'p1');
+        p1.inventory = weaponId === 'sword' ? ['sword'] : ['sword', weaponId];
+        p1.weaponId = weaponId;
+        // p1 faces npc1 (+z) and holds still: aiming, not shooting.
+        run(state, TICK_RATE, { p1: IDLE });
+        const chasing = character(state, 'npc1').brain.mode === 'chase';
+        if (weaponId === 'sword') expect(chasing).toBe(false);
+        else if (chasing) noticed += 1;
+      }
+    }
+    // It goes for the one aiming at it about three times out of four (ENGAGE_CHANCE).
+    expect(noticed).toBeGreaterThanOrEqual(3);
   });
 });
