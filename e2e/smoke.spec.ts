@@ -312,10 +312,14 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
     await expect.poll(async () => (await player(page)).cooldownTicks, { timeout: 10_000 }).toBeGreaterThan(0);
     await shot(page, '12-attack');
     await touch(cdp, 'touchEnd', [{ id: 2, ...attack }]);
-    // The stick still works after the second finger lifts.
+    // The stick still works after the second finger lifts: pulled back, the player walks back
+    // along the path it came (forward, it may already stand on the shore: on software WebGL the
+    // screenshots above can take as long as the 13 s walk from the centre to the water).
+    const pulled = { id: 1, x: stick.x, y: stick.y + 70 };
     const p2 = await player(page);
+    await touch(cdp, 'touchMove', [pulled]);
     await expect.poll(async () => distance(await player(page), p2), { timeout: 30_000 }).toBeGreaterThan(0.5);
-    await touch(cdp, 'touchEnd', [moved]);
+    await touch(cdp, 'touchEnd', [pulled]);
 
     // Once released, the player stops.
     await page.waitForTimeout(300);
