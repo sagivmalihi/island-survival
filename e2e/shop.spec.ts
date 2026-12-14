@@ -13,12 +13,12 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { isFree } from '../src/sim/collision';
-import { CHARACTER_RADIUS, LIFE_PRICE, START_LIVES } from '../src/sim/constants';
+import { isFree, segmentWorldT } from '../src/sim/collision';
+import { CHARACTER_RADIUS, LIFE_PRICE, START_LIVES, TICK_DT, TICK_RATE } from '../src/sim/constants';
 import { OUTFITS } from '../src/sim/data/outfits';
 import { STARTING_WEAPON, WEAPONS } from '../src/sim/data/weapons';
-import type { WeaponId } from '../src/sim/data/weapons';
 import type { WorldId } from '../src/sim/data/worlds';
+import { flightTicks } from '../src/sim/projectiles';
 import type { Character, GameState, Pickup, Vec2 } from '../src/sim/types';
 import { worldToMap } from '../src/ui/mapMath';
 import { STRINGS } from '../src/ui/strings';
@@ -37,9 +37,12 @@ import {
   screen,
   startFrames,
   toastText,
+  waitUntil,
   watchErrors,
   watchNetwork,
   where,
+  wrap,
+  yawTo,
 } from './helpers';
 
 test.skip(deviceFromEnv() !== 'ipad', 'The shop tests play on the iPad layout with touch only.');
@@ -55,14 +58,24 @@ const OUTFIT = 'unicorn';
  * bot that walks straight to the nearest coin or item, the way the steering below does):
  * - 536, nature, no computer characters: the coins lie close together; the bot has 15 coins
  *   after 25 s and 20 after 34 s of game time.
- * - 1363, nature, 2 computer characters: a bazooka lies 4.1 m from the start on a clear
- *   path, an opponent about 20 m away; the bot hits it from 13 m.
+ * - 967, nature, 1 computer character: a bazooka lies 8.5 m from the start on a clear
+ *   path; the opponent is about 20 m away then and has no one else to fight.
  * - 92, nature, none: the teleport lies 4.3 m from the start on a clear path.
  * - 198, nature, 6: an idle player is knocked out the first time after 17 s.
  * - 389 underwater and 800 city, 2 each: a coin 3.1 m and 3.0 m from the start, clear path.
  */
 const COIN_SEED = 536;
-const RANGED_SEED = 1363;
+const RANGED_SEED = 967;
+const RANGED_NPCS = 1;
+/**
+ * The shooting test's proof: a shot fired from more than FAR metres (about twice as far as
+ * a sword or a hammer reaches, 1.8 and 2.1 m) while the player faced OFF_MIN to OFF_MAX radians away from the opponent it
+ * hit (aiming for OFF); aim assist covers 35 degrees (0.61 rad) either side.
+ */
+const FAR = 4;
+const OFF = 0.38;
+const OFF_MIN = 0.25;
+const OFF_MAX = 0.52;
 const TELEPORT_SEED = 92;
 const LIFE_SEED = 198;
 const WORLD_SEEDS: Record<Exclude<WorldId, 'nature'>, number> = { underwater: 389, city: 800 };
@@ -155,20 +168,26 @@ async function collectCoins(
   return done;
 }
 
-/** Walks to `pickup` until it is gone from the ground (picked up). */
+/**
+ * Walks to `pickup` until `taken(self)` says the player has it. Fails at once, saying so, if
+ * it vanishes from the ground otherwise (someone else took it).
+ */
 async function walkTo(
   page: Page,
   pad: Fingers,
   pickup: Pickup,
   budgetMs: number,
   what: string,
+  taken: (self: Character) => boolean,
 ): Promise<GameState> {
   const { done } = await play(
     page,
     pad,
     budgetMs,
-    (state) => {
-      if (!state.pickups.some((p) => p.id === pickup.id)) return { done: state };
+    (state, self) => {
+      if (taken(self)) return { done: state };
+      if (!state.pickups.some((p) => p.id === pickup.id))
+        throw new Error(`${what} at ${where(pickup.position)} was taken by someone else.`);
       return { toward: pickup.position, magnitude: 1, attack: false };
     },
     () => `${what} at ${where(pickup.position)} was not reached within ${String(budgetMs / 1000)} s.`,
@@ -288,28 +307,32 @@ test('a weapon that shoots works for a child: roughly toward an opponent is enou
   page,
   baseURL,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const errors = watchErrors(page);
   const network = watchNetwork(page, baseURL);
   await recordHud(page);
-  await page.goto(`/?seed=${String(RANGED_SEED)}&npcs=2`);
+  await page.goto(`/?seed=${String(RANGED_SEED)}&npcs=${String(RANGED_NPCS)}`);
   await startGame(page, 'nature');
   const start = await gameState(page);
-  const isShooter = (p: Pickup): boolean =>
-    p.kind === 'weapon' && WEAPONS[p.weaponId].attack.kind === 'projectile';
-  const pickup = nearestPickup(start, me(start).position, isShooter);
-  if (pickup?.kind !== 'weapon')
-    throw new Error(`no shooting weapon lying around (seed ${String(RANGED_SEED)})`);
-  const weaponId: WeaponId = pickup.weaponId;
+  const world = start.world;
+  // The bazooka: its slow shot (14 m/s) is seen in flight even when frames are far apart, and
+  // its blast (3 m) forgives a lead that misjudged a walking opponent.
+  const weaponId = 'bazooka';
   const weapon = WEAPONS[weaponId];
-  if (weapon.attack.kind !== 'projectile') throw new Error('not a shooting weapon');
-  const range = weapon.attack.range;
+  const attack = weapon.attack;
+  const pickup = nearestPickup(
+    start,
+    me(start).position,
+    (p) => p.kind === 'weapon' && p.weaponId === weaponId,
+  );
+  if (pickup === null) throw new Error(`no bazooka lying around (seed ${String(RANGED_SEED)})`);
 
   // Walk over it: picked up, and in hand at once (it is better than the sword).
   const pad = await fingers(page);
   const pickedAt = Date.now();
-  const got = await walkTo(page, pad, pickup, 60_000, weapon.nameHe);
-  expect(me(got).inventory).toContain(weaponId);
+  const got = await walkTo(page, pad, pickup, 60_000, weapon.nameHe, (self) =>
+    self.inventory.includes(weaponId),
+  );
   expect(me(got).weaponId).toBe(weaponId);
   await expect(page.getByTestId('attack')).toHaveAttribute(
     'aria-label',
@@ -319,171 +342,316 @@ test('a weapon that shoots works for a child: roughly toward an opponent is enou
     .poll(async () => (await toastsSince(page, pickedAt)).map((n) => n.value))
     .toContain(toastText(STRINGS.toasts.weapon(weapon.nameHe)));
 
-  // From here the page records, frame by frame, every shot of the player (with where the
-  // player faced just before it, and where the nearest opponent stood) and every opponent's hp.
-  await page.evaluate((playerId) => {
-    type P = { x: number; z: number };
-    type Shot = {
-      id: number;
-      at: number;
-      lastSeenAt: number;
-      dir: number;
-      facingBefore: number;
-      foeYaw: number | null;
-    };
-    type Hit = {
-      at: number;
-      npcId: string;
-      hp: [number, number];
-      distance: number;
-      shotId: number | null;
-      shotToTarget: number;
-    };
-    const w = window as unknown as {
-      __island: { getState(): GameState | null };
-      __shots: { shots: Shot[]; hits: Hit[] };
-    };
-    const log = { shots: [] as Shot[], hits: [] as Hit[] };
-    w.__shots = log;
-    const yaw = (a: P, b: P): number => Math.atan2(b.x - a.x, b.z - a.z);
-    const gap = (a: P, b: P): number => Math.hypot(a.x - b.x, a.z - b.z);
-    const flying = new Map<number, P>();
-    const hp = new Map<string, number>();
-    let facing: number | null = null;
-    const sample = (): void => {
-      const state = w.__island.getState();
-      if (state === null) return;
-      const self = state.characters.find((c) => c.id === playerId);
-      if (self === undefined) return;
-      const foes = state.characters.filter((c) => c.kind === 'npc' && c.alive);
-      const mine = state.projectiles.filter((p) => p.ownerId === playerId);
-      for (const p of mine) {
-        const shot = log.shots.find((s) => s.id === p.id);
-        if (shot !== undefined) {
-          shot.lastSeenAt = Date.now();
-        } else {
-          const foe = [...foes].sort((a, b) => gap(a.position, p.position) - gap(b.position, p.position))[0];
+  // From here the page looks at the game every frame and keeps, for each new shot of the
+  // player, the state just before it and the state it first appears in (several ticks may run
+  // between two frames), and each opponent's hp loss with the shot that vanished next to it.
+  // Everything a check below uses about one shot comes from these two looks; nothing is mixed
+  // with a state read later from the test.
+  await page.evaluate(
+    ({ playerId, dt }) => {
+      type Look = {
+        tick: number;
+        self: { x: number; z: number; facing: number; alive: boolean; stunTicks: number };
+        foes: { id: string; x: number; z: number; alive: boolean; protectedTicks: number }[];
+      };
+      const w = window as unknown as {
+        __island: { getState(): GameState | null };
+        __shots: { shots: unknown[]; hits: unknown[] };
+      };
+      const log = { shots: [] as unknown[], hits: [] as unknown[] };
+      w.__shots = log;
+      const known = new Set<number>();
+      /** The player's shots in flight at the last look, with where they were. */
+      type Flight = { x: number; z: number; vx: number; vz: number; tick: number };
+      let flying = new Map<number, Flight>();
+      const hp = new Map<string, number>();
+      let before: Look | null = null;
+      const sample = (): void => {
+        requestAnimationFrame(sample);
+        const state = w.__island.getState();
+        if (state === null) return;
+        const self = state.characters.find((c) => c.id === playerId);
+        if (self === undefined) return;
+        const look: Look = {
+          tick: state.tick,
+          self: {
+            x: self.position.x,
+            z: self.position.z,
+            facing: self.facing,
+            alive: self.alive,
+            stunTicks: self.stunTicks,
+          },
+          foes: state.characters
+            .filter((c) => c.id !== playerId)
+            .map((c) => ({
+              id: c.id,
+              x: c.position.x,
+              z: c.position.z,
+              alive: c.alive,
+              protectedTicks: c.protectedTicks,
+            })),
+        };
+        const mine = state.projectiles.filter((p) => p.ownerId === playerId);
+        const fresh = mine.filter((p) => !known.has(p.id));
+        for (const p of fresh) {
+          known.add(p.id);
           log.shots.push({
             id: p.id,
             at: Date.now(),
-            lastSeenAt: Date.now(),
-            dir: Math.atan2(p.velocity.x, p.velocity.z),
-            // The shot turns the shooter to face it, so the facing that counts is the one before.
-            facingBefore: facing ?? self.facing,
-            foeYaw: foe === undefined ? null : yaw(p.position, foe.position),
+            seen: { x: p.position.x, z: p.position.z },
+            velocity: { x: p.velocity.x, z: p.velocity.z },
+            ticksLeft: p.ticksLeft,
+            fresh: fresh.length,
+            before,
+            after: look,
           });
         }
-        flying.set(p.id, { ...p.position });
-      }
-      // Shots that were in flight last frame and are gone now, with where they were last seen.
-      const gone = [...flying.entries()].filter(([id]) => !mine.some((p) => p.id === id));
-      for (const c of state.characters) {
-        if (c.kind !== 'npc') continue;
-        const before = hp.get(c.id);
-        if (before !== undefined && c.hp < before) {
-          const near = [...gone].sort((a, b) => gap(a[1], c.position) - gap(b[1], c.position))[0];
-          log.hits.push({
-            at: Date.now(),
-            npcId: c.id,
-            hp: [before, c.hp],
-            distance: gap(c.position, self.position),
-            shotId: near?.[0] ?? null,
-            shotToTarget: near === undefined ? Infinity : gap(near[1], c.position),
-          });
+        const now = new Map<number, Flight>(
+          mine.map((p) => [
+            p.id,
+            { x: p.position.x, z: p.position.z, vx: p.velocity.x, vz: p.velocity.z, tick: state.tick },
+          ]),
+        );
+        /**
+         * How close a vanished shot came to `c`: it ended somewhere on its path from where it was
+         * last seen, at most as far as it could fly in the ticks since (frames can be far apart).
+         */
+        const closest = (f: Flight, c: { x: number; z: number }): number => {
+          const span = Math.max(0, state.tick - f.tick) * dt;
+          const ex = f.vx * span;
+          const ez = f.vz * span;
+          const len2 = ex * ex + ez * ez;
+          const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((c.x - f.x) * ex + (c.z - f.z) * ez) / len2));
+          return Math.hypot(f.x + ex * t - c.x, f.z + ez * t - c.z);
+        };
+        const gone = [...flying.entries()].filter(([id]) => !now.has(id));
+        for (const [id] of gone) {
+          const record = log.shots.find((r) => (r as { id: number }).id === id) as
+            { goneAt?: number } | undefined;
+          if (record !== undefined) record.goneAt = Date.now();
         }
-        hp.set(c.id, c.hp);
-      }
-      for (const [id] of gone) flying.delete(id);
-      facing = self.facing;
+        for (const c of state.characters) {
+          if (c.id === playerId) continue;
+          const was = hp.get(c.id);
+          if (was !== undefined && c.hp < was) {
+            const near = gone
+              .map(([id, f]) => ({ id, gap: closest(f, c.position) }))
+              .sort((a, b) => a.gap - b.gap)[0];
+            log.hits.push({
+              at: Date.now(),
+              tick: state.tick,
+              npcId: c.id,
+              hp: [was, c.hp],
+              shotId: near?.id ?? null,
+              shotToTarget: near?.gap ?? null,
+            });
+          }
+          hp.set(c.id, c.hp);
+        }
+        flying = now;
+        before = look;
+      };
       requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  }, me(got).id);
-  type ShotLog = {
-    shots: {
-      id: number;
-      at: number;
-      lastSeenAt: number;
-      dir: number;
-      facingBefore: number;
-      foeYaw: number | null;
-    }[];
-    hits: {
-      at: number;
-      npcId: string;
-      hp: [number, number];
-      distance: number;
-      shotId: number | null;
-      shotToTarget: number;
-    }[];
+    },
+    { playerId: me(got).id, dt: TICK_DT },
+  );
+
+  type Look = {
+    tick: number;
+    self: { x: number; z: number; facing: number; alive: boolean; stunTicks: number };
+    foes: { id: string; x: number; z: number; alive: boolean; protectedTicks: number }[];
   };
+  type ShotRecord = {
+    id: number;
+    at: number;
+    seen: Vec2;
+    velocity: Vec2;
+    ticksLeft: number;
+    fresh: number;
+    before: Look | null;
+    after: Look;
+    /** When the page first saw it gone (landed, or hit someone). */
+    goneAt?: number;
+  };
+  type HitRecord = {
+    at: number;
+    tick: number;
+    npcId: string;
+    hp: [number, number];
+    shotId: number | null;
+    shotToTarget: number | null;
+  };
+  type ShotLog = { shots: ShotRecord[]; hits: HitRecord[] };
   const shotLog = async (): Promise<ShotLog> =>
     page.evaluate(() => (window as unknown as { __shots: ShotLog }).__shots);
-  /**
-   * Hits on an opponent by one of the player's shots, from well beyond the reach of any sword
-   * or hammer (2.1 m): a shot of the player vanished next to it (within the blast, if any) as
-   * its hp went down.
-   */
-  const FAR = 3.5;
-  const reach = weapon.attack.splashRadius + 1;
-  const shotHits = (log: ShotLog): ShotLog['hits'] =>
-    log.hits.filter((h) => h.shotId !== null && h.shotToTarget < reach && h.distance > FAR);
-  const turn = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-  // Face an opponent roughly, about 17 degrees off to one side (never straight at it), and
-  // only then hold the attack button. Aim assist turns each shot toward it.
-  const OFF = 0.3;
+  /**
+   * One shot, worked out from the two looks around it: where it left from (its first sighting
+   * moved back along its flight), the tick it was fired in, the direction it flew, where the
+   * player faced just before (only if the player stood still from the look before to the
+   * shot, so nothing but the shot could turn it), and where `foeId` stood when it was fired
+   * (between the two looks, in proportion to the ticks).
+   */
+  const shotGeometry = (shot: ShotRecord, foeId: string) => {
+    const flown = flightTicks(attack) - shot.ticksLeft;
+    const from = {
+      x: shot.seen.x - shot.velocity.x * TICK_DT * flown,
+      z: shot.seen.z - shot.velocity.z * TICK_DT * flown,
+    };
+    const firedAfterTick = shot.after.tick - flown + 1;
+    const dir = Math.atan2(shot.velocity.x, shot.velocity.z);
+    const prior = shot.before;
+    const a = prior?.foes.find((f) => f.id === foeId);
+    const b = shot.after.foes.find((f) => f.id === foeId);
+    if (prior === null || a === undefined || b === undefined) return null;
+    const share =
+      shot.after.tick === prior.tick ? 1 : (firedAfterTick - prior.tick) / (shot.after.tick - prior.tick);
+    const foe = { x: a.x + (b.x - a.x) * share, z: a.z + (b.z - a.z) * share };
+    return {
+      from,
+      dir,
+      facing: prior.self.facing,
+      stoodStill: dist(from, prior.self) < 0.05 && prior.self.alive && prior.self.stunTicks === 0,
+      foe,
+      foeProtected: a.protectedTicks > 0 || !a.alive || !b.alive,
+      distance: dist(from, foe),
+      bearing: yawTo(from, foe),
+      clearView: segmentWorldT(from, { x: foe.x - from.x, z: foe.z - from.z }, world) === null,
+      others: shot.after.foes.filter(
+        (f) =>
+          f.id !== foeId &&
+          f.alive &&
+          dist(from, f) <= attack.range &&
+          Math.abs(wrap(yawTo(from, f) - prior.self.facing)) < 0.8,
+      ).length,
+    };
+  };
+  /**
+   * Why a hit does not count as proof (null if it does): its shot must have left while the
+   * player stood still, facing OFF_MIN to OFF_MAX radians away from the opponent it hit (well
+   * inside aim assist's 35 degrees), with that opponent unprotected, in clear view, alone in
+   * the cone, from more than FAR metres; and the shot must have ended within its blast (plus 1 m)
+   * of it, somewhere on its path since the page last saw it, as its hp went down.
+   */
+  const notProof = (log: ShotLog, hit: HitRecord): string | null => {
+    const shot = log.shots.find((s) => s.id === hit.shotId);
+    if (shot === undefined || hit.shotToTarget === null)
+      return 'no shot of the player vanished as it was hit';
+    if (hit.shotToTarget > attack.splashRadius + 1)
+      return `the shot's path passed ${hit.shotToTarget.toFixed(1)} m away`;
+    if (shot.fresh !== 1) return 'two shots between two looks';
+    const g = shotGeometry(shot, hit.npcId);
+    if (g === null) return 'no look before the shot';
+    if (!g.stoodStill) return 'the player moved just before the shot';
+    if (g.foeProtected) return 'the opponent was protected';
+    if (!g.clearView) return 'something stood in between';
+    if (g.others > 0) return 'another character was in the cone';
+    if (g.distance <= FAR) return `fired from ${g.distance.toFixed(1)} m`;
+    const off = Math.abs(wrap(g.bearing - g.facing));
+    if (off < OFF_MIN || off > OFF_MAX) return `facing ${off.toFixed(2)} rad off`;
+    return null;
+  };
+  const proof = (log: ShotLog): HitRecord | undefined => log.hits.find((h) => notProof(log, h) === null);
+
+  // Each try: get 8 to 16 m from the opponent with nothing in between (closer if far, away to
+  // 11 m if it comes within 6 m, sideways if a tree or a rock is in the way), turn slowly to
+  // face about 22 degrees to one side of it (never straight at it), then let go of the stick
+  // and press the attack button for one shot, and see where it lands. Until a shot that counts
+  // as proof hits. Standing still facing to its side, an opponent that comes for the player
+  // comes straight at it, so its direction barely changes before the shot.
   const frames = await startFrames(page, SHOTS);
-  let target: Character | null = null;
-  await play(
-    page,
-    pad,
-    90_000,
-    async (state, self) => {
-      if (shotHits(await shotLog()).length > 0) return { done: state };
-      const foe = nearestNpc(state, self.position);
-      target = foe;
-      if (foe === null) return { toward: null, magnitude: 0, attack: false };
-      const d = dist(foe.position, self.position);
-      if (d > range * 0.8) return { toward: foe.position, magnitude: 1, attack: false };
-      const toFoe = Math.atan2(foe.position.x - self.position.x, foe.position.z - self.position.z);
-      const aim = {
-        x: self.position.x + Math.sin(toFoe + OFF) * 6,
-        z: self.position.z + Math.cos(toFoe + OFF) * 6,
-      };
-      const off = turn(self.facing, toFoe);
-      return { toward: aim, magnitude: 0.15, attack: off > 0.12 && off < 0.55 };
-    },
-    () =>
-      `No opponent hit by a shot within 90 s (seed ${String(RANGED_SEED)}). Last target: ${
-        target === null ? 'none' : `${target.id} at ${where(target.position)}`
-      }.`,
-  );
+  const deadline = Date.now() + 150_000;
+  const tries: string[] = [];
+  const budget = (ms: number): number => Math.max(1000, Math.min(ms, deadline - Date.now()));
+  const story = async (): Promise<string> =>
+    `seed ${String(RANGED_SEED)}; tries:\n${tries.join('\n')}\nlog: ${JSON.stringify(await shotLog()).slice(0, 4000)}`;
+  const ahead = (from: Vec2, yaw: number, metres: number): Vec2 => ({
+    x: from.x + Math.sin(yaw) * metres,
+    z: from.z + Math.cos(yaw) * metres,
+  });
+  let evidence: HitRecord | undefined;
+  for (let n = 0; evidence === undefined; n++) {
+    if (Date.now() > deadline) throw new Error(`No shot counted as proof within 150 s.\n${await story()}`);
+    const side = n % 2 === 0 ? 1 : -1;
+    let backingOff = false;
+    // 1. Into place (play lets go of the stick when done).
+    await play(
+      page,
+      pad,
+      budget(60_000),
+      (state, self) => {
+        const foe = nearestNpc(state, self.position);
+        if (foe === null || !self.alive) return { toward: null, magnitude: 0, attack: false };
+        const d = dist(foe.position, self.position);
+        const toFoe = yawTo(self.position, foe.position);
+        if (d < 6) backingOff = true;
+        if (d > 11) backingOff = false;
+        if (backingOff)
+          return { toward: ahead(self.position, toFoe + Math.PI, 6), magnitude: 1, attack: false };
+        if (d > 16) return { toward: foe.position, magnitude: 1, attack: false };
+        const line = { x: foe.position.x - self.position.x, z: foe.position.z - self.position.z };
+        if (segmentWorldT(self.position, line, world) !== null)
+          return {
+            toward: ahead(self.position, toFoe + side * (Math.PI / 2), 6),
+            magnitude: 1,
+            attack: false,
+          };
+        const off = side * wrap(self.facing - toFoe);
+        const ready = d >= 8 && off >= OFF_MIN + 0.03 && off <= OFF_MAX - 0.05;
+        if (ready && foe.protectedTicks === 0 && self.stunTicks === 0) return { done: true };
+        return { toward: ahead(self.position, toFoe + side * OFF, 8), magnitude: 0.12, attack: false };
+      },
+      () =>
+        `Never 8 to 16 m from an opponent in clear view, facing ${String(OFF)} rad to its side.\n${tries.join('\n')}`,
+    );
+    // 2. Press the attack button until a new shot flies (play has let go of the stick).
+    const shotsBefore = (await shotLog()).shots.length;
+    await pad.attack(true);
+    await waitUntil(async () => (await shotLog()).shots.length > shotsBefore, 5000);
+    await pad.attack(false);
+    // 3. Wait until the page saw it land (a 20 m flight takes 1.4 s of game time); judge the try.
+    const fired = (await shotLog()).shots[shotsBefore];
+    if (fired === undefined) {
+      tries.push(`try ${String(n)}: no shot`);
+      continue;
+    }
+    await waitUntil(
+      async () => (await shotLog()).shots.find((r) => r.id === fired.id)?.goneAt !== undefined,
+      10_000,
+    );
+    const log = await shotLog();
+    evidence = proof(log);
+    const hit = log.hits.find((h) => h.shotId === fired.id);
+    tries.push(
+      `try ${String(n)}: shot ${String(fired.id)} ${hit === undefined ? 'missed' : `hit ${hit.npcId}: ${notProof(log, hit) ?? 'counts'}`}`,
+    );
+  }
+
+  // What the proof shows. The shot hurt the opponent, from more than FAR metres away (no
+  // sword or hammer reaches 2.1 m).
   const log = await shotLog();
-  const story = JSON.stringify(log).slice(0, 3000);
-  const hit = shotHits(log)[0];
-  if (hit === undefined) throw new Error(`no hit by a shot: ${story}`);
-  // The opponent's hp went down, from a distance.
-  expect(hit.hp[0] - hit.hp[1], story).toBeGreaterThan(0);
-  expect(hit.distance, story).toBeGreaterThan(FAR);
-  // Aim assist: the shot that hit left about 17 degrees away from where the player faced, toward
-  // the opponent (give or take the lead on a moving target).
-  const fired = log.shots.find((s) => s.id === hit.shotId);
-  if (fired === undefined) throw new Error(`the shot that hit was not recorded: ${story}`);
-  expect(turn(fired.dir, fired.facingBefore), `turned by aim assist: ${story}`).toBeGreaterThan(0.1);
-  expect(turn(fired.dir, fired.foeYaw ?? fired.facingBefore), `toward the opponent: ${story}`).toBeLessThan(
-    turn(fired.facingBefore, fired.foeYaw ?? fired.dir),
-  );
+  const told = await story();
+  const shot = log.shots.find((s) => s.id === evidence.shotId);
+  const g = shot === undefined ? null : shotGeometry(shot, evidence.npcId);
+  if (shot === undefined || g === null) throw new Error(`the proof lost its shot: ${told}`);
+  expect(evidence.hp[0] - evidence.hp[1], told).toBeGreaterThan(0);
+  expect(g.distance, told).toBeGreaterThan(FAR);
+  // Aim assist: without it a shot leaves exactly along the facing. This one left turned away
+  // from where the player faced, to the opponent's side, and closer to it than the facing was.
+  const turn = wrap(g.dir - g.facing);
+  const toward = wrap(g.bearing - g.facing);
+  expect(Math.abs(turn), `turned by aim assist: ${told}`).toBeGreaterThan(0.05);
+  expect(Math.sign(turn), `turned to the opponent's side: ${told}`).toBe(Math.sign(toward));
+  expect(Math.abs(wrap(g.dir - g.bearing)), `toward the opponent: ${told}`).toBeLessThan(Math.abs(toward));
   test.info().annotations.push({
     type: 'shot',
-    description: `${weapon.nameHe}: ${String(log.shots.length)} shots; hit ${hit.npcId} from ${hit.distance.toFixed(1)} m, hp ${String(hit.hp[0])} -> ${String(hit.hp[1])}; facing ${turn(fired.facingBefore, fired.foeYaw ?? 0).toFixed(2)} rad off, shot ${turn(fired.dir, fired.foeYaw ?? 0).toFixed(2)} rad off`,
+    description: `${weapon.nameHe}: ${String(tries.length)} tries (${tries.map((t) => t.replace(/^try \d+: /, '')).join('; ')}); proof: from ${g.distance.toFixed(1)} m, facing ${Math.abs(toward).toFixed(2)} rad off, shot ${Math.abs(wrap(g.dir - g.bearing)).toFixed(2)} rad off; hp ${String(evidence.hp[0])} -> ${String(evidence.hp[1])}`,
   });
 
-  // Pictures. A frame shows the screen as it was up to about a second before it was stamped,
-  // so the first frame stamped once the shot was last seen in flight is the best chance to see
-  // it; then the moment after it landed.
-  await frames.save('85-shot-in-flight', fired.lastSeenAt, null);
-  await frames.save('86-shot-hit', hit.at + 500, null);
+  // Pictures: the shot in flight (the first frame stamped after it was first seen), and the
+  // moment after it landed.
+  await frames.save('85-shot-in-flight', shot.at, null);
+  await frames.save('86-shot-hit', evidence.at + 500, null);
   await frames.stop();
 
   expect(errors).toEqual([]);
@@ -510,7 +678,7 @@ test('the teleport: find it, tap the corner map, tap the big map, jump there; th
   const pad = await fingers(page);
   const frames = await startFrames(page, SHOTS);
   const walkedAt = Date.now();
-  const found = await walkTo(page, pad, item, 60_000, 'The teleport');
+  const found = await walkTo(page, pad, item, 60_000, 'The teleport', (self) => self.hasTeleport);
   expect(me(found).hasTeleport).toBe(true);
   // The corner map glows, and a hint says to tap it.
   await expect(page.getByTestId('map-button')).toHaveAttribute('data-teleport', 'ready');
@@ -545,14 +713,38 @@ test('the teleport: find it, tap the corner map, tap the big map, jump there; th
   const tappedAt = Date.now();
   await canvas.tap({ position: { x: spot.x, y: spot.y } });
   await expect(page.getByTestId('big-map')).toBeHidden();
+  // The checks on the arrival use the state that showed it, not one read later.
+  const seen: { self: Character | null } = { self: null };
   await expect
-    .poll(async () => dist(me(await gameState(page)).position, goal), {
-      message: `the player did not arrive near ${where(goal)}`,
-    })
+    .poll(
+      async () => {
+        seen.self = me(await gameState(page));
+        return dist(seen.self.position, goal);
+      },
+      { message: `the player did not arrive near ${where(goal)}` },
+    )
     .toBeLessThan(1);
-  const there = me(await gameState(page));
+  const there = seen.self;
+  if (there === null) throw new Error('no state seen');
   expect(dist(there.position, from)).toBeGreaterThan(20);
   expect(there.teleportCooldownTicks).toBeGreaterThan(0);
+  // The corner map shows the recharge, a ring and the seconds left, matching the game's own
+  // count (read in the same moment, one frame of lag allowed).
+  const recharge = await page.evaluate(() => {
+    const state = (window as unknown as { __island: { getState(): GameState | null } }).__island.getState();
+    const self = state?.characters.find((c) => c.kind === 'player');
+    return {
+      ticks: self?.teleportCooldownTicks ?? 0,
+      mode: document.querySelector('[data-testid="map-button"]')?.getAttribute('data-teleport') ?? null,
+      seconds: document.querySelector('.map-teleport-seconds')?.textContent ?? null,
+    };
+  });
+  expect(recharge.ticks, JSON.stringify(recharge)).toBeGreaterThan(TICK_RATE);
+  expect(recharge.mode, JSON.stringify(recharge)).toBe('cooling');
+  expect(
+    Math.abs(Number(recharge.seconds) - Math.ceil(recharge.ticks / TICK_RATE)),
+    JSON.stringify(recharge),
+  ).toBeLessThanOrEqual(1);
 
   // At once, while it recharges (8 s), a second tap on the corner map does not open the big
   // map; a message says to wait. (Checked first: round trips to the page are slow.)
@@ -568,13 +760,11 @@ test('the teleport: find it, tap the corner map, tap the big map, jump there; th
     .toContain(STRINGS.toasts.teleportWait);
   await expectRunning(page);
 
-  // The arrival was announced, and the corner map shows the recharge: a ring, seconds left.
+  // The arrival was announced.
   const arrived = (await toastsSince(page, tappedAt)).find(
     (n) => n.value === toastText(STRINGS.toasts.teleported),
   );
   expect(arrived, JSON.stringify(await toastsSince(page, tappedAt))).toBeDefined();
-  await expect(page.getByTestId('map-button')).toHaveAttribute('data-teleport', 'cooling');
-  await expect(page.locator('.map-teleport-seconds')).toHaveText(/^[1-8]$/);
   const wait = (await toastsSince(page, waitedAt)).find((n) =>
     n.value.startsWith(STRINGS.toasts.teleportWait),
   );
@@ -738,16 +928,15 @@ test('the reef and the city play: walk over a coin in each', async ({ page, base
     const pad = await fingers(page);
     const frames = await startFrames(page, SHOTS);
     const walkedAt = Date.now();
-    const end = await walkTo(page, pad, coin, 60_000, `The coin in ${worldId}`);
-    expect(me(end).coins).toBeGreaterThanOrEqual(1);
-    await expect(page.getByTestId('hud-coins')).toHaveText(String(me(await gameState(page)).coins));
-    const toast = (await toastsSince(page, walkedAt)).find(
-      (n) => n.value === toastText(STRINGS.toasts.coins(1)),
-    );
-    expect(
-      toast,
-      `toasts: ${JSON.stringify((await toastsSince(page, walkedAt)).map((n) => n.value))}`,
-    ).toBeDefined();
+    // Walk over coins, nearest first, until one is in the pocket (an opponent may take the
+    // nearest one first). The count and the message come from the same records.
+    const end = await collectCoins(page, pad, 1, 60_000, seed);
+    const got = me(end).coins;
+    expect(got).toBeGreaterThanOrEqual(1);
+    await expect(page.getByTestId('hud-coins')).toHaveText(String(got));
+    const toasts = await toastsSince(page, walkedAt);
+    const toast = toasts.find((n) => n.value === toastText(STRINGS.toasts.coins(got)));
+    expect(toast, `toasts: ${JSON.stringify(toasts.map((n) => n.value))}`).toBeDefined();
     await frames.save(`99-${worldId}-coin`, toast?.at ?? Date.now(), toast?.probe ?? null);
     await frames.stop();
   }
