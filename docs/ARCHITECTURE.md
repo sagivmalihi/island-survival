@@ -144,12 +144,14 @@ own models, key that look-up by `Record<WeaponId, …>` so typecheck catches a m
 a sim test if the weapon needs special rules.
 
 **An outfit.** Add an entry to `OUTFITS` in `src/sim/data/outfits.ts`. `src/render/characterView.ts`
-has `OUTFIT_COLORS: Record<OutfitId, …>`, so typecheck fails until the outfit has a look.
-Outfits never change rules.
+has `OUTFIT_COLORS: Record<OutfitId, …>` and `src/ui/art.ts` has `OUTFIT_ART` (the picker card),
+so typecheck fails until the outfit has a look and a drawing. Outfits never change rules.
 
-**A world.** Add an entry to `WORLDS` in `src/sim/data/worlds.ts` (size and obstacle numbers)
-and a look in `LOOKS` in `src/render/worldView.ts` (typecheck enforces it). Try it with
-`?world=<id>`.
+**A world.** Add an entry to `WORLDS` in `src/sim/data/worlds.ts` (size and obstacle numbers),
+a look in `LOOKS` in `src/render/worldView.ts`, a card drawing in `WORLD_ART` (`src/ui/art.ts`),
+map colours in `PALETTES` (`src/ui/minimap.ts`) and a line in `WORLD_OPEN`
+(`src/ui/worldScreen.ts`); typecheck enforces all four. Set `WORLD_OPEN[id] = true` to let
+players pick it; until then `?world=<id>` opens its card for testing.
 
 **A screen.** Build it in `src/ui` as a function returning `{ element, dispose }`, with its text
 in `src/ui/strings.ts`. Add its name and exits to `src/app/screens.ts` (the transition table
@@ -163,7 +165,29 @@ it and check the result. Emit a `GameEvent` if render or UI should react.
 
 `window.__island` (installed by `src/app/debugHandle.ts`, shipped in production on purpose):
 
-- `screen()`: `'home' | 'play' | 'gameOver' | 'error'`.
+- `screen()`: `'home' | 'selfie' | 'outfit' | 'world' | 'play' | 'gameOver' | 'error'`.
 - `getState()`: a deep copy of the current `GameState`, or `null` when no game is running.
+- `paused()`: true while the pause dialog is open.
 
-URL options: `?seed=123` (reproducible game), `?world=nature|underwater|city`.
+URL options: `?seed=123` (reproducible game), `?world=nature|underwater|city` (opens that card
+in the world picker even if it is still locked).
+
+## Screens and the player's data
+
+`src/app/screens.ts` is the screen machine: home -> selfie -> outfit -> world -> play ->
+gameOver -> home, with `back` from each setup screen and `home` from a game (pause, then leave).
+`src/app/app.ts` owns the profile (name, selfie, outfit), stored on this device only by
+`src/app/storage.ts` (localStorage, every call guarded). A game over or leaving a game drops the
+`GameState`; the next game starts from `createGame()`, so coins, knock-outs and weapons reset
+while the profile stays.
+
+The selfie (`profile.selfie`, a 256x256 JPEG data URL, or null for the drawn default face
+`DEFAULT_FACE_URL` from `src/ui`) never leaves the device: `index.html` has a
+Content-Security-Policy that blocks connections to other origins, and `e2e/smoke.spec.ts` fails on
+any request that is not a same-origin GET of a static file.
+
+The play HUD (`src/ui/playScreen.ts`) is DOM over the canvas and never takes the joystick's or
+attack button's touches. The corner map (`src/ui/minimap.ts`) draws the whole `world.bounds`,
+north-up; `src/ui/mapMath.ts` has the pure `worldToMap` / `mapToWorld`, and
+`playScreen.minimap.clientToWorld(clientX, clientY)` turns a tap on the map into a world point
+(or null outside the playable area), ready for teleport.
