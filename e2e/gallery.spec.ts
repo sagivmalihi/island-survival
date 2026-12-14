@@ -108,19 +108,6 @@ test('gallery: every outfit close up, front and back', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('gallery: frame cost of a game-sized world', async ({ page }) => {
-  const errors = watchErrors(page);
-  await openScene(page, 'scene=world&dense=0');
-  const stats = await page.evaluate(() => (window as unknown as GalleryWindow).__gallery.stats());
-  const bench = await page.evaluate(() => (window as unknown as GalleryWindow).__gallery.bench(8));
-  const report = { scene: 'world (createGame seed 7, 1180x820 at 1x, SwiftShader)', ...stats[0], ...bench };
-  mkdirSync(SHOTS, { recursive: true });
-  writeFileSync(`${SHOTS}/gallery-stats-game.json`, `${JSON.stringify(report, null, 2)}\n`);
-  process.stdout.write(`game world frame cost: ${JSON.stringify(report)}\n`);
-  expect(stats[0]?.drawCalls).toBeLessThan(150);
-  expect(errors).toEqual([]);
-});
-
 test('gallery: forest frame cost, and survives a lost WebGL context', async ({ page }) => {
   const errors = watchErrors(page);
   await openScene(page, 'scene=world');
@@ -129,11 +116,16 @@ test('gallery: forest frame cost, and survives a lost WebGL context', async ({ p
   const world = stats[0];
   expect(world).toBeDefined();
   if (world === undefined) return;
-  // Instancing keeps the forest cheap: draw calls must not grow with the number of trees.
-  expect(world.obstacles).toBeGreaterThan(200);
+  // The real 120 m forest (createGame seed 7). Instancing keeps it cheap: draw calls must not
+  // grow with the number of trees.
+  expect(world.obstacles).toBeGreaterThan(150);
   expect(world.drawCalls).toBeLessThan(150);
   mkdirSync(SHOTS, { recursive: true });
-  const report = { scene: 'world (dense forest, 1180x820 at 1x, SwiftShader)', ...world, ...bench };
+  const report = {
+    scene: 'world (createGame nature seed 7, 1180x820 at 1x, SwiftShader)',
+    ...world,
+    ...bench,
+  };
   writeFileSync(`${SHOTS}/gallery-stats.json`, `${JSON.stringify(report, null, 2)}\n`);
   process.stdout.write(`gallery frame cost: ${JSON.stringify(report)}\n`);
 

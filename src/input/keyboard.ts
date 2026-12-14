@@ -5,12 +5,33 @@ import type { Stick } from './vector';
  * Keys use `KeyboardEvent.code` (the physical key), not `key`, so WASD keeps working when
  * the keyboard is switched to Hebrew (where W types ׳).
  */
-const FORWARD = ['KeyW', 'ArrowUp'];
-const BACK = ['KeyS', 'ArrowDown'];
-const LEFT = ['KeyA', 'ArrowLeft'];
-const RIGHT = ['KeyD', 'ArrowRight'];
-const ATTACK = ['Space'];
-const HANDLED = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT, ...ATTACK]);
+export type KeyAction = 'forward' | 'back' | 'left' | 'right' | 'attack';
+
+const KEY_ACTIONS: Readonly<Record<string, KeyAction>> = {
+  KeyW: 'forward',
+  ArrowUp: 'forward',
+  KeyS: 'back',
+  ArrowDown: 'back',
+  KeyA: 'left',
+  ArrowLeft: 'left',
+  KeyD: 'right',
+  ArrowRight: 'right',
+  Space: 'attack',
+};
+
+/** What a physical key does in the game, or null if the game ignores it. Pure. */
+export function keyAction(code: string): KeyAction | null {
+  return Object.hasOwn(KEY_ACTIONS, code) ? (KEY_ACTIONS[code] ?? null) : null;
+}
+
+/** The stick that a set of held actions adds up to. Diagonals move at full speed, not faster. */
+export function stickFromKeys(held: ReadonlySet<KeyAction>): Stick {
+  const x = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+  const y = (held.has('forward') ? 1 : 0) - (held.has('back') ? 1 : 0);
+  if (x === 0 && y === 0) return ZERO_STICK;
+  const length = Math.hypot(x, y);
+  return clampLength({ x: x / length, y: y / length });
+}
 
 export type KeyboardSource = {
   stick(): Stick;
@@ -24,16 +45,20 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export function createKeyboard(target: Window): KeyboardSource {
-  const down = new Set<string>();
+  /** Physical keys held, so releasing ArrowUp does not stop W. */
+  const down = new Map<string, KeyAction>();
   let attackLatched = false;
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (!HANDLED.has(e.code) || isTypingTarget(e.target)) return;
+    const action = keyAction(e.code);
+    if (action === null || isTypingTarget(e.target)) return;
+    // Also keeps Space from scrolling or pressing a focused button.
     e.preventDefault();
-    down.add(e.code);
-    if (ATTACK.includes(e.code)) attackLatched = true;
+    down.set(e.code, action);
+    if (action === 'attack') attackLatched = true;
   };
   const onKeyUp = (e: KeyboardEvent): void => {
+    if (keyAction(e.code) !== null && !isTypingTarget(e.target)) e.preventDefault();
     down.delete(e.code);
   };
   // Releasing keys while the window is not focused would leave them "stuck" down.
@@ -45,15 +70,10 @@ export function createKeyboard(target: Window): KeyboardSource {
   target.addEventListener('keyup', onKeyUp);
   target.addEventListener('blur', onBlur);
 
-  const any = (codes: string[]): number => (codes.some((c) => down.has(c)) ? 1 : 0);
-
   return {
-    stick() {
-      const s = { x: any(RIGHT) - any(LEFT), y: any(FORWARD) - any(BACK) };
-      return s.x === 0 && s.y === 0 ? ZERO_STICK : clampLength(normalizeDiagonal(s));
-    },
+    stick: () => stickFromKeys(new Set(down.values())),
     takeAttack() {
-      const result = attackLatched || ATTACK.some((c) => down.has(c));
+      const result = attackLatched || [...down.values()].includes('attack');
       attackLatched = false;
       return result;
     },
@@ -63,10 +83,4 @@ export function createKeyboard(target: Window): KeyboardSource {
       target.removeEventListener('blur', onBlur);
     },
   };
-}
-
-/** Two keys at once (e.g. W + D) still move at full speed, not faster. */
-function normalizeDiagonal(s: Stick): Stick {
-  const length = Math.hypot(s.x, s.y);
-  return { x: s.x / length, y: s.y / length };
 }

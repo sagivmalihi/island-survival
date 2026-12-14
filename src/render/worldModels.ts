@@ -31,10 +31,11 @@ function buildPine(): G {
   const dark = 0x1d6b3b;
   const light = 0x47a85c;
   return merge([
-    ...trunk(0.32, 0.6, 2.2),
-    gradientPart(cone(2.05, 2.4, 9), dark, 0x2f8a4a, 1.2, 3.4, { at: [0, 2.3, 0] }),
-    gradientPart(cone(1.6, 2.1, 9), 0x24784a, 0x3d9c55, 2.5, 4.5, { at: [0, 3.45, 0], rot: [0, 0.35, 0] }),
-    gradientPart(cone(1.1, 1.85, 9), 0x2c8550, light, 3.7, 5.5, { at: [0, 4.55, 0], rot: [0, 0.7, 0] }),
+    // Branches start high enough that a child walking up to the trunk stays under them.
+    ...trunk(0.32, 0.6, 2.5),
+    gradientPart(cone(1.95, 2.1, 9), dark, 0x2f8a4a, 1.6, 3.6, { at: [0, 2.65, 0] }),
+    gradientPart(cone(1.55, 1.9, 9), 0x24784a, 0x3d9c55, 2.7, 4.6, { at: [0, 3.65, 0], rot: [0, 0.35, 0] }),
+    gradientPart(cone(1.05, 1.7, 9), 0x2c8550, light, 3.8, 5.5, { at: [0, 4.65, 0], rot: [0, 0.7, 0] }),
   ]);
 }
 

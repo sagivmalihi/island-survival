@@ -457,7 +457,7 @@ export function buildWorldView(world: World, cutout: CutoutUniforms): WorldView 
   const byLook = new Map<ObstacleLookId, InstanceTransform[]>();
   for (const o of world.obstacles) {
     if (![o.x, o.z, o.height].every(Number.isFinite)) continue;
-    const id = obstacleLook(o, world.id);
+    const id = obstacleLook(o);
     const list = byLook.get(id) ?? [];
     list.push(obstacleTransform(o, id));
     byLook.set(id, list);

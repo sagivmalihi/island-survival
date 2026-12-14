@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, WORLD_IDS } from '../../src/sim';
-import type { Obstacle, World } from '../../src/sim/types';
+import type { BoxObstacle, CircleObstacle, Obstacle, World } from '../../src/sim/types';
 import {
   createGroundField,
   makePaths,
@@ -10,7 +10,7 @@ import {
 } from '../../src/render/ground';
 import { insideObstacle, placeDecor, type DecorLayer } from '../../src/render/decor';
 import { fbm, hash01, hashPos, valueNoise } from '../../src/render/hash';
-import { MODEL_FRAMES, obstacleLook, obstacleTransform } from '../../src/render/obstacleLooks';
+import { MODEL_FRAMES, SIM_LOOKS, obstacleLook, obstacleTransform } from '../../src/render/obstacleLooks';
 
 const STYLE: GroundStyle = {
   base: [0.4, 0.7, 0.3],
@@ -189,28 +189,48 @@ describe('decoration', () => {
   });
 
   it('copes with an empty world', () => {
-    const empty: World = { id: 'nature', bounds: { minX: -5, maxX: 5, minZ: -5, maxZ: 5 }, obstacles: [] };
+    const empty: World = {
+      ...gameWorld(1),
+      bounds: { minX: -5, maxX: 5, minZ: -5, maxZ: 5 },
+      obstacles: [],
+      spawnPoints: [{ x: 0, z: 0 }],
+    };
     expect(() => placeDecor(empty, createGroundField(empty, STYLE), LAYERS)).not.toThrow();
   });
 });
 
 describe('obstacle looks', () => {
-  const circle = (radius: number, height: number): Obstacle => ({
+  const circle = (look: CircleObstacle['look'], radius: number, height: number, x = 3, z = -4): Obstacle => ({
     kind: 'circle',
-    x: 3,
-    z: -4,
+    x,
+    z,
     radius,
     height,
+    look,
+  });
+  const box = (
+    look: BoxObstacle['look'],
+    halfWidth: number,
+    halfDepth: number,
+    height: number,
+  ): Obstacle => ({
+    kind: 'box',
+    x: 1,
+    z: 2,
+    halfWidth,
+    halfDepth,
+    height,
+    look,
   });
 
-  it('picks a look for every obstacle in every world, the same each time', () => {
+  it('picks a model for every obstacle in every world, the same each time', () => {
     for (const id of WORLD_IDS) {
       const world = gameWorld(9, id);
       expect(world.obstacles.length).toBeGreaterThan(0);
       for (const o of world.obstacles) {
-        const look = obstacleLook(o, id);
+        const look = obstacleLook(o);
         expect(Object.keys(MODEL_FRAMES)).toContain(look);
-        expect(obstacleLook(o, id)).toBe(look);
+        expect(obstacleLook(o)).toBe(look);
         const t = obstacleTransform(o, look);
         for (const v of [t.x, t.z, t.yaw, t.sx, t.sy, t.sz]) expect(Number.isFinite(v)).toBe(true);
         expect(t.sx).toBeGreaterThan(0);
@@ -220,24 +240,46 @@ describe('obstacle looks', () => {
     }
   });
 
-  it('chooses from size: tall forest circles are trees, low ones bushes or rocks', () => {
-    expect(['pine', 'roundTree', 'fruitTree']).toContain(obstacleLook(circle(0.6, 5), 'nature'));
-    expect(['bush', 'boulder', 'flatRock']).toContain(obstacleLook(circle(0.8, 1), 'nature'));
-    expect(obstacleLook({ kind: 'box', x: 0, z: 0, halfWidth: 4, halfDepth: 3, height: 8 }, 'city')).toBe(
-      'building',
-    );
+  it("follows the sim's look", () => {
+    expect(obstacleLook(circle('pine', 0.6, 6))).toBe('pine');
+    expect(['roundTree', 'fruitTree']).toContain(obstacleLook(circle('tree', 0.6, 6)));
+    expect(obstacleLook(circle('bush', 0.5, 1))).toBe('bush');
+    expect(['coral', 'kelp']).toContain(obstacleLook(circle('coral', 1, 2)));
+    expect(obstacleLook(circle('post', 0.4, 3))).toBe('post');
+    expect(['boulder', 'flatRock']).toContain(obstacleLook(box('rock', 1, 1, 1.2)));
+    expect(obstacleLook(box('wreck', 2, 1, 2))).toBe('seaRock');
+    expect(['building', 'ruin']).toContain(obstacleLook(box('building', 4, 3, 8)));
+    expect(SIM_LOOKS).toHaveLength(8);
   });
 
-  it('scales a model so its footprint matches the collision size', () => {
-    const o = circle(1.2, 4);
-    const look = obstacleLook(o, 'nature');
+  it('varies the model within a look by size and place', () => {
+    expect(obstacleLook(box('rock', 1.8, 1.5, 0.7))).toBe('flatRock');
+    expect(obstacleLook(box('rock', 1, 1, 1.5))).toBe('boulder');
+    expect(obstacleLook(box('building', 4, 3, 3))).toBe('ruin');
+    expect(obstacleLook(box('building', 4, 3, 9))).toBe('building');
+    const trees = new Set<string>();
+    for (let i = 0; i < 60; i++) trees.add(obstacleLook(circle('tree', 0.6, 6, i * 3.1, -i * 1.7)));
+    expect(trees).toEqual(new Set(['roundTree', 'fruitTree']));
+  });
+
+  it('gives a tree a trunk as thick as its collision circle and the right height', () => {
+    const o = circle('tree', 0.5, 6);
+    const look = obstacleLook(o);
     const frame = MODEL_FRAMES[look];
     const t = obstacleTransform(o, look);
     expect(t.x).toBe(3);
     expect(t.z).toBe(-4);
-    if (frame.shape === 'round') expect(frame.height * t.sy).toBeCloseTo(4, 6);
-    const box: Obstacle = { kind: 'box', x: 1, z: 2, halfWidth: 3, halfDepth: 5, height: 6 };
-    const bt = obstacleTransform(box, obstacleLook(box, 'city'));
+    expect(frame.shape).toBe('round');
+    if (frame.shape !== 'round') return;
+    expect(frame.height * t.sy).toBeCloseTo(6, 6);
+    // Proportions are kept halfway, so the drawn trunk is within 40% of the collision radius.
+    expect(frame.radius * t.sx).toBeGreaterThan(0.5 * 0.6);
+    expect(frame.radius * t.sx).toBeLessThan(0.5 * 1.4);
+  });
+
+  it('makes a box model fill its box', () => {
+    const b = box('building', 3, 5, 6);
+    const bt = obstacleTransform(b, obstacleLook(b));
     expect(bt.sx).toBeCloseTo(3, 6);
     expect(bt.sz).toBeCloseTo(5, 6);
     expect(bt.sy).toBeCloseTo(6, 6);

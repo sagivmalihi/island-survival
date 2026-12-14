@@ -8,6 +8,7 @@ import {
   hitPose,
   popInScale,
   smoothing,
+  stunWobble,
   swingPose,
   vanishScale,
   walkPhaseStep,
@@ -76,6 +77,34 @@ describe('hit, knock-out and respawn', () => {
     expect(peak).toBeLessThan(1.4);
     expect(popInScale(POP_SECONDS)).toBe(1);
     expect(popInScale(POP_SECONDS - 1e-6)).toBeCloseTo(1, 4);
+  });
+});
+
+describe('stun wobble', () => {
+  it('is still when not stunned, and never throws on bad input', () => {
+    expect(stunWobble(0, 1.3)).toBe(0);
+    expect(stunWobble(-2, 1.3)).toBe(0);
+    expect(stunWobble(Number.NaN, 1.3)).toBe(0);
+    expect(stunWobble(4, Number.NaN)).toBe(0);
+  });
+
+  it('wobbles both ways, gently, and fades as the stun runs out', () => {
+    let min = 0;
+    let max = 0;
+    for (let i = 0; i < 200; i++) {
+      const w = stunWobble(6, i / 200);
+      min = Math.min(min, w);
+      max = Math.max(max, w);
+    }
+    expect(min).toBeLessThan(-0.1);
+    expect(max).toBeGreaterThan(0.1);
+    expect(Math.max(-min, max)).toBeLessThanOrEqual(0.2);
+    const peak = (ticks: number): number => {
+      let m = 0;
+      for (let i = 0; i < 200; i++) m = Math.max(m, Math.abs(stunWobble(ticks, i / 200)));
+      return m;
+    };
+    expect(peak(1)).toBeLessThan(peak(6));
   });
 });
 

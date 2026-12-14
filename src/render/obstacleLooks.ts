@@ -1,12 +1,10 @@
 /**
- * Which model stands on each obstacle (pine, round tree, boulder, coral, building...), and
- * how that model is placed and scaled. Chosen from the obstacle's kind and size, plus a hash
- * of its position for variety, so the same world always looks the same. Pure, unit-tested.
- *
- * Adopting an explicit look later: if the sim adds `look` to obstacles, map it to an
- * ObstacleLookId at the top of `obstacleLook()` and keep these rules as the fallback.
+ * Which model stands on each obstacle, and how that model is placed and scaled. The sim's
+ * `look` says what the obstacle is ('tree', 'rock', 'coral'...); within a look the model is
+ * picked from the obstacle's size and a hash of its position, so a forest is not copy-pasted
+ * and the same world always looks the same. Pure, unit-tested.
  */
-import type { Obstacle, WorldId } from '../sim';
+import type { CircleObstacle, BoxObstacle, Obstacle, ObstacleLook } from '../sim';
 import { hashPos } from './hash';
 
 export type ObstacleLookId =
@@ -23,42 +21,51 @@ export type ObstacleLookId =
   | 'ruin'
   | 'post';
 
-/** Circle obstacles lower than this (metres) are bushes, not trees. */
-export const BUSH_MAX_HEIGHT = 2.2;
+/** Share of broadleaf trees drawn as fruit trees. */
+const FRUIT_TREE_SHARE = 0.2;
 
-const LOOK_RULES: Record<WorldId, (o: Obstacle) => ObstacleLookId> = {
-  nature(o) {
-    if (o.kind === 'box')
-      return o.height < 1 && Math.max(o.halfWidth, o.halfDepth) > 1.2 ? 'flatRock' : 'boulder';
-    if (o.height < BUSH_MAX_HEIGHT) return 'bush';
-    const pick = hashPos(o.x, o.z, 17);
-    return pick < 0.45 ? 'pine' : pick < 0.85 ? 'roundTree' : 'fruitTree';
-  },
-  underwater(o) {
-    if (o.kind === 'box') return 'seaRock';
-    return o.height >= 2.4 ? 'kelp' : 'coral';
-  },
-  city(o) {
-    if (o.kind === 'circle') return 'post';
-    return o.height >= 3 ? 'building' : 'ruin';
-  },
+type ModelRule<O> = (o: O) => ObstacleLookId;
+
+/** One rule per sim look: typecheck fails until a new look gets a model. */
+const CIRCLE_MODELS: Record<CircleObstacle['look'], ModelRule<CircleObstacle>> = {
+  tree: (o) => (hashPos(o.x, o.z, 17) < FRUIT_TREE_SHARE ? 'fruitTree' : 'roundTree'),
+  pine: () => 'pine',
+  bush: () => 'bush',
+  // Tall thin corals are kelp.
+  coral: (o) => (o.height >= 2.4 && o.radius < 1.2 ? 'kelp' : 'coral'),
+  post: () => 'post',
 };
 
-export function obstacleLook(o: Obstacle, worldId: WorldId): ObstacleLookId {
-  return LOOK_RULES[worldId](o);
+const BOX_MODELS: Record<BoxObstacle['look'], ModelRule<BoxObstacle>> = {
+  // A low, wide rock lies flat; others are boulders.
+  rock: (o) => (o.height < 1 && Math.max(o.halfWidth, o.halfDepth) > 1.2 ? 'flatRock' : 'boulder'),
+  wreck: () => 'seaRock',
+  // Low buildings are ruins.
+  building: (o) => (o.height < 4.5 ? 'ruin' : 'building'),
+};
+
+/** Every look the sim can give an obstacle (for tests). */
+export const SIM_LOOKS: readonly ObstacleLook[] = [
+  ...(Object.keys(CIRCLE_MODELS) as CircleObstacle['look'][]),
+  ...(Object.keys(BOX_MODELS) as BoxObstacle['look'][]),
+];
+
+export function obstacleLook(o: Obstacle): ObstacleLookId {
+  return o.kind === 'circle' ? CIRCLE_MODELS[o.look](o) : BOX_MODELS[o.look](o);
 }
 
 /**
- * The size a look's model is built at. Round looks (trees, bushes, coral, posts) are built
- * with footprint `radius` and `height`; box looks (rocks, buildings) are built filling a box
- * of half-size 1 x 1 and height 1.
+ * The size a look's model is built at. Round looks are built with `radius` matching the
+ * obstacle's collision circle (for trees and pines: the trunk; the crown is wider) and
+ * `height`; box looks (rocks, buildings) are built filling a box of half-size 1 x 1 and
+ * height 1.
  */
 export type ModelFrame = { shape: 'round'; radius: number; height: number } | { shape: 'box' };
 
 export const MODEL_FRAMES: Record<ObstacleLookId, ModelFrame> = {
-  pine: { shape: 'round', radius: 0.8, height: 5.5 },
-  roundTree: { shape: 'round', radius: 0.8, height: 5.5 },
-  fruitTree: { shape: 'round', radius: 0.8, height: 5 },
+  pine: { shape: 'round', radius: 0.6, height: 5.5 },
+  roundTree: { shape: 'round', radius: 0.58, height: 5.5 },
+  fruitTree: { shape: 'round', radius: 0.55, height: 5 },
   bush: { shape: 'round', radius: 1, height: 1.4 },
   coral: { shape: 'round', radius: 1, height: 2 },
   kelp: { shape: 'round', radius: 0.8, height: 3.5 },
@@ -96,6 +103,6 @@ export function obstacleTransform(o: Obstacle, look: ObstacleLookId): InstanceTr
       sz: Math.max(0.1, o.halfDepth),
     };
   }
-  // A round obstacle drawn with a box model (no rule does this today): a box around the circle.
+  // A round obstacle drawn with a box model (no rule does this): a box around the circle.
   return { x: o.x, z: o.z, yaw: 0, sx: o.radius, sy: Math.max(0.1, o.height), sz: o.radius };
 }

@@ -1,83 +1,55 @@
-import { h } from './dom';
+import { DEFAULT_FACE_URL, ISLAND_ART } from './art';
+import { art, faceImage, h, listeners } from './dom';
 import type { Screen } from './dom';
 import { STRINGS } from './strings';
 
+/** Longest name a player can type, in characters. */
 export const MAX_NAME_LENGTH = 12;
 
-const ISLAND_ART = `
-<svg class="home-art" viewBox="0 0 240 120" aria-hidden="true">
-  <ellipse cx="120" cy="104" rx="110" ry="12" fill="#2f9fd0"/>
-  <ellipse cx="120" cy="98" rx="70" ry="16" fill="#f3d58a"/>
-  <path d="M118 96 C 116 70, 122 50, 132 34" stroke="#8a5a2b" stroke-width="7" fill="none" stroke-linecap="round"/>
-  <path d="M132 34 C 112 22, 96 28, 88 40 C 104 34, 118 34, 132 34 Z" fill="#2f8f3a"/>
-  <path d="M132 34 C 150 18, 170 22, 178 34 C 162 30, 146 30, 132 34 Z" fill="#3faa4a"/>
-  <path d="M132 34 C 128 14, 140 4, 152 4 C 144 12, 138 22, 132 34 Z" fill="#2f8f3a"/>
-  <path d="M132 34 C 120 40, 112 56, 114 66 C 120 54, 126 44, 132 34 Z" fill="#3faa4a"/>
-  <circle cx="190" cy="22" r="12" fill="#ffd84a"/>
-</svg>`;
+export type HomeScreenOptions = {
+  /** The saved name ('' on a first visit): a returning player is greeted by name. */
+  name: string;
+  selfie: string | null;
+  onStart: () => void;
+};
 
-/** The first screen: title, name field and a big start button. */
-export function createHomeScreen(options: { initialName: string; onStart: (name: string) => void }): Screen {
-  const input = h('input', {
-    className: 'name-input',
-    testId: 'name-input',
-    attrs: {
-      id: 'player-name',
-      type: 'text',
-      maxlength: String(MAX_NAME_LENGTH),
-      autocomplete: 'off',
-      autocapitalize: 'words',
-      spellcheck: 'false',
-      enterkeyhint: 'go',
-      placeholder: STRINGS.home.namePlaceholder,
-    },
-  });
-  input.value = options.initialName;
-
-  const hint = h('p', { className: 'name-hint', testId: 'name-hint', text: STRINGS.home.nameMissing });
-  hint.hidden = true;
-
+/** The first screen: the title, a drawing and one big start button. */
+export function createHomeScreen(options: HomeScreenOptions): Screen {
+  const on = listeners();
   const startButton = h('button', {
     className: 'big-button start-button',
     testId: 'start-button',
     text: STRINGS.home.start,
-    attrs: { type: 'submit' },
+    attrs: { type: 'button' },
+  });
+  on.on(startButton, 'click', () => {
+    options.onStart();
   });
 
-  const form = h(
-    'form',
-    { className: 'home-card', attrs: { autocomplete: 'off', novalidate: '' } },
+  const card = h(
+    'div',
+    { className: 'home-card' },
+    art(ISLAND_ART, 'home-art-wrap'),
     h('h1', { className: 'game-title', text: STRINGS.gameTitle }),
-    h('label', { className: 'name-label', text: STRINGS.home.nameLabel, attrs: { for: 'player-name' } }),
-    input,
-    hint,
-    startButton,
+    h('p', { className: 'home-tagline', text: STRINGS.home.tagline }),
   );
-  form.insertAdjacentHTML('afterbegin', ISLAND_ART);
+  if (options.name !== '') {
+    card.append(
+      h(
+        'p',
+        { className: 'home-hello', testId: 'home-hello' },
+        faceImage(options.selfie ?? DEFAULT_FACE_URL, 'home-hello-face', ''),
+        h('span', { text: STRINGS.home.hello(options.name) }),
+      ),
+    );
+  }
+  card.append(startButton);
 
-  const onSubmit = (e: SubmitEvent): void => {
-    e.preventDefault();
-    const name = input.value.trim().slice(0, MAX_NAME_LENGTH);
-    if (name === '') {
-      hint.hidden = false;
-      input.focus();
-      return;
-    }
-    input.blur();
-    options.onStart(name);
-  };
-  const onInput = (): void => {
-    hint.hidden = true;
-  };
-  form.addEventListener('submit', onSubmit);
-  input.addEventListener('input', onInput);
-
-  const element = h('section', { className: 'screen home-screen', attrs: { 'data-screen': 'home' } }, form);
+  const element = h('section', { className: 'screen home-screen', attrs: { 'data-screen': 'home' } }, card);
   return {
     element,
     dispose() {
-      form.removeEventListener('submit', onSubmit);
-      input.removeEventListener('input', onInput);
+      on.removeAll();
       element.remove();
     },
   };

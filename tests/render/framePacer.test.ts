@@ -59,12 +59,21 @@ describe('frame pacer', () => {
     expect(gpu.live()).toBe(0);
   });
 
-  it('never waits forever on a fence', () => {
+  it('never waits more than MAX_FENCE_WAIT_MS on a fence that does not signal', () => {
     const gpu = fakeGl();
     let t = 0;
     const pacer = createFramePacer(gpu.gl, () => t);
     pacer.submitted();
-    t += MAX_FENCE_WAIT_MS + 1;
+    t += MAX_FENCE_WAIT_MS - 1;
+    expect(pacer.ready()).toBe(false);
+    t += 2;
+    expect(pacer.ready()).toBe(true);
+    // The stuck fence is dropped and pacing goes on normally with the next frame.
+    expect(gpu.live()).toBe(0);
+    pacer.submitted();
+    t += 16;
+    expect(pacer.ready()).toBe(false);
+    gpu.finish();
     expect(pacer.ready()).toBe(true);
   });
 

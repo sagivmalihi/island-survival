@@ -106,6 +106,18 @@ export function hitPose(age: number): HitPose {
   };
 }
 
+/** Ticks of stun over which the wobble dies away. */
+const STUN_FADE_TICKS = 6;
+
+/**
+ * Dizzy side-to-side wobble (radians of body roll) while stunned after a hit: fast at first,
+ * fading as the stun runs out. 0 when not stunned.
+ */
+export function stunWobble(stunTicks: number, time: number): number {
+  if (!(stunTicks > 0) || !Number.isFinite(time)) return 0;
+  return Math.sin(time * 38) * 0.16 * Math.min(1, stunTicks / STUN_FADE_TICKS);
+}
+
 /** Knock-out vanish: stretches up and shrinks to nothing (hidden in the poof). */
 export function vanishScale(age: number): { sxz: number; sy: number } {
   const p = clamp01(age / VANISH_SECONDS);

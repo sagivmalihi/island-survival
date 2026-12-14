@@ -15,6 +15,7 @@ import {
   popInScale,
   recoilPose,
   smoothing,
+  stunWobble,
   swingPose,
   tailWag,
   vanishScale,
@@ -34,6 +35,8 @@ export type CharacterKit = {
   readonly blobGeometry: THREE.BufferGeometry;
   readonly blobMaterial: THREE.Material;
   readonly swooshGeometry: THREE.BufferGeometry;
+  /** The spawn-protection bubble around a character (unit sphere). */
+  readonly bubbleGeometry: THREE.BufferGeometry;
   /** Light ramp for toon shading: the shaded side stays bright, like a cartoon. */
   readonly toonRamp: THREE.Texture;
   /** The local player's selfie once it has loaded, else null. */
@@ -99,6 +102,7 @@ export function createCharacterKit(maxHp: number, selfie: () => CanvasImageSourc
     blobGeometry,
     blobMaterial,
     swooshGeometry: buildSwoosh(),
+    bubbleGeometry: new THREE.SphereGeometry(1, 24, 16),
     toonRamp,
     selfie,
     maxHp,
@@ -118,6 +122,7 @@ export function createCharacterKit(maxHp: number, selfie: () => CanvasImageSourc
       blobTexture.dispose();
       toonRamp.dispose();
       this.swooshGeometry.dispose();
+      this.bubbleGeometry.dispose();
     },
   };
 }
@@ -157,6 +162,51 @@ function buildSwoosh(): THREE.BufferGeometry {
   g.setIndex(index);
   return g;
 }
+
+/**
+ * A soap-bubble shield: clear in the middle, glowing at the rim, with light bands drifting
+ * up over it. Shown while a character has spawn protection, so a child sees why hits on it
+ * do not land.
+ */
+type BubbleUniforms = { uOpacity: { value: number }; uTime: { value: number } };
+
+function bubbleMaterial(uniforms: BubbleUniforms): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying float vY;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = -mv.xyz;
+        vY = position.y;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying float vY;
+      void main() {
+        float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView)));
+        float bands = 0.5 + 0.5 * sin(vY * 9.0 - uTime * 3.5);
+        vec3 tint = mix(vec3(0.55, 0.9, 1.0), vec3(1.0, 0.8, 1.0), bands);
+        float a = (0.08 + 0.75 * rim * rim + 0.08 * bands) * uOpacity;
+        gl_FragColor = vec4(tint, a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
+/** Ticks over which the bubble fades out as protection runs out. */
+const BUBBLE_FADE_TICKS = 9;
 
 export type Pose = { x: number; z: number; facing: number };
 
@@ -276,6 +326,15 @@ export function createCharacterView(c: Character, kit: CharacterKit): CharacterV
   const badge: BadgeView = createBadgeView();
   root.add(badge.sprite);
 
+  const shieldUniforms: BubbleUniforms = { uOpacity: { value: 0 }, uTime: { value: 0 } };
+  const shield = bubbleMaterial(shieldUniforms);
+  const bubble = new THREE.Mesh(kit.bubbleGeometry, shield);
+  bubble.position.y = 1.0;
+  bubble.scale.set(0.9, 1.2, 0.9);
+  bubble.renderOrder = 6;
+  bubble.visible = false;
+  root.add(bubble);
+
   let outfitId = c.outfitId;
   let weaponId = c.weaponId;
   // As a plain string, so the comparison below still reads naturally while only one weapon exists.
@@ -360,6 +419,7 @@ export function createCharacterView(c: Character, kit: CharacterKit): CharacterV
       const vanishing = koAge !== null && koAge < VANISH_SECONDS;
       root.visible = ch.alive || vanishing;
       badge.sprite.visible = ch.alive;
+      if (!ch.alive) bubble.visible = false;
       if (!root.visible) {
         lastX = pose.x;
         lastZ = pose.z;
@@ -396,9 +456,10 @@ export function createCharacterView(c: Character, kit: CharacterKit): CharacterV
       swooshMaterial.opacity = swing.trail * SWOOSH_GAIN;
 
       const hp = hitPose(hitAge);
-      rig.torso.rotation.set(walk.lean + hp.lean, swing.twist, walk.roll);
+      const wobble = stunWobble(ch.stunTicks, time);
+      rig.torso.rotation.set(walk.lean + hp.lean, swing.twist, walk.roll + wobble);
       rig.torso.scale.set(1, 1 + idle * 0.015, 1);
-      rig.head.rotation.set(-walk.lean * 0.5 + idle * 0.02, -swing.twist * 0.5, -walk.roll);
+      rig.head.rotation.set(-walk.lean * 0.5 + idle * 0.02, -swing.twist * 0.5, -walk.roll - wobble * 1.5);
       if (rig.tail !== null) rig.tail.rotation.set(0, tailWag(time, walkAmount), 0);
       const flap = Math.sin(time * (2.2 + walkAmount * 6)) * (0.12 + walkAmount * 0.18);
       if (rig.wingL !== null) rig.wingL.rotation.set(0, flap, 0);
@@ -418,6 +479,15 @@ export function createCharacterView(c: Character, kit: CharacterKit): CharacterV
       }
       rig.body.scale.set(sx, sy, sx);
       rig.body.position.y = walk.bob;
+
+      const shielded = ch.alive && ch.protectedTicks > 0;
+      bubble.visible = shielded;
+      if (shielded) {
+        shieldUniforms.uOpacity.value = Math.min(1, ch.protectedTicks / BUBBLE_FADE_TICKS) * Math.min(1, sx);
+        shieldUniforms.uTime.value = time;
+        bubble.scale.set(0.9 * sx, 1.2 * sy, 0.9 * sx);
+        bubble.position.y = 1.0 * sy;
+      }
       const flash = hp.flash * 0.9;
       material.emissive.setRGB(flash, flash, flash);
 
@@ -442,6 +512,7 @@ export function createCharacterView(c: Character, kit: CharacterKit): CharacterV
       root.removeFromParent();
       material.dispose();
       swooshMaterial.dispose();
+      shield.dispose();
       badge.dispose();
     },
   };

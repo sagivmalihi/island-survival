@@ -138,9 +138,9 @@ function distanceToPolyline(points: readonly PathPoint[], x: number, z: number):
 /** How far an obstacle's shade reaches, and how dark it is at the centre. */
 function shadeStamp(o: Obstacle): { radius: number; strength: number } {
   if (o.kind === 'circle') {
-    // Trees throw a wide soft shade; low bushes a small one.
-    const tall = o.height >= 2.2;
-    return { radius: tall ? o.radius * 2.4 + 0.8 : o.radius * 1.4, strength: tall ? 1 : 0.6 };
+    // A tree's radius is its trunk: its crown throws a wide soft shade. Bushes a small one.
+    const crown = o.look === 'tree' || o.look === 'pine';
+    return { radius: crown ? o.radius * 3 + 0.7 : o.radius * 1.4, strength: crown ? 1 : 0.6 };
   }
   return { radius: Math.max(o.halfWidth, o.halfDepth) * 1.3 + 0.4, strength: 0.7 };
 }

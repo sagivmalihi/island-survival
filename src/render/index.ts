@@ -96,6 +96,7 @@ const PICKUP_SPARKLES: Record<Pickup['kind'], readonly number[]> = {
 const COIN_SPARKLES = [0xffd23f, 0xffe98a];
 const POP_SPARKLES = [0xffffff, 0xfff3a0, 0x9fe8ff];
 const TELEPORT_SPARKLES = [0xc08cff, 0xffffff, 0x7fd7ff];
+const WEAPON_SPARKLES = [0xffffff, 0xd8ecff, 0xffd23f];
 
 /**
  * Creates the 3D view inside `container`, following character `followId`.
@@ -206,7 +207,12 @@ function buildRenderer(
   scene.add(pickups.group);
 
   const previous = new Map<CharacterId, Pose>();
+  /** Characters that need a sparkle ring at their feet once draw() has placed them. */
   const pendingRings = new Set<CharacterId>();
+  /** Knock-outs to poof where the state says the character is (the event has no position). */
+  const pendingPoofs = new Set<CharacterId>();
+  /** Characters announced by a 'spawn' event: they pop in when their view is created. */
+  const spawning = new Set<CharacterId>();
   const follow = initial.characters.find((c) => c.id === followId);
   const rig = createFollowRig(follow?.facing ?? 0);
   let lastFollow: { x: number; z: number } | null = null;
@@ -264,6 +270,15 @@ function buildRenderer(
   const validCharacter = (c: Character): boolean =>
     Number.isFinite(c.position.x) && Number.isFinite(c.position.z) && Number.isFinite(c.facing);
 
+  const dropView = (id: CharacterId): void => {
+    views.get(id)?.dispose();
+    views.delete(id);
+    previous.delete(id);
+    pendingRings.delete(id);
+    pendingPoofs.delete(id);
+  };
+
+  /** Makes the views match the state: characters may appear and disappear at any tick. */
   const syncViews = (s: GameState): void => {
     const present = new Set<CharacterId>();
     for (const c of s.characters) {
@@ -272,14 +287,14 @@ function buildRenderer(
         const view = createCharacterView(c, kit);
         views.set(c.id, view);
         scene.add(view.root);
+        if (spawning.delete(c.id) && view.respawn()) pendingRings.add(c.id);
       }
     }
-    for (const [id, view] of views) {
-      if (!present.has(id)) {
-        view.dispose();
-        views.delete(id);
-        previous.delete(id);
-      }
+    for (const id of views.keys()) {
+      if (!present.has(id)) dropView(id);
+    }
+    for (const id of spawning) {
+      if (!present.has(id)) spawning.delete(id);
     }
   };
 
@@ -334,13 +349,17 @@ function buildRenderer(
     camera.updateMatrixWorld();
 
     let focusChar: THREE.Vector3 | null = null;
+    for (const id of pendingPoofs) {
+      if (!views.has(id)) pendingPoofs.delete(id);
+    }
     for (const c of s.characters) {
       const view = views.get(c.id);
       if (view === undefined || !validCharacter(c)) continue;
       const pose = poseOf(c, a);
       const changed = view.update(c, pose, badgeKind(c, followId), dt, time, camera);
       const seed = hashString(c.id) + eventCount;
-      if (changed === 'knockout') {
+      const poofed = pendingPoofs.delete(c.id);
+      if (changed === 'knockout' || poofed) {
         view.chest(tmp);
         effects.spawn(poofBurst(tmp.x, tmp.y, tmp.z, seed));
       }
@@ -411,11 +430,10 @@ function buildRenderer(
             break;
           }
           case 'knockout': {
+            // No position in the event: draw() poofs the character where the state has it,
+            // and starts its vanish there (unless the view already saw it go down).
             const view = views.get(e.targetId);
-            if (view?.knockout() === true) {
-              view.chest(tmp);
-              effects.spawn(poofBurst(tmp.x, tmp.y, tmp.z, hashString(e.targetId) + eventCount));
-            }
+            if (view?.knockout() === true) pendingPoofs.add(e.targetId);
             break;
           }
           case 'respawn': {
@@ -455,6 +473,32 @@ function buildRenderer(
           case 'gameOver':
             // The UI takes over; nothing to draw.
             break;
+          case 'spawn': {
+            const view = views.get(e.characterId);
+            if (view === undefined) spawning.add(e.characterId);
+            else if (view.respawn()) pendingRings.add(e.characterId);
+            break;
+          }
+          case 'despawn':
+            spawning.delete(e.characterId);
+            dropView(e.characterId);
+            break;
+          case 'weaponGained': {
+            const view = views.get(e.characterId);
+            if (view === undefined) break;
+            view.chest(tmp);
+            effects.spawn(
+              sparkleBurst(
+                tmp.x,
+                tmp.y + 0.3,
+                tmp.z,
+                hashString(e.characterId) + eventCount,
+                WEAPON_SPARKLES,
+                12,
+              ),
+            );
+            break;
+          }
         }
       }
     },

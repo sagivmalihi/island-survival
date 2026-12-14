@@ -5,20 +5,21 @@ import type { Character, GameState, OutfitId, WorldId } from '../sim';
 import { STRINGS } from '../ui';
 import type { PlayScreen } from '../ui';
 import { createFixedStepper } from './fixedStep';
-
-/** Computer characters in a Phase 0 game. */
-const NPC_COUNT = 3;
-/** Until the outfit screen exists. */
-const DEFAULT_OUTFIT: OutfitId = 'pantsShirt';
+import { NPC_COUNT, isLocalGameOver } from './sessionRules';
 
 export type PlaySession = {
   readonly state: GameState;
+  /** Stops (true) or resumes (false) the game: no ticks run while paused. */
+  setPaused(paused: boolean): void;
   dispose(): void;
 };
 
 export type PlaySessionOptions = {
   playerName: string;
+  outfitId: OutfitId;
   seed: number;
+  /** Computer characters; null for the normal number. */
+  npcCount: number | null;
   worldId: WorldId;
   onGameOver: (player: Character) => void;
 };
@@ -31,8 +32,8 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
   const state = createGame({
     seed: options.seed,
     worldId: options.worldId,
-    players: [{ name: options.playerName, outfitId: DEFAULT_OUTFIT }],
-    npcCount: NPC_COUNT,
+    players: [{ name: options.playerName, outfitId: options.outfitId }],
+    npcCount: options.npcCount ?? NPC_COUNT,
   });
   const local = state.characters[0];
   if (local === undefined) throw new Error('createGame returned no player');
@@ -41,24 +42,36 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
   const created = createRenderer(screen.stage, state, localId);
   if (!created.ok) return null;
   const renderer = created.renderer;
-  const input = createInputController(screen.controls, window, STRINGS.controls);
+  const input = createInputController(
+    { controls: screen.controls, surface: screen.surface, window },
+    STRINGS.controls,
+  );
   // A tick costs far less than drawing a frame, so on a slow device (or software GL) the sim
   // catches up several ticks per frame and keeps real-time speed instead of slowing down.
   const stepper = createFixedStepper({ tickSeconds: TICK_DT, maxTicksPerFrame: 15, maxFrameSeconds: 0.5 });
 
   let frameRequest = 0;
   let over = false;
+  let paused = false;
 
   const frame = (nowMs: number): void => {
     const ticks = stepper.advance(nowMs);
+    if (paused) {
+      // Drop the time and any press made while paused, so nothing jumps on resume.
+      input.readIntent(renderer.cameraYaw());
+      renderer.draw(state, stepper.alpha(), 0);
+      frameRequest = requestAnimationFrame(frame);
+      return;
+    }
     for (let i = 0; i < ticks && !over; i++) {
       renderer.captureBeforeTick(state);
       const events = step(state, { [localId]: input.readIntent(renderer.cameraYaw()) });
       renderer.handleEvents(events);
-      if (events.some((e) => e.type === 'gameOver' && e.characterId === localId)) over = true;
+      screen.handleEvents(events, state, localId);
+      if (isLocalGameOver(events, localId)) over = true;
     }
     renderer.draw(state, stepper.alpha(), stepper.frameSeconds());
-    screen.updateHud(local);
+    screen.update(state, local);
     if (over) {
       options.onGameOver(local);
       return;
@@ -69,6 +82,9 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
 
   return {
     state,
+    setPaused(value) {
+      paused = value;
+    },
     dispose() {
       cancelAnimationFrame(frameRequest);
       input.dispose();

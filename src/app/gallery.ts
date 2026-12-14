@@ -10,8 +10,11 @@
  *   gallery.html?scene=effects            attack, hit, knock-out poof, respawn, coin pickup
  *
  * More parameters: &t=0.3 (seconds of animation before the shot; deterministic), &world=city,
- * &dense=0 (the sim's own world instead of a dense test forest), &ui=0 (no toolbar, for
- * screenshots), &play=1 (animate in real time).
+ * &seed=7 (which generated world), &ui=0 (no toolbar, for screenshots), &play=1 (animate in
+ * real time).
+ *
+ * Every state starts as a real createGame() state (characters from newCharacter()), so the
+ * gallery always has exactly the shape the game has; scenes then place things by hand.
  *
  * window.__gallery exposes `ready`, `stats()`, `bench(frames)`, `loseContext()` and
  * `restoreContext()` for e2e/gallery.spec.ts. The selfie here is a generated cartoon, never
@@ -20,9 +23,10 @@
 import { createGalleryRenderer } from '../render';
 import type { CameraShot, GalleryRenderer, RenderStats } from '../render';
 import {
+  HIT_STUN_TICKS,
   MAX_HP,
   OUTFIT_IDS,
-  SCHEMA_VERSION,
+  SPAWN_PROTECTION_TICKS,
   TICK_DT,
   WORLD_IDS,
   createGame,
@@ -37,7 +41,7 @@ import type {
   Obstacle,
   OutfitId,
   Pickup,
-  World,
+  Vec2,
   WorldId,
 } from '../sim';
 
@@ -71,23 +75,28 @@ type GalleryHandle = {
 
 // ---------- state helpers ----------
 
-function emptyWorld(id: WorldId, half: number, obstacles: Obstacle[] = []): World {
-  return { id, bounds: { minX: -half, maxX: half, minZ: -half, maxZ: half }, obstacles };
+/** A real game state for `worldId` with nobody in it yet. */
+function baseGame(worldId: WorldId, seed: number): GameState {
+  const state = createGame({ seed, worldId, players: [], npcCount: 0 });
+  state.characters = [];
+  return state;
 }
 
-function makeState(world: World, characters: Character[], pickups: Pickup[] = []): GameState {
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    tick: 0,
-    rng: 1,
-    nextEntityId: 1000,
-    world,
-    characters,
-    pickups,
-    projectiles: [],
+/** A real game state on open ground (the world's look, no obstacles) of half-size `half`. */
+function openGround(half: number, characters: Character[], obstacles: Obstacle[] = []): GameState {
+  const state = baseGame('nature', 7);
+  state.world = {
+    ...state.world,
+    bounds: { minX: -half, maxX: half, minZ: -half, maxZ: half },
+    obstacles,
+    spawnPoints: [{ x: 0, z: 0 }],
   };
+  state.characters = characters;
+  state.pickups = [];
+  return state;
 }
 
+/** A character as the sim makes it, without the spawn shield unless a scene asks for one. */
 function character(
   id: string,
   kind: CharacterKind,
@@ -97,64 +106,23 @@ function character(
   z: number,
   facing: number,
 ): Character {
-  return newCharacter(id, kind, name, outfitId, { x, z }, facing);
+  const c = newCharacter(id, kind, name, outfitId, { x, z }, facing);
+  c.protectedTicks = 0;
+  return c;
 }
 
-/** A small deterministic generator for the test forest (the gallery is not the sim). */
-function lcg(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
+function newPickupId(state: GameState): number {
+  const id = state.nextEntityId;
+  state.nextEntityId += 1;
+  return id;
 }
 
-/**
- * A dense forest like the one the sim will generate: a few hundred trees, bushes and rocks
- * over 120 x 120 m, with a clear spawn area. Used to measure the cost of a full forest.
- */
-function denseForest(seed: number): World {
-  const half = 60;
-  const rand = lcg(seed);
-  const obstacles: Obstacle[] = [];
-  const radiusOf = (o: Obstacle): number =>
-    o.kind === 'circle' ? o.radius : Math.hypot(o.halfWidth, o.halfDepth);
-  const fits = (o: Obstacle): boolean => {
-    const r = radiusOf(o);
-    if (Math.abs(o.x) + r > half - 1.5 || Math.abs(o.z) + r > half - 1.5) return false;
-    if (Math.hypot(o.x, o.z) - r < 7) return false;
-    return obstacles.every((p) => Math.hypot(p.x - o.x, p.z - o.z) > radiusOf(p) + r + 1.4);
-  };
-  const tryAdd = (make: () => Obstacle): void => {
-    for (let i = 0; i < 30; i++) {
-      const o = make();
-      if (fits(o)) {
-        obstacles.push(o);
-        return;
-      }
-    }
-  };
-  for (let i = 0; i < 40; i++) {
-    tryAdd(() => ({
-      kind: 'box',
-      x: (rand() * 2 - 1) * half,
-      z: (rand() * 2 - 1) * half,
-      halfWidth: 0.7 + rand() * 1.3,
-      halfDepth: 0.7 + rand() * 1.3,
-      height: 0.8 + rand() * 1.0,
-    }));
+/** Counts the sim's timers down the way step() does, for scenes that do not run the sim. */
+function tickTimers(state: GameState): void {
+  for (const c of state.characters) {
+    if (c.stunTicks > 0) c.stunTicks -= 1;
+    if (c.protectedTicks > 0) c.protectedTicks -= 1;
   }
-  for (let i = 0; i < 300; i++) {
-    const bush = rand() < 0.15;
-    tryAdd(() => ({
-      kind: 'circle',
-      x: (rand() * 2 - 1) * half,
-      z: (rand() * 2 - 1) * half,
-      radius: bush ? 0.8 + rand() * 0.5 : 0.5 + rand() * 0.6,
-      height: bush ? 1.2 + rand() * 0.8 : 4 + rand() * 3,
-    }));
-  }
-  return { id: 'nature', bounds: { minX: -half, maxX: half, minZ: -half, maxZ: half }, obstacles };
 }
 
 /** A cartoon placeholder "selfie", drawn on a canvas. Never a real face. */
@@ -256,8 +224,8 @@ function outfitsScene(stage: HTMLElement, selfie: string): Scene {
         0,
       ),
     );
-  const front = makeState(emptyWorld('nature', 16), row('player', 'p'));
-  const back = makeState(emptyWorld('nature', 16), row('npc', 'npc'));
+  const front = openGround(16, row('player', 'p'));
+  const back = openGround(16, row('npc', 'npc'));
   // Front: players (the first is "me", with the selfie). Back: computer characters.
   const panels = [
     addPanel(stage, front, 'p1', selfie, {
@@ -280,9 +248,7 @@ function outfitsScene(stage: HTMLElement, selfie: string): Scene {
 function closeupScene(stage: HTMLElement, selfie: string, outfit: OutfitId): Scene {
   stageGrid(stage, 2, 1);
   const state = (): GameState =>
-    makeState(emptyWorld('nature', 12), [
-      character('p1', 'player', outfitDef(outfit).nameHe, outfit, 0, 0, 0),
-    ]);
+    openGround(12, [character('p1', 'player', outfitDef(outfit).nameHe, outfit, 0, 0, 0)]);
   const panels = [
     addPanel(stage, state(), 'p1', selfie, {
       eye: { x: 1.2, y: 1.7, z: 4.1 },
@@ -315,62 +281,63 @@ function badgesScene(stage: HTMLElement, selfie: string): Scene {
   chars.forEach((c, i) => {
     c.hp = hp[i] ?? MAX_HP;
   });
-  const world = emptyWorld('nature', 40, [
-    { kind: 'circle', x: -6, z: 9, radius: 0.8, height: 6 },
-    { kind: 'circle', x: 8, z: 18, radius: 0.9, height: 5.5 },
-    { kind: 'circle', x: -10, z: 26, radius: 0.7, height: 6.5 },
-    { kind: 'box', x: 3.5, z: 24, halfWidth: 1.4, halfDepth: 1.1, height: 1.2 },
-  ]);
-  const panels = [addPanel(stage, makeState(world, chars), 'p1', selfie, null)];
+  const trees: Obstacle[] = [
+    { kind: 'circle', x: -6, z: 9, radius: 0.6, height: 6, look: 'tree' },
+    { kind: 'circle', x: 8, z: 18, radius: 0.7, height: 7, look: 'pine' },
+    { kind: 'circle', x: -10, z: 26, radius: 0.6, height: 6.5, look: 'tree' },
+    { kind: 'box', x: 3.5, z: 24, halfWidth: 1.4, halfDepth: 1.1, height: 1.2, look: 'rock' },
+  ];
+  const panels = [addPanel(stage, openGround(40, chars, trees), 'p1', selfie, null)];
   return { panels, defaultT: 1 };
 }
 
-function worldScene(stage: HTMLElement, selfie: string, worldId: WorldId, dense: boolean): Scene {
+function worldScene(stage: HTMLElement, selfie: string, worldId: WorldId, seed: number): Scene {
   stageGrid(stage, 1, 1);
-  let state: GameState;
-  if (worldId === 'nature' && dense) {
-    const world = denseForest(11);
-    state = makeState(world, [character('p1', 'player', 'אריאל', 'unicorn', 0, -3, 0)]);
-    const npcs: [OutfitId, number, number, number, string][] = [
-      ['wolf', 2.5, 6, Math.PI, 'בומבה'],
-      ['knight', -4, 11, 2.6, 'זיזי'],
-      ['cat', 6, 16, -2.6, 'קיווי'],
-      ['dragon', -1, 22, Math.PI, 'מנגו'],
-    ];
-    npcs.forEach(([outfit, x, z, f, name], i) => {
-      state.characters.push(character(`npc${String(i + 1)}`, 'npc', name, outfit, x, z, f));
-    });
-  } else {
-    state = createGame({ seed: 7, worldId, players: [{ name: 'אריאל', outfitId: 'unicorn' }], npcCount: 4 });
-  }
-  // Coins, a weapon and a teleport lying ahead, and a bolt in flight.
-  const ahead = (k: number, side: number): { x: number; z: number } => ({ x: side, z: -3 + k });
+  // The real generated world (with its own coins), the player walking out of the centre
+  // clearing, computer characters near it and in the nearest clearings ahead.
+  const state = baseGame(worldId, seed);
+  const me = character('p1', 'player', 'אריאל', 'unicorn', 0, -3, 0);
+  state.characters.push(me);
+  const ahead = state.world.spawnPoints
+    .slice(1)
+    .filter((p) => p.z > 6)
+    .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  const npcSpots: Vec2[] = [{ x: 2.6, z: 4.5 }, { x: -3.8, z: 6 }, ...ahead.slice(0, 2)];
+  const npcs: [OutfitId, string][] = [
+    ['wolf', 'בומבה'],
+    ['knight', 'זיזי'],
+    ['cat', 'קיווי'],
+    ['dragon', 'מנגו'],
+  ];
+  npcs.forEach(([outfit, name], i) => {
+    const at = npcSpots[i];
+    if (at === undefined) return;
+    state.characters.push(character(`npc${String(i + 1)}`, 'npc', name, outfit, at.x, at.z, Math.PI));
+  });
+  // Coins, a weapon and a teleport lying ahead in the clearing, and a bolt in flight.
   state.pickups.push(
-    { id: 1, kind: 'coin', position: ahead(4, -1.2), amount: 1 },
-    { id: 2, kind: 'coin', position: ahead(5, -1.0), amount: 1 },
-    { id: 3, kind: 'coin', position: ahead(6, -0.8), amount: 5 },
-    { id: 4, kind: 'weapon', position: ahead(10, 0.6), weaponId: 'sword' },
-    { id: 5, kind: 'teleport', position: ahead(8, -3.4) },
+    { id: newPickupId(state), kind: 'coin', position: { x: -1.2, z: 1 }, amount: 1 },
+    { id: newPickupId(state), kind: 'coin', position: { x: -1.0, z: 2 }, amount: 1 },
+    { id: newPickupId(state), kind: 'coin', position: { x: -0.8, z: 3 }, amount: 5 },
+    { id: newPickupId(state), kind: 'weapon', position: { x: 0.6, z: 7 }, weaponId: 'sword' },
+    { id: newPickupId(state), kind: 'teleport', position: { x: -3.4, z: 2.5 } },
   );
   state.projectiles.push({
-    id: 6,
+    id: newPickupId(state),
     ownerId: 'npc2',
     weaponId: 'sword',
-    position: { x: -2.5, z: 9 },
+    position: { x: -2.5, z: 7 },
     velocity: { x: 6, z: -2 },
     ticksLeft: 30,
   });
-  const me = state.characters[0];
-  const panels = [addPanel(stage, state, me?.id ?? 'p1', selfie, null)];
+  const panels = [addPanel(stage, state, me.id, selfie, null)];
   return {
     panels,
     defaultT: 1.2,
     tick() {
       // The player walks forward at full speed; the bolt flies.
-      if (me !== undefined) {
-        me.position.x += Math.sin(me.facing) * 4.5 * TICK_DT;
-        me.position.z += Math.cos(me.facing) * 4.5 * TICK_DT;
-      }
+      me.position.x += Math.sin(me.facing) * 4.5 * TICK_DT;
+      me.position.z += Math.cos(me.facing) * 4.5 * TICK_DT;
       for (const p of state.projectiles) {
         p.position.x += p.velocity.x * TICK_DT;
         p.position.z += p.velocity.z * TICK_DT;
@@ -379,14 +346,12 @@ function worldScene(stage: HTMLElement, selfie: string, worldId: WorldId, dense:
   };
 }
 
-function islandScene(stage: HTMLElement, worldId: WorldId, dense: boolean): Scene {
+function islandScene(stage: HTMLElement, worldId: WorldId, seed: number): Scene {
   stageGrid(stage, 1, 1);
-  const world =
-    worldId === 'nature' && dense
-      ? denseForest(11)
-      : createGame({ seed: 7, worldId, players: [], npcCount: 0 }).world;
-  const state = makeState(world, [character('p1', 'player', 'אריאל', 'dress', 0, 0, 0)]);
-  const reach = world.bounds.maxX - world.bounds.minX;
+  const state = baseGame(worldId, seed);
+  state.characters.push(character('p1', 'player', 'אריאל', 'dress', 0, 0, 0));
+  const b = state.world.bounds;
+  const reach = b.maxX - b.minX;
   const panels = [
     addPanel(stage, state, 'p1', null, {
       eye: { x: reach * 0.5, y: reach * 0.62, z: -reach * 0.9 },
@@ -398,7 +363,7 @@ function islandScene(stage: HTMLElement, worldId: WorldId, dense: boolean): Scen
   return { panels, defaultT: 0 };
 }
 
-const EFFECTS = ['attack', 'hit', 'knockout', 'respawn', 'coin'] as const;
+const EFFECTS = ['attack', 'hit', 'knockout', 'spawn', 'coin'] as const;
 
 function effectsScene(stage: HTMLElement, selfie: string): Scene {
   stageGrid(stage, 1, 1);
@@ -416,13 +381,19 @@ function effectsScene(stage: HTMLElement, selfie: string): Scene {
       0.35,
     ),
   );
-  const respawner = chars[3];
-  if (respawner !== undefined) {
-    respawner.alive = false;
-    respawner.hp = 0;
-  }
-  const coin: Pickup = { id: 1, kind: 'coin', position: { x: (xs[4] ?? 0) + 0.2, z: 0.6 }, amount: 1 };
-  const state = makeState(emptyWorld('nature', 14), chars, [coin]);
+  // The 'spawn' column starts empty: its character joins the game when the events fire.
+  const [attacker, target, victim, newcomer, collector] = chars;
+  const state = openGround(
+    14,
+    chars.filter((c) => c !== newcomer),
+  );
+  const coin: Pickup = {
+    id: newPickupId(state),
+    kind: 'coin',
+    position: { x: (xs[4] ?? 0) + 0.2, z: 0.6 },
+    amount: 1,
+  };
+  state.pickups.push(coin);
   const panel = addPanel(stage, state, 'npc5', selfie, {
     eye: { x: 0, y: 2.6, z: 9.2 },
     target: { x: 0, y: 1.1, z: 0 },
@@ -439,23 +410,27 @@ function effectsScene(stage: HTMLElement, selfie: string): Scene {
   return {
     panels: [panel],
     defaultT: 0.15,
+    tick() {
+      tickTimers(state);
+    },
     fire() {
-      const [attacker, target, victim, back, collector] = chars;
-      if (attacker === undefined || target === undefined || victim === undefined || back === undefined)
-        return;
-      if (collector === undefined) return;
+      if (attacker === undefined || target === undefined || victim === undefined) return;
+      if (newcomer === undefined || collector === undefined) return;
       target.hp = 60;
+      target.stunTicks = HIT_STUN_TICKS;
       victim.hp = 0;
       victim.alive = false;
-      back.hp = MAX_HP;
-      back.alive = true;
+      if (!state.characters.includes(newcomer)) state.characters.push(newcomer);
+      newcomer.hp = MAX_HP;
+      newcomer.alive = true;
+      newcomer.protectedTicks = SPAWN_PROTECTION_TICKS;
       state.pickups = state.pickups.filter((p) => p.id !== coin.id);
       collector.coins += 1;
       const events: GameEvent[] = [
         { type: 'attack', characterId: attacker.id, weaponId: 'sword' },
         { type: 'hit', attackerId: attacker.id, targetId: target.id, damage: 40 },
         { type: 'knockout', attackerId: attacker.id, targetId: victim.id },
-        { type: 'respawn', characterId: back.id },
+        { type: 'spawn', characterId: newcomer.id },
         { type: 'pickup', characterId: collector.id, pickup: coin },
         { type: 'coin', characterId: collector.id, amount: 1 },
       ];
@@ -474,7 +449,8 @@ function readScene(params: URLSearchParams): SceneName {
 function buildScene(name: SceneName, params: URLSearchParams, stage: HTMLElement): Scene {
   const selfie = placeholderSelfie();
   const worldId = WORLD_IDS.find((id) => id === params.get('world')) ?? 'nature';
-  const dense = params.get('dense') !== '0';
+  const seedParam = Number(params.get('seed'));
+  const seed = params.has('seed') && Number.isInteger(seedParam) ? seedParam : 7;
   switch (name) {
     case 'outfits':
       return outfitsScene(stage, selfie);
@@ -483,9 +459,9 @@ function buildScene(name: SceneName, params: URLSearchParams, stage: HTMLElement
     case 'badges':
       return badgesScene(stage, selfie);
     case 'world':
-      return worldScene(stage, selfie, worldId, dense);
+      return worldScene(stage, selfie, worldId, seed);
     case 'island':
-      return islandScene(stage, worldId, dense);
+      return islandScene(stage, worldId, seed);
     case 'effects':
       return effectsScene(stage, selfie);
   }
