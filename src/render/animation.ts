@@ -1,6 +1,6 @@
 /**
- * Animation curves for characters: walk cycle, idle breathing, sword swing, hit squash,
- * knock-out vanish and respawn pop-in. Pure functions of time (seconds), so a frame can be
+ * Animation curves for characters: walk cycle, idle breathing, an attack per kind of weapon,
+ * hit squash, knock-out vanish and respawn pop-in. Pure functions of time (seconds), so a frame can be
  * reproduced exactly (gallery screenshots) and the curves are unit-tested.
  *
  * Arm angles follow three.js: an arm hangs along -y from its shoulder; rotation.x < 0 swings
@@ -89,6 +89,151 @@ export function recoilPose(age: number): { armX: number; push: number } {
   if (!(age >= 0) || age >= SWING_SECONDS) return { armX: -1.45, push: 0 };
   const k = Math.sin((age / SWING_SECONDS) * Math.PI);
   return { armX: -1.45 - 0.5 * k, push: -0.12 * k };
+}
+
+/**
+ * How a weapon is held and used: 'slash' (sword), 'smash' (hammer, over the head and down),
+ * 'zap' (wand, raised then pointed), 'draw' (bow, held out, released and drawn again),
+ * 'shoot' (blaster, a quick kick), 'blast' (bazooka on the shoulder, a big push back).
+ */
+export type AttackStyle = 'slash' | 'smash' | 'zap' | 'draw' | 'shoot' | 'blast';
+
+/** The weapon arm's pose, and what the body does with it. */
+export type ArmPose = {
+  /** Weapon arm rotation around x (forward/back). */
+  armX: number;
+  /** Weapon arm rotation around z (out to the side). */
+  armZ: number;
+  /** Upper body twist around y. */
+  twist: number;
+  /** 0..1 opacity of the swoosh trail. */
+  trail: number;
+  /** Weapon arm moved along z (back is negative): recoil. */
+  push: number;
+  /** Extra upper body lean (back is negative). */
+  lean: number;
+};
+
+/** Seconds each attack takes on screen. Every one fits inside its weapon's cooldown. */
+export const ATTACK_SECONDS: Record<AttackStyle, number> = {
+  slash: SWING_SECONDS,
+  smash: 0.6,
+  zap: 0.3,
+  draw: 0.55,
+  shoot: 0.24,
+  blast: 0.6,
+};
+
+/** Arm angles at rest while holding each kind of weapon. */
+export const HOLD_POSES: Record<AttackStyle, { armX: number; armZ: number }> = {
+  slash: { armX: SWORD_ARM_REST, armZ: -0.15 },
+  smash: { armX: SWORD_ARM_REST, armZ: -0.15 },
+  zap: { armX: -0.85, armZ: -0.5 },
+  draw: { armX: -1.3, armZ: -0.5 },
+  shoot: { armX: -1.2, armZ: -0.5 },
+  blast: { armX: -1.5, armZ: -0.05 },
+};
+
+/**
+ * How much of the walk cycle's arm swing a held weapon follows: swords swing along, aimed
+ * weapons stay pointed ahead.
+ */
+export const WALK_ARM_SWING: Record<AttackStyle, number> = {
+  slash: 1,
+  smash: 1,
+  zap: 1,
+  draw: 0.15,
+  shoot: 0.15,
+  blast: 0.08,
+};
+
+/** [t 0..1, armX, armZ, twist, trail, push, lean]: a key pose of an attack. */
+type Key = readonly [number, number, number, number, number, number, number];
+
+function rest(style: AttackStyle): Key {
+  const h = HOLD_POSES[style];
+  return [0, h.armX, h.armZ, 0, 0, 0, 0];
+}
+
+function at(
+  t: number,
+  base: Key,
+  d: Partial<Record<'armX' | 'armZ' | 'twist' | 'trail' | 'push' | 'lean', number>>,
+): Key {
+  return [
+    t,
+    base[1] + (d.armX ?? 0),
+    base[2] + (d.armZ ?? 0),
+    d.twist ?? 0,
+    d.trail ?? 0,
+    d.push ?? 0,
+    d.lean ?? 0,
+  ];
+}
+
+const SMASH = rest('smash');
+const ZAP = rest('zap');
+const DRAW = rest('draw');
+const SHOOT = rest('shoot');
+const BLAST = rest('blast');
+
+/** Key poses per style (slash has its own curve, swingPose). Each starts and ends at rest. */
+const KEYS: Record<Exclude<AttackStyle, 'slash'>, readonly Key[]> = {
+  // Up over the head, a pause at the top, then a heavy blow down in front, a bounce.
+  smash: [
+    SMASH,
+    at(0.35, SMASH, { armX: -2.75, armZ: 0.05, twist: -0.2, lean: -0.12 }),
+    at(0.45, SMASH, { armX: -2.9, armZ: 0.05, twist: -0.22, lean: -0.14 }),
+    at(0.62, SMASH, { armX: 0.95, armZ: 0.12, twist: 0.25, trail: 1, lean: 0.3 }),
+    at(0.75, SMASH, { armX: 0.7, armZ: 0.1, twist: 0.2, trail: 0.4, lean: 0.25 }),
+    at(1, SMASH, {}),
+  ],
+  // Raised over the shoulder, then pointed hard at the target.
+  zap: [
+    ZAP,
+    at(0.3, ZAP, { armX: -1.1, twist: -0.15 }),
+    at(0.55, ZAP, { armX: 0.45, twist: 0.2, lean: 0.06 }),
+    at(1, ZAP, {}),
+  ],
+  // The arrow flies: the bow jumps, then the arm draws the next arrow and settles.
+  draw: [
+    DRAW,
+    at(0.12, DRAW, { armX: -0.25, push: 0.06, twist: 0.08 }),
+    at(0.45, DRAW, { armX: 0.05, push: -0.1, twist: -0.12 }),
+    at(1, DRAW, {}),
+  ],
+  shoot: [SHOOT, at(0.25, SHOOT, { armX: -0.35, push: -0.09, lean: -0.04 }), at(1, SHOOT, {})],
+  // A big push back through the shoulder and the whole body.
+  blast: [BLAST, at(0.15, BLAST, { armX: -0.2, push: -0.22, twist: 0.12, lean: -0.22 }), at(1, BLAST, {})],
+};
+
+function smooth01(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The weapon arm at `age` seconds after an attack of `style`; at rest (HOLD_POSES) outside the
+ * attack. Smooth between key poses, so nothing jumps.
+ */
+export function attackPose(style: AttackStyle, age: number): ArmPose {
+  if (style === 'slash') {
+    const s = swingPose(age);
+    return { armX: s.armX, armZ: s.armZ, twist: s.twist, trail: s.trail, push: 0, lean: 0 };
+  }
+  const keys = KEYS[style];
+  const duration = ATTACK_SECONDS[style];
+  const t = !(age >= 0) || age >= duration ? 1 : age / duration;
+  let a = keys[0] ?? rest(style);
+  let b = a;
+  for (const k of keys) {
+    b = k;
+    if (k[0] >= t) break;
+    a = k;
+  }
+  const span = b[0] - a[0];
+  const k = span > 0 ? smooth01(clamp01((t - a[0]) / span)) : 1;
+  const mix = (i: 1 | 2 | 3 | 4 | 5 | 6): number => a[i] + (b[i] - a[i]) * k;
+  return { armX: mix(1), armZ: mix(2), twist: mix(3), trail: mix(4), push: mix(5), lean: mix(6) };
 }
 
 export type HitPose = { flash: number; sx: number; sy: number; lean: number };

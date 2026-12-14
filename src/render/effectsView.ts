@@ -1,10 +1,10 @@
 /**
- * Draws particle bursts (poofs, stars, sparkles) with one instanced mesh per particle shape,
- * so any number of effects costs three draw calls at most. Bursts are pure data (see
+ * Draws particle bursts (poofs, stars, sparkles, shock waves, glows) with one instanced mesh
+ * per particle shape, so any number of effects costs five draw calls at most. Bursts are pure data (see
  * particles.ts); this file only places the instances each frame.
  */
 import * as THREE from 'three';
-import { burstDuration, particleAt } from './particles';
+import { GLOWING_SHAPES, burstDuration, particleAt } from './particles';
 import type { Particle, ParticleShape } from './particles';
 
 /** Most particles of one shape on screen at once; the oldest bursts make room for new ones. */
@@ -43,6 +43,50 @@ function starGeometry(): THREE.BufferGeometry {
 
 type Pool = { mesh: THREE.InstancedMesh; used: number };
 
+/** A soft round glow, white in the middle (drawn additively, tinted per particle). */
+export function glowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** A soft round bubble: a bright rim and a highlight, transparent in the middle. */
+export function bubbleTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx !== null) {
+    const g = ctx.createRadialGradient(32, 32, 18, 32, 32, 31);
+    g.addColorStop(0, 'rgba(255,255,255,0.08)');
+    g.addColorStop(0.75, 'rgba(230,250,255,0.35)');
+    g.addColorStop(0.92, 'rgba(255,255,255,0.95)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath();
+    ctx.ellipse(22, 21, 7, 4.5, -0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export function createEffectsView(): EffectsView {
   const group = new THREE.Group();
   group.name = 'effects';
@@ -59,6 +103,21 @@ export function createEffectsView(): EffectsView {
     return { mesh, used: 0 };
   };
 
+  const glowMap = glowTexture();
+  const bubbleMap = bubbleTexture();
+  const additive = (map: THREE.Texture | null): THREE.MeshBasicMaterial =>
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+  const ringGeometry = new THREE.RingGeometry(0.8, 1, 48);
+  ringGeometry.rotateX(-Math.PI / 2);
+
   const pools: Record<ParticleShape, Pool> = {
     puff: make(
       new THREE.IcosahedronGeometry(1, 1),
@@ -66,7 +125,14 @@ export function createEffectsView(): EffectsView {
     ),
     star: make(starGeometry(), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x7a6a20 })),
     spark: make(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff })),
+    ring: make(ringGeometry, additive(null)),
+    glow: make(new THREE.PlaneGeometry(1, 1), additive(glowMap)),
+    bubble: make(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: bubbleMap, transparent: true, depthWrite: false }),
+    ),
   };
+  for (const shape of GLOWING_SHAPES) pools[shape].mesh.renderOrder = 7;
 
   let bursts: Burst[] = [];
   const matrix = new THREE.Matrix4();
@@ -101,12 +167,15 @@ export function createEffectsView(): EffectsView {
           if (p.shape === 'star') {
             // Stars face the camera and spin in the screen plane.
             quat.copy(camera.quaternion).multiply(spinQuat.setFromAxisAngle(zAxis, f.rotation));
+          } else if (p.shape === 'glow' || p.shape === 'bubble') {
+            quat.copy(camera.quaternion);
           } else {
             quat.setFromAxisAngle(yAxis, f.rotation);
           }
           matrix.compose(pos.set(f.x, f.y, f.z), quat, scale.setScalar(f.scale));
           pool.mesh.setMatrixAt(pool.used, matrix);
-          pool.mesh.setColorAt(pool.used, color.setHex(p.color));
+          // Glowing shapes are additive: a darker colour is a fainter glow.
+          pool.mesh.setColorAt(pool.used, color.setHex(p.color).multiplyScalar(f.light));
           pool.used++;
         }
       }
@@ -132,6 +201,8 @@ export function createEffectsView(): EffectsView {
         (mesh.material as THREE.Material).dispose();
         mesh.dispose();
       }
+      glowMap.dispose();
+      bubbleMap.dispose();
       group.removeFromParent();
       bursts = [];
     },

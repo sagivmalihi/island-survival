@@ -105,8 +105,28 @@ export function jitter(geometry: THREE.BufferGeometry, amount: number, seed: num
   return geometry;
 }
 
+/**
+ * Marks a part as taking its instance's colour (see tintMaskMod in cutout.ts): build it in
+ * light colours, and each instance paints it. Parts merged with it that are not marked keep
+ * their own colour.
+ */
+export function tinted(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const n = geometry.getAttribute('position').count;
+  geometry.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+  return geometry;
+}
+
 /** Merges coloured parts into one geometry and frees the parts. */
 export function merge(parts: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
+  // Parts not marked `tinted` get a zero tint, so every part has the same attributes.
+  if (parts.some((p) => p.hasAttribute('tint'))) {
+    for (const p of parts) {
+      if (!p.hasAttribute('tint')) {
+        const n = p.getAttribute('position').count;
+        p.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n), 1));
+      }
+    }
+  }
   // mergeGeometries returns null when attributes differ, which part() rules out.
   const merged = mergeGeometries([...parts], false) as THREE.BufferGeometry | null;
   for (const p of parts) p.dispose();

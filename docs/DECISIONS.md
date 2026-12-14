@@ -235,3 +235,31 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   and 3 more (spawn points), buildings (30% ruined, with broken walls), 18 cars, street lamps,
   barrels and crates. Every obstacle keeps at least 1.2 m from every other and from the edge,
   so every free spot can be reached (a flood-fill test checks it for each world).
+
+- **2026-12-14: Each character on screen is one skinned mesh.** Its bones are the old pivots
+  (legs, torso, head, arms, weapon, tail, wings) and every vertex belongs to one bone, so the
+  parts still move rigidly; a character now costs one draw call (and one in the shadow pass)
+  instead of about eight of each, and the held weapon is part of it. Cached per outfit and
+  weapon; an outfit or weapon change rebuilds the view with a pop.
+- **2026-12-14: Picture quality follows the device (src/render/quality.ts).** Five levels,
+  from 2x pixels with 2048 shadows down to 0.85x, no shadows, a quarter of the decoration
+  and a 40 m draw distance hidden by fog. The game starts at level 1 and measures the time
+  between frames actually drawn: 2.5 s of over-budget time (frames over 22 ms) steps down a
+  level; 12 s of fast frames (under 18 ms) steps up; an upgrade that fails twice is not tried
+  again. Two frames over 400 ms in a row (software WebGL) go straight to the lowest level.
+  The gallery fixes level 0 (`&quality=` to change it).
+- **2026-12-14: How weapons are held and used.** Swords, hammers and wands are built along
+  the arm (out of the fist); the bow, blaster and bazooka are built as held and turned back by
+  the arm's rest pose, so they sit as modelled. Each kind has its own attack animation
+  (slash, overhead smash, zap, bow draw, blaster kick, bazooka push), always finished within
+  the weapon's cooldown. Shots are drawn per weapon (arrow, spinning magic star with
+  sparkles, blaster streak, rocket with smoke); melee weapons never fire.
+- **2026-12-14: Explosions are clouds and stars, never fire.** Cream and white puffs, yellow
+  stars and a ring on the ground as wide as the splash radius, so a child sees who was in it.
+- **2026-12-14: Under the sea and the abandoned city.** The render picks models by look and
+  world (a rock under the sea wears coral; a city post is a street sign); long models (ship,
+  car, wall) turn to lie along the longer side of their box; buildings, cars, barrels and
+  corals take a colour per instance on their painted parts only. City streets are straight,
+  with pavements and kerbs round every building; worlds without a sea are ringed by a reef or
+  road barriers, so the edge is visible. Fish, bubbles, light beams and drifting leaves are
+  background only, thinned at low quality.
