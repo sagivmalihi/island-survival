@@ -1,6 +1,7 @@
 /**
  * World picker: one big drawn card per world. Tapping an open world starts the game there.
- * Worlds that are not built yet are shown, dimmed, with a lock and "בקרוב".
+ * All three worlds are open. The lock ("בקרוב", dimmed) is kept for a future world that is
+ * shown before it is ready: set its WORLD_OPEN line to false.
  */
 import { WORLD_IDS, WORLDS } from '../sim';
 import type { WorldId } from '../sim';
@@ -15,8 +16,8 @@ import { STRINGS } from './strings';
  */
 export const WORLD_OPEN: Record<WorldId, boolean> = {
   nature: true,
-  underwater: false,
-  city: false,
+  underwater: true,
+  city: true,
 };
 
 export type WorldScreenOptions = {

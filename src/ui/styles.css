@@ -31,6 +31,11 @@
   --map-size: clamp(116px, 22vh, 196px);
   --face-size: clamp(44px, 7.5vh, 64px);
   --button-height: clamp(48px, 7vh, 60px);
+  --round-button: 54px;
+  --weapon-slot: 62px;
+  --attack-size: 136px;
+  --attack-right: 48px;
+  --attack-bottom: 56px;
 
   font-family:
     'Rubik', 'Assistant', 'Heebo', 'Arial Hebrew', 'Noto Sans Hebrew', 'Segoe UI', system-ui, 'DejaVu Sans',
@@ -530,7 +535,26 @@ input:focus-visible {
 
 /* ---------- Outfit ---------- */
 
+/* 17 cards: a little smaller than the other pickers, and the grid scrolls if it must. */
+.outfit-screen {
+  --card-art: clamp(50px, 8.2vh, 84px);
+  overflow: hidden;
+}
+
+.outfit-stage .next-row {
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.outfit-stage .next-button {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 20px;
+}
+
 .outfit-body {
+  flex: 1 1 0;
+  min-height: 0;
   align-items: center;
 }
 
@@ -614,6 +638,106 @@ input:focus-visible {
   flex-direction: column;
   justify-content: center;
   gap: clamp(6px, 1.6vh, 16px);
+  min-height: 0;
+  max-height: 100%;
+}
+
+/* Room around the cards for the check badge, which sticks out of a picked card. */
+.outfit-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.6vh, 16px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  margin: -14px -14px 0;
+  padding: 14px 14px 10px;
+}
+
+.outfit-card.locked {
+  background: #eef2f5;
+  box-shadow: 0 6px 0 rgba(31, 45, 58, 0.14);
+}
+
+.outfit-card.locked .choice-art {
+  opacity: 0.72;
+  filter: saturate(0.55);
+}
+
+.outfit-card.locked .choice-name {
+  color: var(--ink-soft);
+}
+
+.outfit-card.previewing {
+  border-color: var(--sea);
+  border-style: dashed;
+}
+
+.choice-lock {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 50%;
+  background: rgba(31, 45, 58, 0.85);
+  color: #ffffff;
+}
+
+.choice-lock svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.price-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 10px 1px 5px;
+  border-radius: 999px;
+  background: #fff4c2;
+  color: #7a5600;
+  font-size: clamp(15px, 2.2vh, 19px);
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.price-chip .icon svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.outfit-preview-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.outfit-locked-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #fff1dc;
+  color: #8a4a08;
+  font-size: clamp(14px, 2.1vh, 18px);
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.outfit-locked-note .icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.next-button:disabled {
+  opacity: 0.5;
 }
 
 .outfit-group {
@@ -890,10 +1014,73 @@ input:focus-visible {
 }
 
 .attack-button {
-  right: calc(var(--safe-right) + 48px);
-  bottom: calc(var(--safe-bottom) + 56px);
-  width: 136px;
-  height: 136px;
+  right: calc(var(--safe-right) + var(--attack-right));
+  bottom: calc(var(--safe-bottom) + var(--attack-bottom));
+  width: var(--attack-size);
+  height: var(--attack-size);
+}
+
+/* The weapons owned, left of the attack button, weakest next to it; more rows grow upwards. */
+.weapon-bar {
+  position: absolute;
+  right: calc(var(--safe-right) + var(--attack-right) + var(--attack-size) + 14px);
+  bottom: calc(var(--safe-bottom) + var(--attack-bottom) + (var(--attack-size) - var(--weapon-slot)) / 2);
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-start;
+  gap: 10px;
+  width: calc(3 * var(--weapon-slot) + 20px);
+  pointer-events: none;
+  /* Weakest first from the right edge, next to the attack button, whatever the text direction. */
+  direction: rtl;
+}
+
+.weapon-slot {
+  position: relative;
+  width: var(--weapon-slot);
+  height: var(--weapon-slot);
+  padding: 9px;
+  border: 3px solid rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.weapon-slot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.weapon-slot.equipped {
+  background: rgba(255, 138, 31, 0.95);
+  box-shadow:
+    0 0 0 4px #ffd23f,
+    0 4px 0 rgba(160, 70, 0, 0.6);
+}
+
+.weapon-slot:active {
+  transform: translateY(3px);
+}
+
+/* The laptop key that picks it (1-6); hidden on touch screens. */
+.weapon-slot-key {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
 }
 
 /* ---------- HUD ---------- */
@@ -1029,6 +1216,24 @@ input:focus-visible {
   direction: ltr;
 }
 
+.hud-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.map-button {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
 .minimap {
   width: var(--map-size);
   height: var(--map-size);
@@ -1039,18 +1244,108 @@ input:focus-visible {
   background: #3aa7d6;
 }
 
+/* The teleport is ready: the map glows, and a tap on it opens the big map to jump. */
+.map-button[data-teleport='ready'] .minimap {
+  border-color: #bff1ff;
+  animation: teleport-glow 1.4s ease-in-out infinite;
+}
+
+@keyframes teleport-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px #36e0ff,
+      0 0 12px 3px rgba(54, 224, 255, 0.8);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px #36e0ff,
+      0 0 28px 10px rgba(54, 224, 255, 0.9);
+  }
+}
+
+/* The teleport's badge on the map's corner: its icon when ready, a countdown ring when not. */
+.map-teleport {
+  position: absolute;
+  right: -12px;
+  bottom: -12px;
+  display: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.map-button[data-teleport='ready'] .map-teleport,
+.map-button[data-teleport='cooling'] .map-teleport {
+  display: block;
+}
+
+.map-teleport-icon {
+  position: absolute;
+  inset: 7px;
+}
+
+.map-teleport-icon svg,
+.map-teleport-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map-teleport-ring {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.map-button[data-teleport='cooling'] .map-teleport-ring {
+  display: block;
+}
+
+.map-button[data-teleport='cooling'] .map-teleport-icon {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+
+.ring-track {
+  fill: none;
+  stroke: #dfe6ee;
+  stroke-width: 4;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: #ff8a1f;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.map-teleport-seconds {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
 .minimap-canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.pause-button {
+.round-button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 54px;
-  height: 54px;
+  width: var(--round-button);
+  height: var(--round-button);
   padding: 13px;
   border: none;
   border-radius: 50%;
@@ -1062,19 +1357,48 @@ input:focus-visible {
   touch-action: manipulation;
 }
 
-.pause-button svg {
+.round-button svg {
   width: 100%;
   height: 100%;
 }
 
+.shop-button {
+  padding: 10px;
+}
+
+/* Something can be bought now. */
+.shop-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  background: #ff3b5c;
+  animation: badge-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes badge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+}
+
 .toast {
   position: absolute;
+  z-index: 45;
   top: calc(var(--safe-top) + 14px);
   left: 0;
   right: 0;
   width: max-content;
   max-width: 40vw;
   margin: 0 auto;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1103,6 +1427,15 @@ input:focus-visible {
 
 .toast[data-tone='coins'] .toast-text {
   color: #a77a00;
+}
+
+.toast[data-tone='hint'] {
+  background: #e3fbff;
+  border: 3px solid #36e0ff;
+}
+
+.toast[data-tone='hint'] .toast-detail {
+  color: #0d6e9a;
 }
 
 .knocked-out {
@@ -1205,6 +1538,289 @@ input:focus-visible {
   align-items: center;
   gap: 12px;
   margin-top: 6px;
+}
+
+/* ---------- Shop and big map (overlays that pause the game) ---------- */
+
+.overlay-title {
+  margin: 0;
+  font-size: clamp(26px, 4.6vh, 38px);
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--sea-dark);
+}
+
+.close-button {
+  flex: none;
+}
+
+.close-button .icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.shop {
+  --shop-card: clamp(92px, 14vh, 122px);
+  --shop-art: clamp(44px, 8vh, 72px);
+  padding: calc(var(--safe-top) + 14px) calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 14px)
+    calc(var(--safe-left) + 18px);
+}
+
+.shop-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 32px;
+  background: #ffffff;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+}
+
+.shop-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  padding: clamp(8px, 1.6vh, 14px) 18px;
+  background: #fff4e0;
+}
+
+.shop-wallet {
+  box-shadow: none;
+  background: #ffffff;
+}
+
+.shop-note {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: clamp(15px, 2.3vh, 19px);
+  font-weight: 800;
+  color: #8a4a08;
+}
+
+.shop-header .close-button {
+  margin-inline-start: auto;
+}
+
+.shop-body {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.8vh, 16px);
+  min-height: 0;
+  padding: clamp(8px, 1.8vh, 16px) 18px clamp(12px, 2.4vh, 22px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.shop-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: clamp(8px, 1.8vh, 16px) 28px;
+}
+
+.shop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-section-title {
+  margin: 0;
+  font-size: clamp(18px, 2.8vh, 24px);
+  font-weight: 900;
+  color: var(--sea-dark);
+}
+
+.shop-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.shop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: var(--shop-card);
+  padding: 8px 5px 8px;
+  border: 3px solid transparent;
+  border-radius: 20px;
+  background: #f3f6f9;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.shop-card:disabled {
+  color: var(--ink);
+  cursor: default;
+}
+
+.shop-card[data-state='buy'] {
+  border-color: var(--accent);
+  background: #ffffff;
+  box-shadow: 0 5px 0 var(--accent-dark);
+}
+
+.shop-card[data-state='buy']:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--accent-dark);
+}
+
+.shop-card[data-state='poor'] .shop-card-art,
+.shop-card[data-state='full'] .shop-card-art {
+  opacity: 0.5;
+  filter: grayscale(0.8);
+}
+
+.shop-card[data-state='owned'] {
+  background: #e6f8e8;
+}
+
+.shop-card[data-state='waiting'] {
+  border-color: var(--sea);
+  background: #eaf7ff;
+}
+
+.shop-card-art svg {
+  display: block;
+  width: var(--shop-art);
+  height: var(--shop-art);
+}
+
+.life-card .shop-card-art svg {
+  fill: #ff3b5c;
+  padding: 8%;
+}
+
+.shop-card-name {
+  font-size: clamp(15px, 2.3vh, 19px);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.shop-card-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.shop-card[data-state='poor'] .price-chip {
+  background: #eceff2;
+  color: var(--ink-soft);
+}
+
+.shop-card-missing,
+.shop-card-status {
+  font-size: clamp(12px, 1.8vh, 15px);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ink-soft);
+  text-wrap: balance;
+}
+
+.shop-card-status.owned {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: clamp(14px, 2.1vh, 17px);
+  color: #2f7d4f;
+}
+
+.shop-card-status.owned .icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.big-map-panel {
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 16px;
+  border-radius: 32px;
+  background: #ffffff;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+}
+
+.big-map-frame {
+  flex: none;
+  width: min(calc(100vh - 72px), 60vw);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #3aa7d6;
+}
+
+.big-map-frame .minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.big-map[data-mode='teleport'] .big-map-frame {
+  box-shadow:
+    0 0 0 4px #36e0ff,
+    0 0 22px 4px rgba(54, 224, 255, 0.8);
+  cursor: crosshair;
+}
+
+.big-map-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(8px, 1.8vh, 14px);
+  width: clamp(170px, 22vw, 290px);
+}
+
+.big-map-hint {
+  margin: 0;
+  font-size: clamp(16px, 2.6vh, 22px);
+  font-weight: 800;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.big-map[data-mode='teleport'] .big-map-hint {
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #e3fbff;
+  color: #0d6e9a;
+}
+
+.big-map-legend {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2px, 0.8vh, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.big-map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(15px, 2.3vh, 19px);
+  font-weight: 700;
+}
+
+.legend-swatch svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.big-map-side .close-button {
+  margin-top: auto;
 }
 
 /* ---------- Game over / errors ---------- */
@@ -1387,10 +2003,80 @@ input:focus-visible {
     gap: 6px;
   }
 
+  .outfit-locked-note {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+
+  .outfit-stage .next-button {
+    width: auto;
+  }
+
+  .choice-lock {
+    top: 4px;
+    left: 4px;
+    width: 22px;
+    height: 22px;
+    padding: 4px;
+  }
+
+  .price-chip {
+    font-size: 14px;
+  }
+
+  .shop {
+    padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 8px)
+      calc(var(--safe-left) + 10px);
+  }
+
+  .shop-panel,
+  .big-map-panel {
+    border-radius: 22px;
+  }
+
+  .shop-header {
+    padding: 6px 12px;
+  }
+
+  .shop-body {
+    padding: 6px 12px 10px;
+  }
+
+  .shop-card {
+    padding: 5px 3px 6px;
+    border-radius: 16px;
+  }
+
+  .close-button {
+    min-height: 44px;
+    padding: 4px 16px;
+  }
+
+  .big-map-panel {
+    gap: 12px;
+    padding: 10px;
+  }
+
+  .big-map-frame {
+    width: min(calc(100vh - 40px), 60vw);
+    border-radius: 16px;
+  }
+
   .choice-card {
     width: calc(var(--card-art) + 30px);
     padding: 6px 4px 6px;
     border-radius: 18px;
+  }
+
+  /* The longest names (אסטרונאוט) still fit inside the small cards. */
+  .outfit-card {
+    width: calc(var(--card-art) + 36px);
+  }
+
+  .outfit-card .choice-name {
+    max-width: 100%;
+    font-size: 14px;
+    letter-spacing: -0.02em;
   }
 
   .group-title {
@@ -1410,17 +2096,39 @@ input:focus-visible {
     margin: -30px 0 0 -30px;
   }
 
-  .attack-button {
-    right: calc(var(--safe-right) + 28px);
-    bottom: calc(var(--safe-bottom) + 28px);
-    width: 112px;
-    height: 112px;
+  :root {
+    --attack-size: 112px;
+    --attack-right: 28px;
+    --attack-bottom: 28px;
+    --weapon-slot: 50px;
+    --round-button: 46px;
   }
 
-  .pause-button {
-    width: 46px;
-    height: 46px;
+  .round-button {
     padding: 11px;
+  }
+
+  .shop-button {
+    padding: 8px;
+  }
+
+  .weapon-slot {
+    padding: 7px;
+  }
+
+  .map-teleport {
+    width: 38px;
+    height: 38px;
+    right: -9px;
+    bottom: -9px;
+  }
+
+  .map-teleport-icon {
+    inset: 6px;
+  }
+
+  .map-teleport-seconds {
+    font-size: 16px;
   }
 
   .hud-player {
@@ -1459,10 +2167,19 @@ input:focus-visible {
   .joystick-zone {
     display: none;
   }
+
+  .weapon-slot-key {
+    display: flex;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hud-hp-fill {
     transition: none;
+  }
+
+  .map-button[data-teleport='ready'] .minimap,
+  .shop-badge {
+    animation: none;
   }
 }

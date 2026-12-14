@@ -57,6 +57,10 @@ export const STRINGS = {
     title: 'בוחרים בגד',
     people: 'אנשים',
     animals: 'חיות',
+    /** Under the preview of a locked outfit. */
+    lockedNote: 'קונים אותו בחנות, בתוך המשחק, עם מטבעות.',
+    /** Screen-reader text after a locked card's name. */
+    lockedLabel: (price: number): string => `בחנות, ${price} מטבעות`,
   },
   world: {
     title: 'בוחרים עולם',
@@ -69,7 +73,36 @@ export const STRINGS = {
     coins: 'מטבעות',
     knockouts: 'ניצחונות',
     map: 'מפה של כל האי',
+    /** The corner map's label when tapping it can teleport. */
+    mapTeleport: 'מפה: לוחצים כדי לקפוץ',
     pause: 'הפסקה',
+    shop: 'חנות',
+    weapons: 'הנשקים שלי',
+  },
+  shop: {
+    title: 'חנות',
+    close: 'סוגרים',
+    myCoins: 'המטבעות שלי',
+    lifeSection: 'לבבות',
+    lifeName: 'עוד לב',
+    lifeFull: 'כבר יש לך 3 לבבות',
+    weapons: 'נשקים',
+    outfits: 'בגדים',
+    owned: 'יש לך',
+    missing: (amount: number): string => (amount === 1 ? 'חסר עוד מטבע' : `חסרים עוד ${amount} מטבעות`),
+    waiting: 'רגע…',
+    refused: 'זה לא הצליח. אפשר לנסות שוב.',
+  },
+  bigMap: {
+    title: 'המפה',
+    close: 'סוגרים',
+    teleportHint: 'לוחצים על מקום במפה וקופצים לשם!',
+    lookHint: 'מוצאים שיגור, ואז אפשר לקפוץ לכל מקום במפה.',
+    me: 'אני',
+    opponents: 'יריבים',
+    coins: 'מטבעות',
+    weapons: 'נשקים',
+    teleport: 'שיגור',
   },
   knockedOut: {
     title: 'נפלת!',
@@ -79,8 +112,17 @@ export const STRINGS = {
     knockout: (name: string): string => `ניצחת את ${name}!`,
     coins: (amount: number): string => (amount === 1 ? `${ltr('+1')} מטבע` : `${ltr(`+${amount}`)} מטבעות`),
     respawn: 'חזרת למשחק!',
+    /** A weapon picked up from the ground. */
     weapon: (weaponName: string): string => `מצאת ${weaponName}!`,
-    teleport: 'מצאת טלפורט!',
+    /** A weapon won from someone (beat them and you get their weapon). */
+    weaponGained: (weaponName: string): string => `קיבלת ${weaponName}!`,
+    teleport: 'מצאת שיגור!',
+    teleportHint: 'לוחצים על המפה',
+    teleported: 'הופ! הגעת!',
+    teleportWait: 'השיגור עוד לא מוכן',
+    seconds: (count: number): string => (count === 1 ? 'עוד שנייה' : `עוד ${count} שניות`),
+    bought: (itemName: string): string => `קנית ${itemName}!`,
+    boughtLife: 'קנית עוד לב!',
   },
   pause: {
     title: 'הפסקה',
@@ -91,7 +133,8 @@ export const STRINGS = {
   },
   controls: {
     joystick: 'ג׳ויסטיק: גוררים כדי ללכת',
-    attack: 'להרביץ עם החרב',
+    /** The attack button's label, with the weapon in hand. */
+    attackWith: (weaponName: string): string => `להרביץ עם ${weaponName}`,
   },
   gameOver: {
     title: 'נגמרו החיים!',
