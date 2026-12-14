@@ -6,3 +6,5 @@ playwright-report/
 *.log
 .DS_Store
 .vite/
+# API keys are for build-time asset scripts only and live outside the repo. Never commit one.
+.env*

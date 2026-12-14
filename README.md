@@ -27,5 +27,5 @@ screenshots of each step to `e2e/screenshots/`. If Chromium for Playwright is mi
 
 ## Deploy
 
-Every push to `main` builds `dist/` and publishes it to GitHub Pages
-(`.github/workflows/deploy.yml`).
+A push to `main` runs every check, and only if they all pass publishes `dist/` to GitHub Pages
+at island.magicvessel.com (the `deploy` job in `.github/workflows/ci.yml`).

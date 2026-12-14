@@ -43,6 +43,16 @@ Changing a rule means updating `guard-fixtures/` and `tests/guards/` and saying 
   generated images and Chromium's fake camera.
 - Touch first: big targets, `touch-action: none` on game surfaces, multi-touch safe.
 
+## Shipping
+
+No PRs for now (the token here cannot write through the GitHub API): the orchestrator reviews
+each change, then pushes to `main` over the deploy key. CI on push is the gate, and its `deploy`
+job publishes to GitHub Pages (island.magicvessel.com) only after every check passed.
+
+API keys (`~/.config/island-survival/SERVICES.md`) are for build-time asset scripts only: never
+in the repo, a log, or the client bundle. Generated files are committed; spend is tallied in
+`docs/ASSET-COSTS.md`. No real face goes to any API.
+
 ## Review loops
 
 If a PR ping-pongs with a reviewer (repeated fix/review rounds without converging), stop
