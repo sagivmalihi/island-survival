@@ -2,20 +2,20 @@
  * Soak: a human who stands still and never fights back. The world must come to her: she is
  * knocked out, comes back (twice) and is out for good within a bounded time, with every
  * invariant checked after every tick. Balance target: minutes, not seconds.
- * (Over seeds 1-12 an idle human was out after 100 to 435 s, median 247 s; these two seeds,
- * 153 s and 116 s, keep the test quick.)
+ * (With Phase 2 weapons, over seeds 1-16 an idle human in the forest was out after 92 to
+ * 543 s, median 210 s; these two seeds, 92 s and 98 s, keep the test quick.)
  */
 import { describe, expect, it } from 'vitest';
 import { RESPAWN_TICKS, START_LIVES, TICK_RATE } from '../../src/sim';
-import { newSoakGame, soak } from './soak';
+import { newSoakGame, p1Out, soak } from './soak';
 
 /** She must be out for good within this long. */
 const LIMIT_TICKS = 10 * 60 * TICK_RATE;
 
 describe('soak: a human who stands still', () => {
-  it.each([7, 8])('seed %i: knocked out, back, and out for good within minutes', (seed) => {
+  it.each([2, 14])('seed %i: knocked out, back, and out for good within minutes', (seed) => {
     const state = newSoakGame(seed);
-    const log = soak(state, 'still', seed, LIMIT_TICKS, { check: true, untilP1Out: true });
+    const log = soak(state, 'still', seed, LIMIT_TICKS, { check: true, until: p1Out });
 
     const types = log.p1.map((e) => e.type);
     expect(types).toEqual(['knockout', 'respawn', 'knockout', 'respawn', 'knockout', 'gameOver']);
