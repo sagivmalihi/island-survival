@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="robots" content="noindex" />
+    <title>לשרוד באי: render gallery</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #1f2d3a;
+        color: #fff;
+        font-family: system-ui, 'DejaVu Sans', sans-serif;
+      }
+      #gallery-bar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 2;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 8px;
+        background: rgba(15, 25, 35, 0.75);
+        font-size: 14px;
+      }
+      #gallery-bar a,
+      #gallery-bar button {
+        color: #fff;
+        background: #34516b;
+        border: 0;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font: inherit;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      #gallery-bar a[aria-current='page'] {
+        background: #ff8a1f;
+      }
+      #gallery-bar[hidden] {
+        display: none;
+      }
+      #gallery-stage {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        gap: 2px;
+      }
+      .gallery-panel {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .gallery-panel .game-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .gallery-label {
+        position: absolute;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(15, 25, 35, 0.6);
+        font-size: 15px;
+        pointer-events: none;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <nav id="gallery-bar" hidden></nav>
+    <main id="gallery-stage"></main>
+    <script type="module" src="/src/app/gallery.ts"></script>
+  </body>
+</html>

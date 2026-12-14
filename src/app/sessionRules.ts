@@ -7,7 +7,7 @@ import type { CharacterId, GameEvent, OutfitId } from '../sim';
 export const DEFAULT_OUTFIT: OutfitId = 'pantsShirt';
 
 /** Computer characters in a game. */
-export const NPC_COUNT = 3;
+export const NPC_COUNT = 6;
 
 /** True if this tick's events end the game for the player on this device. */
 export function isLocalGameOver(events: readonly GameEvent[], localId: CharacterId): boolean {

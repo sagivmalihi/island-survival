@@ -77,10 +77,15 @@ export function messageForEvents(
         else if (e.pickup.kind === 'teleport') info = STRINGS.toasts.teleport;
         // A coin pickup also sends a 'coin' event, which is counted above.
         break;
+      case 'weaponGained':
+        if (e.characterId === localId) info = STRINGS.toasts.weapon(WEAPONS[e.weaponId].nameHe);
+        break;
       case 'attack':
       case 'hit':
       case 'teleport':
       case 'gameOver':
+      case 'spawn':
+      case 'despawn':
         break;
     }
   }

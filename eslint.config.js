@@ -82,6 +82,7 @@ const SIM_DETERMINISM = {
 export default tseslint.config(
   {
     ignores: [
+      '.claude/**',
       'dist/**',
       'node_modules/**',
       'e2e/screenshots/**',

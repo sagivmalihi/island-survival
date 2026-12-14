@@ -17,4 +17,4 @@ export type { WeaponDef, MeleeAttack, ProjectileAttack } from './data/weapons';
 export { OUTFITS, OUTFIT_IDS, outfitDef } from './data/outfits';
 export type { OutfitDef, OutfitKind } from './data/outfits';
 export { WORLDS, WORLD_IDS, worldDef } from './data/worlds';
-export type { WorldDef } from './data/worlds';
+export type { WorldDef, ForestDef, NumberRange } from './data/worlds';

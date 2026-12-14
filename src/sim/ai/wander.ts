@@ -1,10 +1,12 @@
 /**
- * The Phase 0 brain: walk to a random free spot, then pick another. No fighting yet.
+ * Wandering, the calm part of the brain (./fighter.ts): walk to a random free spot, or now
+ * and then toward where someone else is (everyone can see the whole map), then pick another.
+ * If the brain has set a target (a coin it saw), walk there first.
  */
-import { CHARACTER_RADIUS, TICK_RATE } from '../constants';
+import { CHARACTER_RADIUS, MOVE_SPEED, TICK_RATE } from '../constants';
 import { isFree } from '../collision';
 import { idleIntent } from '../intent';
-import { randomInt, randomRange } from '../rng';
+import { random, randomInt, randomPick, randomRange } from '../rng';
 import type { Character, GameState, Intent, Vec2 } from '../types';
 
 /** Fraction of full speed an idle NPC walks at. */
@@ -15,8 +17,31 @@ const ARRIVE_DISTANCE = 0.8;
 const MIN_THINK_TICKS = 3 * TICK_RATE;
 const MAX_THINK_TICKS = 8 * TICK_RATE;
 const TARGET_ATTEMPTS = 8;
+/**
+ * Share of new wander targets that are where some other living character stands right now.
+ * Without it, characters in a 120 m forest seldom meet, and a child who stands still waits
+ * minutes for anyone to come by.
+ */
+const ROAM_TO_SOMEONE_CHANCE = 0.35;
+/** Walking toward someone, it keeps going this long past the time the walk should take. */
+const ROAM_SPARE_TICKS = 2 * TICK_RATE;
 
-function chooseTarget(state: GameState, self: Character): Vec2 | null {
+type Plan = { target: Vec2 | null; ticks: number };
+
+function choosePlan(state: GameState, self: Character): Plan {
+  if (random(state) < ROAM_TO_SOMEONE_CHANCE) {
+    const others = state.characters.filter((c) => c !== self && c.alive);
+    if (others.length > 0) {
+      const p = randomPick(state, others).position;
+      const walkTicks =
+        (Math.hypot(p.x - self.position.x, p.z - self.position.z) / (WANDER_SPEED * MOVE_SPEED)) * TICK_RATE;
+      return { target: { x: p.x, z: p.z }, ticks: Math.ceil(walkTicks) + ROAM_SPARE_TICKS };
+    }
+  }
+  return { target: chooseSpot(state, self), ticks: randomInt(state, MIN_THINK_TICKS, MAX_THINK_TICKS) };
+}
+
+function chooseSpot(state: GameState, self: Character): Vec2 | null {
   const b = state.world.bounds;
   const margin = 2;
   for (let i = 0; i < TARGET_ATTEMPTS; i++) {
@@ -41,8 +66,9 @@ export function wanderIntent(state: GameState, self: Character): Intent {
     target !== null && Math.hypot(target.x - self.position.x, target.z - self.position.z) < ARRIVE_DISTANCE;
 
   if (target === null || arrived || state.tick >= brain.nextThinkTick) {
-    brain.target = chooseTarget(state, self);
-    brain.nextThinkTick = state.tick + randomInt(state, MIN_THINK_TICKS, MAX_THINK_TICKS);
+    const plan = choosePlan(state, self);
+    brain.target = plan.target;
+    brain.nextThinkTick = state.tick + plan.ticks;
   }
 
   const goal = brain.target;

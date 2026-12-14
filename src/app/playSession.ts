@@ -16,8 +16,12 @@ export type PlaySession = {
 
 export type PlaySessionOptions = {
   playerName: string;
+  /** The player's stored selfie (a data URL) for their badge, or null for the drawn face. */
+  selfie: string | null;
   outfitId: OutfitId;
   seed: number;
+  /** Computer characters; null for the normal number. */
+  npcCount: number | null;
   worldId: WorldId;
   onGameOver: (player: Character) => void;
 };
@@ -31,13 +35,13 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
     seed: options.seed,
     worldId: options.worldId,
     players: [{ name: options.playerName, outfitId: options.outfitId }],
-    npcCount: NPC_COUNT,
+    npcCount: options.npcCount ?? NPC_COUNT,
   });
   const local = state.characters[0];
   if (local === undefined) throw new Error('createGame returned no player');
   const localId = local.id;
 
-  const created = createRenderer(screen.stage, state, localId);
+  const created = createRenderer(screen.stage, state, localId, { selfieUrl: options.selfie });
   if (!created.ok) return null;
   const renderer = created.renderer;
   const input = createInputController(
