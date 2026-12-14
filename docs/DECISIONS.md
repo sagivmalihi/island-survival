@@ -41,3 +41,28 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   outfit and 3 NPCs.**
 - **2026-12-14: The e2e test emulates the iPad at device scale 1, not 2.** Software WebGL needs
   about 400 ms per frame at 2x (78 s per run vs 26 s); CSS layout is identical.
+- **2026-12-14: The pickers exist (supersedes "Until the pickers exist").** Flow: home -> selfie +
+  name -> outfit -> world -> play -> game over -> home, with a back button on every setup screen.
+  A first-time player starts on "pants and shirt" until they pick; a game uses 3 NPCs.
+- **2026-12-14: The selfie is a 256x256 JPEG data URL in localStorage** (about 30 kB), stored as
+  soon as it is taken and removed by "delete". The shot is mirrored like the live preview, so
+  the child gets exactly what she saw. If storage fails, the photo is used for this visit only.
+- **2026-12-14: A Content-Security-Policy in index.html** allows connections, images and media
+  only from the same origin, `data:` and `blob:`. "The selfie never leaves the device" is then
+  enforced by the browser, not only by review; the e2e test also fails on any other request.
+- **2026-12-14: No name or no photo is fine.** An empty name becomes "שחקנית"; no photo shows a
+  drawn default face. After a refused or missing camera, the camera button is not offered again
+  that visit and "pick a photo" (file input) becomes the main button.
+- **2026-12-14: Only the nature world is open.** Underwater and city show as "בקרוב";
+  `WORLD_OPEN` in `src/ui/worldScreen.ts` opens one. `?world=<id>` opens that card for testing.
+- **2026-12-14: Laptop: a left click anywhere attacks, the keys move.** The touch joystick ignores
+  the mouse and is hidden on devices with no touch screen.
+- **2026-12-14: The corner map is north-up, north = -z** (the world seen from the sky, not a
+  mirror image), and never rotates. It shows the whole playable area.
+- **2026-12-14: Pause asks before leaving.** The pause button opens a dialog that stops the sim;
+  "leave" goes home and the next game starts from zero, like after a game over.
+- **2026-12-14: Interface Hebrew without gender:** present plural for instructions ("מצלמים",
+  "ממשיכים"), past tense for what happened to the player ("נפלת", "ניצחת"), which is spelled the
+  same for a boy and a girl.
+- **2026-12-14: "Turn the screen" only on screens up to 600 px wide held upright** (phones). An
+  iPad held upright still plays.

@@ -2,10 +2,10 @@ import { WORLD_IDS } from '../sim';
 import type { WorldId } from '../sim';
 
 /**
- * Optional URL parameters, for tests, bug reports and trying worlds before the world
- * picker exists:
+ * Optional URL parameters, for tests, bug reports and trying worlds that are not open yet:
  *   ?seed=123      same world and NPC moves every time (with the same inputs)
- *   ?world=city    nature | underwater | city
+ *   ?world=city    nature | underwater | city: opens that world's card in the world picker,
+ *                  even if it is still locked ("בקרוב") for everyone else
  */
 export type LaunchOptions = { seed: number | null; worldId: WorldId | null };
 

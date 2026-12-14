@@ -2,6 +2,16 @@
 <html lang="he" dir="rtl">
   <head>
     <meta charset="utf-8" />
+    <!--
+      Privacy: the selfie never leaves the device. This policy makes the browser refuse any
+      connection, image or form post to another site, whatever the code does. data: and blob:
+      are local by definition (the selfie and textures use them). Same-origin static files only.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; connect-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
