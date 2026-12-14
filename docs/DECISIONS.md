@@ -144,3 +144,29 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   keeps owned outfits across a game over (as decided above for bought outfits).
 - **2026-12-14: Teleport stays with the player once found, with a cooldown between jumps
   (`teleportCooldownTicks`), until game over.** To be confirmed with Arielle.
+
+- **2026-12-14: The shop and the big map pause the game, like the pause dialog.** One player
+  can browse without being hit. Multiplayer will not pause: there the shop and the map open
+  over a running game.
+- **2026-12-14: A purchase made while paused is sent on exactly one tick, with no movement or
+  attack**, and the shop waits for that tick's `purchase` event. The UI never assumes success:
+  without the event it says "this did not work, try again" and nothing changes.
+- **2026-12-14: Prices reach the UI through one adapter, `src/app/shopPrices.ts`.** The life
+  price is 30 there until the sim exports its own constant.
+- **2026-12-14: A life is sold only below 3 hearts.** At 3 the card says so and cannot be
+  bought.
+- **2026-12-14: The weapon bar sits beside the attack button, weakest weapon nearest to it, and
+  shows only owned weapons; it is hidden while the sword is the only one.** Laptop keys 1-6
+  pick the weapon of that tier (as numbered on the bar), Q and E step back and forward, M opens
+  or closes the map, Escape closes the open dialog.
+- **2026-12-14: The corner map is the teleport button.** With the teleport it glows and wears a
+  portal badge; a tap opens the big map, and a tap on the big map jumps there. While it
+  recharges, or while the player is knocked out, a tap shakes the corner map and shows the
+  seconds left. Without the teleport, the map opens just to look. The hint "tap the map"
+  comes with every teleport found, which is once per game since it is kept.
+- **2026-12-14: All three worlds are open in the world picker.** The lock mechanism stays in
+  the code, unused.
+- **2026-12-14: Locked outfits can be previewed on the outfit screen** (the 3D figure and a
+  note that they are bought in the shop during the game), but not chosen.
+- **2026-12-14: Bought outfits are saved on the device** (`island-survival:bought-outfits`,
+  next to the profile), and an outfit bought during a game becomes the chosen outfit.
