@@ -1,6 +1,8 @@
 export type ActionButton = {
   /** True if the button is held now or was tapped since the last call. */
   take(): boolean;
+  /** Changes the icon (trusted static SVG markup) and the screen-reader label. */
+  setLook(icon: string, ariaLabel: string): void;
   dispose(): void;
 };
 
@@ -47,6 +49,11 @@ export function createActionButton(
       const result = latched || pointers.size > 0;
       latched = false;
       return result;
+    },
+    setLook(icon, ariaLabel) {
+      // Trusted static SVG markup from this codebase, never user input.
+      button.innerHTML = icon;
+      button.setAttribute('aria-label', ariaLabel);
     },
     dispose() {
       button.remove();

@@ -62,6 +62,15 @@ export function mapToWorld(layout: MapLayout, m: MapPoint): Vec2 {
   };
 }
 
+/**
+ * The teleport target under map point `m`: the world point there, or null if `m` is outside
+ * the playable area (the map's frame or the sea around it), where a tap does nothing.
+ */
+export function mapTarget(layout: MapLayout, m: MapPoint): Vec2 | null {
+  const p = mapToWorld(layout, m);
+  return isInsideBounds(layout.bounds, p) ? p : null;
+}
+
 export function isInsideBounds(bounds: Bounds, p: Vec2): boolean {
   return p.x >= bounds.minX && p.x <= bounds.maxX && p.z >= bounds.minZ && p.z <= bounds.maxZ;
 }

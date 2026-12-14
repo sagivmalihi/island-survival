@@ -3,8 +3,16 @@ import { createFixedStepper } from '../../src/app/fixedStep';
 import { readLaunchOptions } from '../../src/app/launchOptions';
 import { SCREEN_NAMES, nextScreen } from '../../src/app/screens';
 import type { ScreenEvent, ScreenName } from '../../src/app/screens';
-import { DEFAULT_OUTFIT, isLocalGameOver } from '../../src/app/sessionRules';
-import { OUTFIT_IDS, TICK_DT, createGame } from '../../src/sim';
+import {
+  DEFAULT_OUTFIT,
+  addBoughtOutfit,
+  isLocalGameOver,
+  outfitsBought,
+  ownedOutfitsForGame,
+  wearableOutfit,
+} from '../../src/app/sessionRules';
+import { shopPrices } from '../../src/app/shopPrices';
+import { FREE_OUTFIT_IDS, OUTFIT_IDS, TICK_DT, createGame } from '../../src/sim';
 import type { GameEvent } from '../../src/sim';
 
 describe('fixed-step loop', () => {
@@ -179,5 +187,62 @@ describe('launch options', () => {
     const none = { seed: null, worldId: null, npcCount: null };
     expect(readLaunchOptions('?seed=abc&world=moon&npcs=-3')).toEqual(none);
     expect(readLaunchOptions('')).toEqual(none);
+  });
+});
+
+describe('outfits bought', () => {
+  const prices = shopPrices();
+  const bought = (characterId: string, outfitId: 'panda' | 'fox'): GameEvent => ({
+    type: 'purchase',
+    characterId,
+    item: { kind: 'outfit', outfitId },
+    cost: 30,
+  });
+
+  it('a new game owns every free outfit plus the ones bought, once each', () => {
+    expect(ownedOutfitsForGame([])).toEqual([...FREE_OUTFIT_IDS]);
+    expect(ownedOutfitsForGame(['panda', 'cat', 'panda'])).toEqual([...FREE_OUTFIT_IDS, 'panda']);
+  });
+
+  it('keeps an outfit when this player buys it, not when someone else does or buys a weapon', () => {
+    expect(
+      outfitsBought(
+        [
+          bought('npc1', 'fox'),
+          { type: 'purchase', characterId: 'p1', item: { kind: 'weapon', weaponId: 'bow' }, cost: 25 },
+          { type: 'purchase', characterId: 'p1', item: { kind: 'life' }, cost: 30 },
+          bought('p1', 'panda'),
+        ],
+        'p1',
+      ),
+    ).toEqual(['panda']);
+    expect(outfitsBought([], 'p1')).toEqual([]);
+  });
+
+  it('adds a bought outfit once, and never a free one', () => {
+    expect(addBoughtOutfit([], 'panda', prices)).toEqual(['panda']);
+    expect(addBoughtOutfit(['panda'], 'panda', prices)).toEqual(['panda']);
+    expect(addBoughtOutfit(['panda'], 'cat', prices)).toEqual(['panda']);
+  });
+
+  it('survives a game over: the next game is created owning it, and can start in it', () => {
+    const kept = addBoughtOutfit([], 'panda', prices);
+    const outfit = wearableOutfit('panda', kept, prices);
+    const next = createGame({
+      seed: 4,
+      worldId: 'nature',
+      players: [{ name: 'אריאל', outfitId: outfit, ownedOutfits: ownedOutfitsForGame(kept) }],
+      npcCount: 0,
+    });
+    expect(next.characters[0]?.outfitId).toBe('panda');
+    expect(next.characters[0]?.ownedOutfits).toContain('panda');
+    expect(next.characters[0]?.coins).toBe(0);
+  });
+
+  it('never starts a game in an outfit that is not owned (a damaged or old save)', () => {
+    expect(wearableOutfit('lion', [], prices)).toBe(DEFAULT_OUTFIT);
+    expect(wearableOutfit('lion', ['lion'], prices)).toBe('lion');
+    expect(wearableOutfit('unicorn', [], prices)).toBe('unicorn');
+    expect(wearableOutfit(null, [], prices)).toBe(DEFAULT_OUTFIT);
   });
 });

@@ -97,9 +97,66 @@ describe('messages', () => {
     expect(
       msg([
         { type: 'pickup', characterId: 'p1', pickup: { id: 2, kind: 'teleport', position: { x: 0, z: 0 } } },
-      ])?.text,
-    ).toBe(STRINGS.toasts.teleport);
+      ]),
+    ).toEqual({ tone: 'hint', text: STRINGS.toasts.teleport, detail: STRINGS.toasts.teleportHint });
     expect(msg([{ type: 'respawn', characterId: 'p1' }])?.text).toBe(STRINGS.toasts.respawn);
+  });
+
+  it('says "found" for a weapon from the ground and "got" for one won in a fight', () => {
+    expect(STRINGS.toasts.weaponGained('קשת')).toBe('קיבלת קשת!');
+    expect(msg([{ type: 'weaponGained', characterId: 'p1', weaponId: 'bow', equipped: true }])).toEqual({
+      tone: 'info',
+      text: STRINGS.toasts.weaponGained('קשת'),
+      detail: null,
+    });
+    // A pickup that also gives the weapon: one message, "found".
+    expect(
+      msg([
+        {
+          type: 'pickup',
+          characterId: 'p1',
+          pickup: { id: 3, kind: 'weapon', position: { x: 0, z: 0 }, weaponId: 'rifle' },
+        },
+        { type: 'weaponGained', characterId: 'p1', weaponId: 'rifle', equipped: true },
+      ])?.text,
+    ).toBe(STRINGS.toasts.weapon('רובה'));
+    expect(msg([{ type: 'weaponGained', characterId: 'npc1', weaponId: 'bow', equipped: true }])).toBeNull();
+  });
+
+  it('cheers a purchase: a weapon, an outfit, a life', () => {
+    const bought = (item: GameEvent & { type: 'purchase' }): ReturnType<typeof msg> => msg([item]);
+    expect(
+      bought({
+        type: 'purchase',
+        characterId: 'p1',
+        item: { kind: 'weapon', weaponId: 'bazooka' },
+        cost: 80,
+      }),
+    ).toEqual({ tone: 'win', text: STRINGS.toasts.bought('בזוקה'), detail: null });
+    expect(
+      bought({ type: 'purchase', characterId: 'p1', item: { kind: 'outfit', outfitId: 'panda' }, cost: 30 })
+        ?.text,
+    ).toBe(STRINGS.toasts.bought('פנדה'));
+    expect(bought({ type: 'purchase', characterId: 'p1', item: { kind: 'life' }, cost: 30 })?.text).toBe(
+      STRINGS.toasts.boughtLife,
+    );
+    expect(bought({ type: 'purchase', characterId: 'npc1', item: { kind: 'life' }, cost: 30 })).toBeNull();
+  });
+
+  it('says where a teleport landed the player, and nothing for a weapon switch or a shot', () => {
+    expect(
+      msg([{ type: 'teleport', characterId: 'p1', from: { x: 0, z: 0 }, to: { x: 5, z: 5 } }])?.text,
+    ).toBe(STRINGS.toasts.teleported);
+    expect(
+      msg([{ type: 'teleport', characterId: 'npc1', from: { x: 0, z: 0 }, to: { x: 5, z: 5 } }]),
+    ).toBeNull();
+    expect(msg([{ type: 'equip', characterId: 'p1', weaponId: 'bow' }])).toBeNull();
+    expect(
+      msg([
+        { type: 'projectileHit', position: { x: 0, z: 0 }, weaponId: 'bow', targetId: null },
+        { type: 'explosion', position: { x: 0, z: 0 }, radius: 2, weaponId: 'bazooka' },
+      ]),
+    ).toBeNull();
   });
 
   it('stays quiet about other characters and about plain attacks', () => {

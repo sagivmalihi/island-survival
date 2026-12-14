@@ -1,7 +1,7 @@
 import { createOutfitPreview } from '../render';
 import type { OutfitPreview } from '../render';
 import { cloneState } from '../sim';
-import type { Character, WorldId } from '../sim';
+import type { Character, OutfitId, WorldId } from '../sim';
 import {
   STRINGS,
   WORLD_OPEN,
@@ -22,23 +22,27 @@ import { startPlaySession } from './playSession';
 import type { PlaySession } from './playSession';
 import { nextScreen } from './screens';
 import type { ScreenEvent, ScreenName } from './screens';
-import { DEFAULT_OUTFIT } from './sessionRules';
+import { addBoughtOutfit, ownedOutfitsForGame, wearableOutfit } from './sessionRules';
 import type { Profile } from './sessionRules';
+import { shopPrices } from './shopPrices';
 import { browserProfileStore, cleanName } from './storage';
 
 /**
  * Starts the game in `root`. Owns the current screen, the player's profile (name, selfie,
- * outfit: kept on this device, kept across games) and the running play session.
+ * outfit, outfits bought: kept on this device, kept across games) and the running play session.
  *
  * Flow: home -> selfie -> outfit -> world -> play -> gameOver -> home (see screens.ts).
  */
 export function startApp(root: HTMLElement, win: Window): void {
   const launch = readLaunchOptions(win.location.search);
   const store = browserProfileStore(win);
+  const prices = shopPrices();
+  const boughtOutfits = store.loadBoughtOutfits();
   const profile: Profile = {
     name: store.loadName(),
     selfie: store.loadSelfie(),
-    outfit: store.loadOutfit() ?? DEFAULT_OUTFIT,
+    outfit: wearableOutfit(store.loadOutfit(), boughtOutfits, prices),
+    boughtOutfits,
   };
 
   let screen: ScreenName = 'home';
@@ -108,10 +112,15 @@ export function startApp(root: HTMLElement, win: Window): void {
         name: profile.name,
         selfie: profile.selfie,
         selected: profile.outfit,
+        owned: ownedOutfitsForGame(profile.boughtOutfits),
+        prices: prices.outfit,
+        // A locked outfit is previewed too: a peek at what the shop sells.
+        onPreview: (outfit) => {
+          preview?.setOutfit(outfit);
+        },
         onSelect: (outfit) => {
           profile.outfit = outfit;
           store.saveOutfit(outfit);
-          preview?.setOutfit(outfit);
         },
         onBack: () => {
           showSelfie('back');
@@ -153,7 +162,8 @@ export function startApp(root: HTMLElement, win: Window): void {
 
   const showGameOver = (player: Character): void => {
     // Coins, knock-outs and weapons lived in the GameState, which is dropped here; the next
-    // game starts from createGame() again. Name, selfie and outfit stay in `profile`.
+    // game starts from createGame() again. Name, selfie, outfit and bought outfits stay in
+    // `profile`.
     go('gameOver', () =>
       createGameOverScreen(
         { name: player.name, selfie: profile.selfie, coins: player.coins, knockouts: player.knockouts },
@@ -172,9 +182,18 @@ export function startApp(root: HTMLElement, win: Window): void {
     );
   };
 
+  /** An outfit bought in a game: kept for every game after (and worn from now on). */
+  const keepBoughtOutfit = (outfitId: OutfitId): void => {
+    profile.boughtOutfits = addBoughtOutfit(profile.boughtOutfits, outfitId, prices);
+    store.saveBoughtOutfits(profile.boughtOutfits);
+    profile.outfit = outfitId;
+    store.saveOutfit(outfitId);
+  };
+
   function showPlay(worldId: WorldId): void {
     const playScreen = createPlayScreen({
       selfie: profile.selfie,
+      prices,
       onPauseChange: (value) => {
         paused = value;
         session?.setPaused(value);
@@ -182,16 +201,25 @@ export function startApp(root: HTMLElement, win: Window): void {
       onQuit: () => {
         showHome('home');
       },
+      onEquip: (weaponId) => {
+        session?.equip(weaponId);
+      },
+      onBuy: (item) => session?.buy(item) ?? false,
+      onTeleport: (point) => {
+        session?.teleportTo(point);
+      },
     });
     go('play', () => playScreen);
     const started = startPlaySession(playScreen, {
       playerName: profile.name,
       selfie: profile.selfie,
       outfitId: profile.outfit,
+      ownedOutfits: ownedOutfitsForGame(profile.boughtOutfits),
       seed: launch.seed ?? Math.floor(Math.random() * 2 ** 31),
       npcCount: launch.npcCount,
       worldId,
       onGameOver: showGameOver,
+      onOutfitBought: keepBoughtOutfit,
     });
     if (started === null) {
       showNoWebgl();

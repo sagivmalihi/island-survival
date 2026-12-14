@@ -1,32 +1,57 @@
 /**
  * The play screen's DOM: a full-screen stage for the 3D canvas, a layer for the touch
- * controls, and the HUD on top (player badge, hp, hearts, coins, knock-outs, corner map,
- * messages, the knocked-out overlay and the pause dialog).
+ * controls, and the HUD on top (player badge, hp, hearts, coins, knock-outs, corner map, shop
+ * and pause buttons, the weapon bar, messages, the knocked-out overlay), plus three overlays
+ * that pause the game: the pause dialog, the shop and the big map.
  *
- * The HUD never takes touches meant for the game: it is `pointer-events: none` except for the
- * pause button and the dialog. It does not know about three.js or input; src/app fills it.
+ * The HUD never takes touches meant for the game: it is `pointer-events: none` except for its
+ * buttons. It does not know about three.js or input; src/app fills it and turns its callbacks
+ * (switch weapon, buy, teleport) into the next tick's Intent.
  */
 import { MAX_HP, START_LIVES, TICK_RATE } from '../sim';
-import type { Character, CharacterId, GameEvent, GameState } from '../sim';
+import type { Character, CharacterId, GameEvent, GameState, ShopItem, Vec2, WeaponId } from '../sim';
 import { DEFAULT_FACE_URL, ICONS } from './art';
-import { art, faceImage, h, listeners, pop } from './dom';
+import { createBigMap } from './bigMap';
+import { art, faceImage, h, listeners, pop, shake } from './dom';
 import type { Screen } from './dom';
 import { heartSlots, hpFraction, hpLevel, messageForEvents, respawnSeconds } from './hudFormat';
 import type { HudMessage } from './hudFormat';
 import { createMinimap } from './minimap';
 import type { Minimap } from './minimap';
+import { shopView } from './shopModel';
+import type { ShopPrices } from './shopModel';
+import { createShopOverlay } from './shopOverlay';
 import { STRINGS } from './strings';
+import { createCooldownRing, mapTapAction, teleportStatus } from './teleportModel';
+import { createWeaponBar } from './weaponBar';
 
-/** How long a message stays up, in ms. */
+/** How long a message stays up, in ms; a hint (how to use something new) stays longer. */
 const MESSAGE_MS = 1800;
+const HINT_MS = 4000;
+
+/** Length of the cooldown ring's circle (r = 16 in a 40 x 40 box). */
+const RING_LENGTH = 2 * Math.PI * 16;
 
 export type PlayScreenOptions = {
   selfie: string | null;
-  /** The pause dialog opened (true) or closed (false). The game should stop meanwhile. */
+  prices: ShopPrices;
+  /**
+   * An overlay that stops the game opened (true: pause dialog, shop or big map) or the last
+   * one closed (false). The game should stop meanwhile.
+   */
   onPauseChange: (paused: boolean) => void;
   /** The player confirmed leaving the game. */
   onQuit: () => void;
+  /** A weapon button was tapped: switch to it with the next tick. */
+  onEquip: (weaponId: WeaponId) => void;
+  /** A shop item was tapped: buy it with the next tick. False if it was not taken. */
+  onBuy: (item: ShopItem) => boolean;
+  /** A point was tapped on the big map with the teleport ready: jump there with the next tick. */
+  onTeleport: (point: Vec2) => void;
 };
+
+/** Which overlay is open over the game; any but 'none' pauses it. */
+export type PlayOverlay = 'none' | 'pause' | 'shop' | 'map';
 
 export type PlayScreen = Screen & {
   /** Where src/render puts the 3D canvas. */
@@ -41,6 +66,13 @@ export type PlayScreen = Screen & {
   update(state: GameState, player: Character): void;
   /** Reacts to one tick's events (short messages). */
   handleEvents(events: readonly GameEvent[], state: GameState, localId: CharacterId): void;
+  /** The purchase asked for in the shop is over (src/app tracks it through the tick). */
+  purchaseSettled(outcome: 'bought' | 'refused'): void;
+  overlay(): PlayOverlay;
+  /** Laptop M: opens the big map like a tap on the corner map, or closes it. */
+  toggleMap(): void;
+  /** Laptop Escape: closes the open overlay. */
+  closeOverlay(): void;
 };
 
 type Shown = {
@@ -103,17 +135,56 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
   );
   const counters = h('div', { className: 'hud-counters' }, coinChip, koChip);
 
-  // ---------- Map, pause, messages, knocked out ----------
-  const minimap = createMinimap();
+  // ---------- Map, pause, shop, weapons, messages, knocked out ----------
+  const minimap = createMinimap('corner');
+  const ring = h('span', { className: 'map-teleport-ring' });
+  // Trusted static markup: the countdown ring.
+  ring.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="ring-track" cx="20" cy="20" r="16"/><circle class="ring-fill" cx="20" cy="20" r="16" stroke-dasharray="${RING_LENGTH.toFixed(2)}" transform="rotate(-90 20 20)"/></svg>`;
+  const ringFill = ring.querySelector<SVGCircleElement>('.ring-fill');
+  const ringSeconds = h('b', { className: 'map-teleport-seconds' });
+  const teleportBadge = h(
+    'span',
+    { className: 'map-teleport', testId: 'map-teleport', attrs: { 'aria-hidden': 'true' } },
+    ring,
+    art(ICONS.teleport, 'map-teleport-icon'),
+    ringSeconds,
+  );
+  const mapButton = h(
+    'button',
+    {
+      className: 'map-button',
+      testId: 'map-button',
+      attrs: { type: 'button', 'aria-label': STRINGS.hud.map, 'data-teleport': 'none' },
+    },
+    minimap.element,
+    teleportBadge,
+  );
   const pauseButton = h(
     'button',
     {
-      className: 'pause-button',
+      className: 'round-button pause-button',
       testId: 'pause-button',
       attrs: { type: 'button', 'aria-label': STRINGS.hud.pause },
     },
     art(ICONS.pause),
   );
+  const shopBadge = h('span', {
+    className: 'shop-badge',
+    testId: 'shop-badge',
+    attrs: { 'aria-hidden': 'true' },
+  });
+  shopBadge.hidden = true;
+  const shopButton = h(
+    'button',
+    {
+      className: 'round-button shop-button',
+      testId: 'shop-button',
+      attrs: { type: 'button', 'aria-label': STRINGS.hud.shop },
+    },
+    art(ICONS.shop),
+    shopBadge,
+  );
+  const weaponBar = createWeaponBar(options.onEquip);
 
   const toastText = h('span', { className: 'toast-text' });
   const toastDetail = h('span', { className: 'toast-detail' });
@@ -143,8 +214,13 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
     'div',
     { className: 'hud' },
     h('div', { className: 'hud-start' }, badge, counters),
-    h('div', { className: 'hud-end' }, minimap.element, pauseButton),
-    toast,
+    h(
+      'div',
+      { className: 'hud-end' },
+      mapButton,
+      h('div', { className: 'hud-buttons' }, pauseButton, shopButton),
+    ),
+    weaponBar.element,
   );
 
   // ---------- Pause dialog ----------
@@ -177,6 +253,28 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
   );
   dialog.hidden = true;
 
+  // ---------- Shop and big map ----------
+  let overlay: PlayOverlay = 'none';
+  let lastState: GameState | null = null;
+  let lastPlayer: Character | null = null;
+
+  const shop = createShopOverlay({
+    prices: options.prices,
+    onBuy: options.onBuy,
+    onClose: () => {
+      setOverlay('none');
+    },
+  });
+  const bigMap = createBigMap({
+    onTeleport: (point) => {
+      options.onTeleport(point);
+      setOverlay('none');
+    },
+    onClose: () => {
+      setOverlay('none');
+    },
+  });
+
   const element = h(
     'section',
     { className: 'screen play-screen', attrs: { 'data-screen': 'play' } },
@@ -185,23 +283,59 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
     hud,
     knockedOut,
     dialog,
+    shop.element,
+    bigMap.element,
+    // Above the overlays, so "you bought it!" shows over the shop.
+    toast,
   );
 
-  const setPaused = (paused: boolean): void => {
-    if (dialog.hidden === !paused) return;
-    dialog.hidden = !paused;
+  function setOverlay(next: PlayOverlay): void {
+    if (next === overlay) return;
+    const wasPaused = overlay !== 'none';
+    overlay = next;
+    dialog.hidden = next !== 'pause';
+    if (next !== 'shop') shop.close();
+    if (next !== 'map') bigMap.close();
     // Leave no focused button behind: Space on a focused button would press it.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    options.onPauseChange(paused);
+    if (wasPaused !== (next !== 'none')) options.onPauseChange(next !== 'none');
+  }
+
+  const openShop = (): void => {
+    if (lastPlayer === null || overlay !== 'none') return;
+    setOverlay('shop');
+    shop.open(lastPlayer);
   };
+
+  const tapMap = (): void => {
+    if (lastState === null || lastPlayer === null || overlay !== 'none') return;
+    const status = teleportStatus(lastPlayer);
+    const action = mapTapAction(status);
+    if (action === 'wait') {
+      // The ring shows the wait; the big map stays closed until the teleport is back.
+      shake(mapButton);
+      const seconds = status.kind === 'cooling' ? respawnSeconds(status.ticks, TICK_RATE) : 0;
+      showMessage({
+        tone: 'info',
+        text: STRINGS.toasts.teleportWait,
+        detail: seconds > 0 ? STRINGS.toasts.seconds(seconds) : null,
+      });
+      return;
+    }
+    setOverlay('map');
+    bigMap.open(action, lastState, lastPlayer.id);
+  };
+
   on.on(pauseButton, 'click', () => {
-    setPaused(true);
+    setOverlay('pause');
   });
+  on.on(shopButton, 'click', openShop);
+  on.on(mapButton, 'click', tapMap);
   on.on(stay, 'click', () => {
-    setPaused(false);
+    setOverlay('none');
   });
   on.on(dialog, 'click', (e) => {
-    if (e.target === dialog) setPaused(false);
+    if (e.target === dialog) setOverlay('none');
   });
   on.on(leave, 'click', () => {
     options.onQuit();
@@ -209,7 +343,7 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
 
   // ---------- Updates ----------
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
-  const showMessage = (message: HudMessage): void => {
+  function showMessage(message: HudMessage): void {
     toastText.textContent = message.text;
     toastDetail.textContent = message.detail ?? '';
     toastDetail.hidden = message.detail === null;
@@ -217,10 +351,36 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
     toast.hidden = false;
     pop(toast);
     if (toastTimer !== null) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toast.hidden = true;
-      toastTimer = null;
-    }, MESSAGE_MS);
+    toastTimer = setTimeout(
+      () => {
+        toast.hidden = true;
+        toastTimer = null;
+      },
+      message.tone === 'hint' ? HINT_MS : MESSAGE_MS,
+    );
+  }
+
+  const cooldown = createCooldownRing();
+  let teleportShown = '';
+  const updateTeleport = (player: Character): void => {
+    const status = teleportStatus(player);
+    const left = cooldown.update(status.kind === 'cooling' ? status.ticks : 0);
+    const seconds = status.kind === 'cooling' ? respawnSeconds(status.ticks, TICK_RATE) : 0;
+    const key = `${status.kind}:${String(seconds)}:${left.toFixed(2)}`;
+    if (key === teleportShown) return;
+    teleportShown = key;
+    mapButton.dataset.teleport = status.kind;
+    mapButton.setAttribute('aria-label', status.kind === 'ready' ? STRINGS.hud.mapTeleport : STRINGS.hud.map);
+    ringFill?.setAttribute('stroke-dashoffset', (RING_LENGTH * (1 - left)).toFixed(2));
+    ringSeconds.textContent = seconds > 0 ? String(seconds) : '';
+  };
+
+  let shopShown = '';
+  const updateShopButton = (player: Character): void => {
+    const key = `${String(player.coins)}:${String(player.lives)}:${player.inventory.join()}:${player.ownedOutfits.join()}`;
+    if (key === shopShown) return;
+    shopShown = key;
+    shopBadge.hidden = !shopView(player, options.prices).canBuyAny;
   };
 
   let shown: Shown | null = null;
@@ -232,6 +392,8 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
     surface: element,
     minimap,
     update(state, player) {
+      lastState = state;
+      lastPlayer = player;
       const first = shown === null;
       const prev: Shown = shown ?? {
         name: '',
@@ -278,16 +440,35 @@ export function createPlayScreen(options: PlayScreenOptions): PlayScreen {
         respawn,
       };
       minimap.draw(state, player.id);
+      weaponBar.update(player.inventory, player.weaponId);
+      updateTeleport(player);
+      updateShopButton(player);
+      shop.update(player);
+      bigMap.update(state, player.id);
     },
     handleEvents(events, state, localId) {
       if (events.length === 0) return;
       const message = messageForEvents(events, localId, state.characters);
       if (message !== null) showMessage(message);
     },
+    purchaseSettled(outcome) {
+      shop.settled(outcome);
+    },
+    overlay: () => overlay,
+    toggleMap() {
+      if (overlay === 'map') setOverlay('none');
+      else tapMap();
+    },
+    closeOverlay() {
+      setOverlay('none');
+    },
     dispose() {
       if (toastTimer !== null) clearTimeout(toastTimer);
       on.removeAll();
       minimap.dispose();
+      weaponBar.dispose();
+      shop.dispose();
+      bigMap.dispose();
       element.remove();
     },
   };
