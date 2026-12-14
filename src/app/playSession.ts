@@ -41,7 +41,10 @@ export function startPlaySession(screen: PlayScreen, options: PlaySessionOptions
   const created = createRenderer(screen.stage, state, localId);
   if (!created.ok) return null;
   const renderer = created.renderer;
-  const input = createInputController(screen.controls, window, STRINGS.controls);
+  const input = createInputController(
+    { controls: screen.controls, surface: screen.element, window },
+    STRINGS.controls,
+  );
   // A tick costs far less than drawing a frame, so on a slow device (or software GL) the sim
   // catches up several ticks per frame and keeps real-time speed instead of slowing down.
   const stepper = createFixedStepper({ tickSeconds: TICK_DT, maxTicksPerFrame: 15, maxFrameSeconds: 0.5 });

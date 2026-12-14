@@ -13,7 +13,8 @@ export type Joystick = {
  * A virtual thumb-stick drawn in the DOM. The touch zone is the lower-left part of the
  * screen; touching anywhere in it moves the stick under the finger ("floating" stick), which
  * is easier for small hands than hitting a fixed circle. It follows exactly one pointer, so
- * a second finger on the attack button never moves it.
+ * a second finger on the attack button never moves it. Touch and pen only: on a laptop the
+ * keys move and the mouse attacks.
  */
 export function createJoystick(parent: HTMLElement, ariaLabel: string): Joystick {
   const zone = document.createElement('div');
@@ -67,7 +68,9 @@ export function createJoystick(parent: HTMLElement, ariaLabel: string): Joystick
   };
 
   const onDown = (e: PointerEvent): void => {
-    if (pointerId !== null) return;
+    // A mouse click is an attack on a laptop (src/input/mouse.ts); the keys move. The
+    // event bubbles on to the play surface for that.
+    if (pointerId !== null || e.pointerType === 'mouse') return;
     e.preventDefault();
     pointerId = e.pointerId;
     zone.setPointerCapture(e.pointerId);
