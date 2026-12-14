@@ -1,5 +1,6 @@
 /**
- * Things lying on the ground, always where a character can stand (so each can be reached):
+ * Things lying on the ground, always where a character can stand (so each can be reached) and
+ * never within PICKUP_SPAWN_CLEARANCE of a spawn point or a living character (no free pickups):
  *
  * - Coins: scattered when the game starts and topped up over time to the world's coinTarget.
  * - Weapons: WEAPON_PICKUP_TARGET lie around (better ones rarer, src/sim/arming.ts); while
@@ -17,6 +18,7 @@ import {
   COIN_VALUE,
   PICKUP_MIN_SPACING,
   PICKUP_RADIUS,
+  PICKUP_SPAWN_CLEARANCE,
   TELEPORT_PICKUP_TARGET,
   TELEPORT_PICKUP_TOP_UP_TICKS,
   WEAPON_PICKUP_TARGET,
@@ -44,9 +46,18 @@ function coinCount(state: GameState): number {
   return countOf(state, 'coin');
 }
 
+/** True if `p` is within PICKUP_SPAWN_CLEARANCE of a spawn point or a living character. */
+function tooCloseToSomeone(state: GameState, p: Vec2): boolean {
+  return (
+    state.world.spawnPoints.some((s) => distance(s, p) < PICKUP_SPAWN_CLEARANCE) ||
+    state.characters.some((c) => c.alive && distance(c.position, p) < PICKUP_SPAWN_CLEARANCE)
+  );
+}
+
 /**
- * A random spot where a character can stand, at least COIN_MIN_SPACING from every pickup and
- * `itemSpacing` from every weapon and teleport lying around; null if none was found this time.
+ * A random spot where a character can stand, at least COIN_MIN_SPACING from every pickup,
+ * `itemSpacing` from every weapon and teleport lying around and PICKUP_SPAWN_CLEARANCE from
+ * every spawn point and living character; null if none was found this time.
  */
 function freeSpot(state: GameState, itemSpacing: number): Vec2 | null {
   const b = state.world.bounds;
@@ -56,6 +67,7 @@ function freeSpot(state: GameState, itemSpacing: number): Vec2 | null {
       z: randomRange(state, b.minZ + COIN_EDGE_MARGIN, b.maxZ - COIN_EDGE_MARGIN),
     };
     if (!isFree(position, CHARACTER_RADIUS, state.world)) continue;
+    if (tooCloseToSomeone(state, position)) continue;
     const crowded = state.pickups.some((p) => {
       const d = distance(p.position, position);
       return d < COIN_MIN_SPACING || (p.kind !== 'coin' && d < itemSpacing);

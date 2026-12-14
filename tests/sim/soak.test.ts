@@ -93,10 +93,12 @@ describe('soak: a seeded random human', () => {
 });
 
 describe('soak: a bot that plays to win', () => {
+  // Seeds where both happen within the minute (city 3 stopped doing so when pickups began
+  // keeping clear of spawn points: its layout changed).
   it.each<[WorldId, number]>([
     ['nature', 2],
     ['underwater', 2],
-    ['city', 3],
+    ['city', 5],
   ])('%s, seed %i: picks up a weapon lying around and buys in the shop within a minute', (worldId, seed) => {
     const state = newSoakGame(seed, worldId);
     const log = soak(state, 'bot', seed, SOAK_TICKS, {
