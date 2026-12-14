@@ -1,0 +1,50 @@
+# לשרוד באי (Island Survival)
+
+A 3D third-person survival game in the browser, in Hebrew (RTL), designed by Arielle (8) and
+Sagiv. iPad landscape first, then laptop, then phone. Static site on GitHub Pages.
+
+- **BRIEF.md is the spec.** Never edit it without Sagiv. If code and brief disagree, ask.
+- **docs/ARCHITECTURE.md**: layers, the Intent/step contract, determinism, multiplayer plan, how
+  to add a weapon / outfit / world / screen. **docs/DECISIONS.md**: calls the brief left open;
+  add a dated line when you make one.
+
+## Layers (enforced by checks, not by trust)
+
+- `src/sim`: pure simulation. No DOM, no three.js, no `Math.random`/`Date`/`performance`/timers.
+  All state is one plain JSON object (`GameState`); randomness only via `src/sim/rng.ts`; time is
+  `state.tick`. `step(state, intents)` is the only way the game advances.
+- `src/sim/ai`: NPC brains return the same `Intent` a human sends. Never special-case the human.
+- `src/input`: devices -> `Intent`. May only `import type` from `src/sim`.
+- `src/render`: three.js. Reads state, never mutates it.
+- `src/ui`: DOM screens and HUD. No three.js, no render/input/app.
+- `src/app`: the only layer that wires the others.
+
+`npm run lint` and `npm run typecheck` enforce these; `tests/guards` proves the rules still fire.
+If a rule blocks you, its message says what to do instead. Do not disable a rule to get past it.
+Changing a rule means updating `guard-fixtures/` and `tests/guards/` and saying why in the PR.
+
+## Commands
+
+- `npm run check`: everything, fails fast (typecheck, lint with 0 warnings, unit + guard tests,
+  build, e2e). Run it before saying you are done.
+- `npm run dev`: local dev server. `npm test`: unit + guard tests only.
+- `npm run e2e`: builds, then Playwright on an emulated iPad in landscape (touch) in headless
+  Chromium with software WebGL. Screenshots land in `e2e/screenshots/` (`01-home.png`,
+  `03-play.png`, ...). **Open and look at the screenshots before claiming UI or render work is
+  done.** A new screen gets its own screenshot step in `e2e/`.
+- Debug: `window.__island.getState()` and `.screen()`; URL `?seed=123&world=city`.
+
+## Product rules
+
+- Hebrew, RTL, short simple words for an 8-year-old. All interface text lives in
+  `src/ui/strings.ts`; names of game content (`nameHe`) live in `src/sim/data/`.
+- Cartoon knock-outs (a poof), nothing gory on screen.
+- Never commit a real face. The selfie never leaves the device (local storage only); tests use
+  generated images and Chromium's fake camera.
+- Touch first: big targets, `touch-action: none` on game surfaces, multi-touch safe.
+
+## Review loops
+
+If a PR ping-pongs with a reviewer (repeated fix/review rounds without converging), stop
+patching. Escalate to a fresh-context strong model that reads the whole diff and the full review
+history and gives a verdict. Such a PR is never auto-merged.

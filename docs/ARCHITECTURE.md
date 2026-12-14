@@ -1,0 +1,169 @@
+# Architecture
+
+## Stack, and why
+
+TypeScript (strict, plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`), Vite,
+three.js, plain DOM modules for screens (no UI framework), Vitest, ESLint (flat config,
+typescript-eslint strict type-checked) and Playwright. Node 22, npm.
+
+Why: the game is mostly built by coding agents working in parallel, and each of them has to be
+able to *prove* its work without a human looking: through types, lint, deterministic simulation
+tests and a headless browser run that saves screenshots. The output is static files, so hosting
+stays the same as the previous game (`sagivmalihi/arielle-dressup`): GitHub Pages on a
+`magicvessel.com` subdomain.
+
+TypeScript is pinned to 6.0.x because typescript-eslint does not support 7.x yet.
+
+## Layers
+
+```
+            +---------------------------------------------------+
+            |                      src/app                      |
+            |  screen state machine, fixed-step loop, storage,  |
+            |  debug handle, wiring. The only layer that sees   |
+            |  every other layer.                               |
+            +----+-------------+--------------+-------------+---+
+                 |             |              |             |
+                 v             v              v             v
+          +-----------+ +-------------+ +-----------+ +-----------+
+          | src/input | | src/render  | |  src/ui   | |           |
+          | devices   | | three.js,   | | DOM       | |           |
+          | -> Intent | | reads state | | screens,  | |           |
+          |           | |             | | HUD, RTL  | |           |
+          +-----+-----+ +------+------+ +-----+-----+ |           |
+            import type        |              |       |           |
+                 |             v              v       |           |
+                 +-------> +------------------------------------+ |
+                           |              src/sim               |<+
+                           |  GameState, Intent, createGame,    |
+                           |  step, rng, data tables, serialize |
+                           |  src/sim/ai: NPC brains            |
+                           +------------------------------------+
+```
+
+| Layer | May import | Must not |
+| --- | --- | --- |
+| `src/sim` (incl. `ai/`, `data/`) | other `src/sim` files | anything else: no npm packages, no DOM, `Math.random`, `Date`, `performance`, timers, classes |
+| `src/input` | `src/input`; `import type` from `src/sim` | value imports from sim, render, ui, app, three |
+| `src/render` | `src/render`, `src/sim`, `three` | ui, input, app |
+| `src/ui` | `src/ui`, `src/sim` | three, render, input, app |
+| `src/app` | every layer | npm packages directly (three belongs to render) |
+
+Every file under `src/` must live in one of these five folders.
+
+How it is enforced (all part of `npm run check`):
+
+1. `tsconfig.sim.json` compiles `src/sim` with `lib: ["ES2022"]` and `types: []`: any DOM use
+   in the sim fails `npm run typecheck`.
+2. `eslint-plugin-boundaries` (`boundaries/dependencies`, `no-unknown-files`,
+   `no-unknown-dependencies`) enforces the table above, with a message per layer that says what
+   to do instead.
+3. In `src/sim`, `no-restricted-globals` / `no-restricted-properties` / `no-restricted-syntax`
+   ban `Math.random`, `Date`, `performance`, `setTimeout`, `setInterval`,
+   `requestAnimationFrame`, `window`, `document`, `navigator`, `localStorage`, `globalThis`,
+   `crypto` and classes, each with a message pointing at the replacement.
+4. `serialize()` assigns `GameState` to a `Json` type, so a Map, class, function or `undefined`
+   field in the state fails typecheck.
+5. `tests/guards/` lints and compiles the files in `guard-fixtures/` (one small file per rule,
+   `bad-*.ts` must be reported by exactly the expected rule, `ok-*.ts` must be clean), so a rule
+   that stops firing fails `npm test`.
+
+## The core contract (src/sim)
+
+Read `src/sim/types.ts`; it is documented line by line. In short:
+
+- `Intent = { moveX, moveZ, attack, teleportTo }`: what one character wants this tick.
+  `moveX/moveZ` is a **world-space** vector of length 0..1. Input converts camera-relative stick
+  directions to world space before the sim sees them. `step()` sanitizes every Intent (NaN -> 0,
+  length clamped to 1).
+- `GameState`: one plain JSON object: `tick`, `rng`, `nextEntityId`, `world` (id, bounds,
+  obstacles), `characters`, `pickups`, `projectiles`. Fields for later features (hp, lives,
+  coins, knock-outs, weapons, inventory, teleport, respawn) already exist, so features fill in
+  rules rather than reshape state.
+- `createGame({ seed, worldId, players, npcCount })`: same config in, same state out.
+- `step(state, intents) => GameEvent[]`: advances exactly one tick of `TICK_DT` (1/30 s).
+  **It mutates `state` in place.** Characters with no entry in `intents` are driven by the AI
+  (`src/sim/ai`), human or not. All intents are decided before any is applied. It returns the
+  tick's events (`attack`, `hit`, `knockout`, `coin`, `pickup`, `teleport`, `respawn`,
+  `gameOver`) for render, sound and UI; the sim never reads events back.
+- `serialize` / `deserialize` / `cloneState`: JSON round trip, used for saves, snapshots and the
+  debug handle.
+- Data tables in `src/sim/data/`: `WEAPONS` (melee vs projectile, damage, range, cooldown,
+  price), `OUTFITS` (Hebrew name, human/animal, price; purely cosmetic), `WORLDS` (generation
+  numbers), `NPC_NAMES`.
+
+What step() does today (Phase 0): movement, facing, collision with world bounds and obstacles,
+weapon cooldown and an `attack` event. Not yet: hits, damage, knock-outs, coins, pickups,
+projectiles, teleport, respawn, game over, character-to-character collision.
+
+## Determinism rules
+
+- Same seed + same intents => identical state, tick for tick (tested over 900 ticks, and a
+  deserialized copy keeps matching the original).
+- Randomness only via `random(state)`, `randomRange`, `randomInt`, `randomPick` from
+  `src/sim/rng.ts`; the RNG state is `state.rng`.
+- Time only via `state.tick`. Durations are counted in ticks (`cooldownTicks`, `respawnTicks`).
+- Iterate arrays in order; never iterate object keys whose order could differ.
+- Determinism is exact within one JavaScript engine. `Math.sin`/`Math.cos`/`Math.atan2` may
+  differ in the last bit between engines (e.g. Safari vs Chrome), so do not plan on lockstep
+  multiplayer across browsers; the plan below does not need it.
+
+## The frame loop and rendering
+
+`src/app/playSession.ts` runs a fixed-step accumulator (`src/app/fixedStep.ts`): every
+animation frame it runs as many 30 Hz ticks as wall time requires (up to 15 per frame, so slow
+devices keep real-time speed), then draws once. Before each tick it calls
+`renderer.captureBeforeTick(state)`; `renderer.draw(state, alpha)` interpolates characters
+between the captured and current positions, so motion is smooth at 60-120 Hz. The camera yaw
+lives in render (it is per-device, not game state) and input reads it to make the stick
+camera-relative.
+
+## Multiplayer, later
+
+The sim is already shaped for it:
+
+1. A host (a small Node server, or one peer) owns `GameState` and calls `step()` at 30 Hz.
+2. Each client sends its local player's `Intent` every tick (the same object `src/input`
+   produces today). The host keeps the latest one per player and repeats it if a packet is
+   late, so a lagging human is not handed to the AI for a tick.
+3. The host sends snapshots (`serialize`) or deltas plus events to clients. Clients render
+   snapshots with the same interpolation path used today, optionally predicting their own
+   character by running `step()` locally.
+4. Before trusting data from the network, `deserialize` needs a full validator (today it checks
+   only the top level).
+5. The selfie is not sent anywhere by default; sharing it is Sagiv's decision.
+
+Because `src/sim` has no DOM and no npm dependencies, the server can import it as is.
+
+## How to add...
+
+**A weapon.** Add an entry to `WEAPONS` in `src/sim/data/weapons.ts` (melee: damage, range,
+arc; projectile: damage, range, speed, splashRadius; plus cooldownTicks and price). Rules in
+`step()` read the table. Today every character is drawn with a sword; when weapons get their
+own models, key that look-up by `Record<WeaponId, …>` so typecheck catches a missing one. Add
+a sim test if the weapon needs special rules.
+
+**An outfit.** Add an entry to `OUTFITS` in `src/sim/data/outfits.ts`. `src/render/characterView.ts`
+has `OUTFIT_COLORS: Record<OutfitId, …>`, so typecheck fails until the outfit has a look.
+Outfits never change rules.
+
+**A world.** Add an entry to `WORLDS` in `src/sim/data/worlds.ts` (size and obstacle numbers)
+and a look in `LOOKS` in `src/render/worldView.ts` (typecheck enforces it). Try it with
+`?world=<id>`.
+
+**A screen.** Build it in `src/ui` as a function returning `{ element, dispose }`, with its text
+in `src/ui/strings.ts`. Add its name and exits to `src/app/screens.ts` (the transition table
+rejects illegal jumps), a `show…()` in `src/app/app.ts`, and a screenshot step in `e2e/`.
+
+**A sim rule.** Write it in `src/sim` as a function over plain data, called from `step()`. Add
+tests in `tests/sim/` that build a state with `createGame`, adjust it (it is plain data), step
+it and check the result. Emit a `GameEvent` if render or UI should react.
+
+## Debug handle
+
+`window.__island` (installed by `src/app/debugHandle.ts`, shipped in production on purpose):
+
+- `screen()`: `'home' | 'play' | 'gameOver' | 'error'`.
+- `getState()`: a deep copy of the current `GameState`, or `null` when no game is running.
+
+URL options: `?seed=123` (reproducible game), `?world=nature|underwater|city`.
