@@ -13,7 +13,7 @@
  * Same guards as the smoke test: no console errors, no request other than a same-origin GET
  * of a static file.
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { CDPSession, Locator, Page } from '@playwright/test';
 import { KNOCKOUT_COINS, MAX_HP, START_LIVES } from '../src/sim/constants';
@@ -26,6 +26,8 @@ import { deviceFromEnv, gameState, screen, touch, watchErrors, watchNetwork } fr
 test.skip(deviceFromEnv() !== 'ipad', 'The fight tests play on the iPad layout with touch only.');
 
 const SHOTS = 'e2e/screenshots';
+// The folder is git-ignored, so on a fresh checkout (CI) this test may be the first to write to it.
+mkdirSync(SHOTS, { recursive: true });
 const NAME = 'לוחמת';
 const OUTFIT = 'unicorn';
 
