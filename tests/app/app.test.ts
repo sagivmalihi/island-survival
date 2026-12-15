@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { createFixedStepper } from '../../src/app/fixedStep';
+import {
+  GAME_OVER_DELAY_SECONDS,
+  GAME_OVER_DELAY_TICKS,
+  PLAYING,
+  afterTick,
+  stillRunning,
+  takesInput,
+} from '../../src/app/gameEnd';
+import type { GameEnd } from '../../src/app/gameEnd';
 import { readLaunchOptions } from '../../src/app/launchOptions';
 import { SCREEN_NAMES, nextScreen } from '../../src/app/screens';
 import type { ScreenEvent, ScreenName } from '../../src/app/screens';
-import { DEFAULT_OUTFIT, isLocalGameOver } from '../../src/app/sessionRules';
-import { OUTFIT_IDS, TICK_DT, createGame } from '../../src/sim';
+import {
+  DEFAULT_OUTFIT,
+  addBoughtOutfit,
+  isLocalGameOver,
+  outfitsBought,
+  ownedOutfitsForGame,
+  wearableOutfit,
+} from '../../src/app/sessionRules';
+import { shopPrices } from '../../src/app/shopPrices';
+import { FREE_OUTFIT_IDS, OUTFIT_IDS, TICK_DT, TICK_RATE, createGame } from '../../src/sim';
 import type { GameEvent } from '../../src/sim';
 
 describe('fixed-step loop', () => {
@@ -165,6 +182,49 @@ describe('game over', () => {
   });
 });
 
+describe('the last knock-out', () => {
+  /** Runs ticks until the game-over card is due; `lostAt`: the tick (from 1) that loses the last life. */
+  function ticksUntilOver(lostAt: number, delay?: number): { ticks: number; inputAfter: number } {
+    let end: GameEnd = PLAYING;
+    let inputAfter = 0;
+    for (let tick = 1; tick < 10_000; tick++) {
+      end = delay === undefined ? afterTick(end, tick === lostAt) : afterTick(end, tick === lostAt, delay);
+      if (!stillRunning(end)) return { ticks: tick, inputAfter };
+      if (tick >= lostAt && takesInput(end)) inputAfter++;
+    }
+    throw new Error('the game never ended');
+  }
+
+  it('keeps the play screen up about 2.5 s of game time after the last life, then the game-over card', () => {
+    expect(GAME_OVER_DELAY_SECONDS).toBeGreaterThanOrEqual(2);
+    expect(GAME_OVER_DELAY_SECONDS).toBeLessThanOrEqual(3);
+    expect(GAME_OVER_DELAY_TICKS).toBe(Math.round(GAME_OVER_DELAY_SECONDS * TICK_RATE));
+    // Lost on tick 40: the sim runs exactly GAME_OVER_DELAY_TICKS more ticks, no input counts.
+    expect(ticksUntilOver(40)).toEqual({ ticks: 40 + GAME_OVER_DELAY_TICKS, inputAfter: 0 });
+  });
+
+  it('takes input while playing, none while ending, and runs no tick once over', () => {
+    expect(takesInput(PLAYING)).toBe(true);
+    expect(stillRunning(PLAYING)).toBe(true);
+    expect(afterTick(PLAYING, false)).toEqual(PLAYING);
+    const ending = afterTick(PLAYING, true);
+    expect(ending).toEqual({ phase: 'ending', ticksLeft: GAME_OVER_DELAY_TICKS });
+    expect(takesInput(ending)).toBe(false);
+    expect(stillRunning(ending)).toBe(true);
+    // A second gameOver event while ending changes nothing (it cannot happen, but is harmless).
+    expect(afterTick(ending, true)).toEqual({ phase: 'ending', ticksLeft: GAME_OVER_DELAY_TICKS - 1 });
+    const over = afterTick({ phase: 'ending', ticksLeft: 1 }, false);
+    expect(over).toEqual({ phase: 'over' });
+    expect(stillRunning(over)).toBe(false);
+    expect(takesInput(over)).toBe(false);
+    expect(afterTick(over, false)).toEqual(over);
+  });
+
+  it('with no delay, ends on the very tick the last life is lost (the old behaviour)', () => {
+    expect(ticksUntilOver(7, 0)).toEqual({ ticks: 7, inputAfter: 0 });
+  });
+});
+
 describe('launch options', () => {
   it('reads seed and world from the URL', () => {
     expect(readLaunchOptions('?seed=42&world=city&npcs=0')).toEqual({
@@ -179,5 +239,62 @@ describe('launch options', () => {
     const none = { seed: null, worldId: null, npcCount: null };
     expect(readLaunchOptions('?seed=abc&world=moon&npcs=-3')).toEqual(none);
     expect(readLaunchOptions('')).toEqual(none);
+  });
+});
+
+describe('outfits bought', () => {
+  const prices = shopPrices();
+  const bought = (characterId: string, outfitId: 'panda' | 'fox'): GameEvent => ({
+    type: 'purchase',
+    characterId,
+    item: { kind: 'outfit', outfitId },
+    cost: 30,
+  });
+
+  it('a new game owns every free outfit plus the ones bought, once each', () => {
+    expect(ownedOutfitsForGame([])).toEqual([...FREE_OUTFIT_IDS]);
+    expect(ownedOutfitsForGame(['panda', 'cat', 'panda'])).toEqual([...FREE_OUTFIT_IDS, 'panda']);
+  });
+
+  it('keeps an outfit when this player buys it, not when someone else does or buys a weapon', () => {
+    expect(
+      outfitsBought(
+        [
+          bought('npc1', 'fox'),
+          { type: 'purchase', characterId: 'p1', item: { kind: 'weapon', weaponId: 'bow' }, cost: 25 },
+          { type: 'purchase', characterId: 'p1', item: { kind: 'life' }, cost: 30 },
+          bought('p1', 'panda'),
+        ],
+        'p1',
+      ),
+    ).toEqual(['panda']);
+    expect(outfitsBought([], 'p1')).toEqual([]);
+  });
+
+  it('adds a bought outfit once, and never a free one', () => {
+    expect(addBoughtOutfit([], 'panda', prices)).toEqual(['panda']);
+    expect(addBoughtOutfit(['panda'], 'panda', prices)).toEqual(['panda']);
+    expect(addBoughtOutfit(['panda'], 'cat', prices)).toEqual(['panda']);
+  });
+
+  it('survives a game over: the next game is created owning it, and can start in it', () => {
+    const kept = addBoughtOutfit([], 'panda', prices);
+    const outfit = wearableOutfit('panda', kept, prices);
+    const next = createGame({
+      seed: 4,
+      worldId: 'nature',
+      players: [{ name: 'אריאל', outfitId: outfit, ownedOutfits: ownedOutfitsForGame(kept) }],
+      npcCount: 0,
+    });
+    expect(next.characters[0]?.outfitId).toBe('panda');
+    expect(next.characters[0]?.ownedOutfits).toContain('panda');
+    expect(next.characters[0]?.coins).toBe(0);
+  });
+
+  it('never starts a game in an outfit that is not owned (a damaged or old save)', () => {
+    expect(wearableOutfit('lion', [], prices)).toBe(DEFAULT_OUTFIT);
+    expect(wearableOutfit('lion', ['lion'], prices)).toBe('lion');
+    expect(wearableOutfit('unicorn', [], prices)).toBe('unicorn');
+    expect(wearableOutfit(null, [], prices)).toBe(DEFAULT_OUTFIT);
   });
 });

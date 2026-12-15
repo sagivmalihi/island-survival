@@ -144,3 +144,137 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   keeps owned outfits across a game over (as decided above for bought outfits).
 - **2026-12-14: Teleport stays with the player once found, with a cooldown between jumps
   (`teleportCooldownTicks`), until game over.** To be confirmed with Arielle.
+
+- **2026-12-14: The shop and the big map pause the game, like the pause dialog.** One player
+  can browse without being hit. Multiplayer will not pause: there the shop and the map open
+  over a running game.
+- **2026-12-14: A purchase made while paused is sent on exactly one tick, with no movement or
+  attack**, and the shop waits for that tick's `purchase` event. The UI never assumes success:
+  without the event it says "this did not work, try again" and nothing changes.
+- **2026-12-14: Prices reach the UI through one adapter, `src/app/shopPrices.ts`.** The life
+  price is 30 there until the sim exports its own constant.
+- **2026-12-14: A life is sold only below 3 hearts.** At 3 the card says so and cannot be
+  bought.
+- **2026-12-14: The weapon bar sits beside the attack button, weakest weapon nearest to it, and
+  shows only owned weapons; it is hidden while the sword is the only one.** Laptop keys 1-6
+  pick the weapon of that tier (as numbered on the bar), Q and E step back and forward, M opens
+  or closes the map, Escape closes the open dialog.
+- **2026-12-14: The corner map is the teleport button.** With the teleport it glows and wears a
+  portal badge; a tap opens the big map, and a tap on the big map jumps there. While it
+  recharges, or while the player is knocked out, a tap shakes the corner map and shows the
+  seconds left. Without the teleport, the map opens just to look. The hint "tap the map"
+  comes with every teleport found, which is once per game since it is kept.
+- **2026-12-14: All three worlds are open in the world picker.** The lock mechanism stays in
+  the code, unused.
+- **2026-12-14: Locked outfits can be previewed on the outfit screen** (the 3D figure and a
+  note that they are bought in the shop during the game), but not chosen.
+- **2026-12-14: Bought outfits are saved on the device** (`island-survival:bought-outfits`,
+  next to the profile), and an outfit bought during a game becomes the chosen outfit.
+
+- **2026-12-14: Phase 2 weapon numbers (sim balance pass; supersedes the placeholders).**
+  Damage / time between attacks / reach: sword 25 / 0.5 s / 1.8 m, 120-degree arc (unchanged);
+  hammer 35 / 0.73 s / 2.1 m, 100-degree arc; bow 25 / 0.7 s / 16 m, arrows at 20 m/s; wand
+  17 / 0.3 s / 12 m, sparks at 16 m/s; rifle 34 / 0.6 s / 24 m, bullets at 40 m/s; bazooka 50 /
+  1.2 s / 20 m, rockets at 14 m/s, 3 m blast. Best time to knock someone out (every hit lands):
+  1.5, 1.5, 2.1, 1.5, 1.2, 1.2 s. Why: each feels different (a slow heavy push, dodgeable
+  arrows, a spray of weak sparks, a far fast rifle, a slow rocket for groups); higher tiers win
+  mostly by reach and safety, not by speed, and nothing knocks out in under 1.2 s, so whoever is
+  hit always has time to run, teleport or hit back.
+- **2026-12-14: Shots fly straight** and hit the first other living character in their path;
+  obstacles and the world's edge stop them; at the end of their range they vanish (no
+  `projectileHit`). A rocket bursts where it hits, or at the end of its range. A knocked-out
+  shooter's shots in flight still land and still credit it.
+- **2026-12-14: No self-damage.** A rocket never hurts its own shooter; spawn protection
+  shields from blasts as from swords. Blast damage falls off linearly from full at the centre to
+  40% at 3 m (a direct hit always does full damage); walls do not shield from a blast (simpler,
+  and a child would not expect it).
+- **2026-12-14: Aim assist, the same for everyone:** a shot goes towards the best-placed
+  opponent within range, within 35 degrees either side of facing and in clear view, leading a
+  moving target by half its travel; otherwise straight ahead. Why: a child on a touch screen
+  cannot aim precisely; NPCs get their imperfect aim from their brain, not from the rule.
+- **2026-12-14: Knock-back grows with damage:** 0.8 m for 25 damage (as Phase 1), at most
+  1.6 m, so the hammer (1.1 m) and the bazooka (1.6 m) push hardest.
+- **2026-12-14: Weapons lying around:** 3 in each world, one more every 40 s while fewer; never
+  the sword; odds hammer 35%, bow 30%, wand 17%, rifle 12%, bazooka 6%. One teleport lies
+  around, back 60 s after it is taken. Something a character cannot use (a weapon it owns, a
+  second teleport) stays on the ground for others.
+- **2026-12-14: Computer characters get better weapons as a game goes on.** A newcomer carries
+  a better weapon (besides the sword) with a chance of 15% at the start, plus 6 points a minute,
+  at most 60% (from minute 8); the wand fades in over minutes 1-3, the rifle 3-5, the bazooka
+  5-7. Expected newcomer mix (sword/hammer/bow/wand/rifle/bazooka): minute 0 86/10/4/0/0/0%,
+  minute 4 61/15/13/8/3/0%, minute 8 on 40/21/18/11/7/4%. It depends only on the tick, so it is
+  deterministic. Measured over 72 fifteen-minute games: 21% of newcomers armed in minutes 0-2,
+  45% in minutes 4-6, about 60% from minute 8; the first bazookas in minutes 4-6.
+- **2026-12-14: NPCs wear any of the 17 outfits** (supersedes "NPCs wear only free outfits").
+- **2026-12-14: Switching weapons (`Intent.equip`)** to any owned weapon is instant, with the
+  `equip` event; the new weapon is ready 0.2 s later (`EQUIP_DELAY_TICKS`), and a switch never
+  shortens a cooldown already running (no faster bazooka by switching back and forth).
+- **2026-12-14: Teleport rules:** 8 s between jumps (`TELEPORT_COOLDOWN_TICKS`); a point
+  outside the map is pulled inside; a point on an obstacle moves to the nearest free spot;
+  arriving ends any knock-back. NPCs never teleport, switch weapons or shop. Buying, switching
+  and teleporting work during hit-stun (a tap is never lost to a hit), not while knocked out.
+- **2026-12-14: Shop prices:** a life 40 coins (only with fewer than 3 lives), hammer 15, bow
+  30, wand 45, rifle 70, bazooka 100; outfits unchanged at 20-60 (390 for all ten, a
+  collection over several games). The sword is never sold. Measured with a bot that always
+  fights and saves up (8 seeds per world, 15 minutes): it earns 5-27 coins a minute (median
+  about 12; less in the city, where it fights more), buys its first item after a median of
+  0.6 min in the forest and the reef and 1.6 min in the city (at most 8.6 min), and bought the
+  bazooka after 5-14 minutes when no fight had given it one first. A lost life costs about three
+  minutes of coins, so buying it back is a real choice.
+- **2026-12-14: NPC brain with a weapon that shoots:** it keeps 4-9 m away (backing off when
+  closer), waits 1.2-2.2 s between shots (2.5-4 s with the bazooka), and aims up to 64 degrees
+  off (76 with the bazooka; the aim assist corrects only within 35), so it hits about half its
+  shots at someone standing still. It also notices, from up to 14 m, someone aiming a shooting
+  weapon at it, so a sniper draws a reply. Measured: a human driven by the same brain is out
+  after a median 1.9-2.7 min; one standing still after 3.5-5.7 min (forest 3.7, reef 5.7, city
+  3.5); the always-attacking bot above (perfect aim, no reaction time) was never out in 15
+  minutes in any world. A child should land between those.
+- **2026-12-14: The underwater world is a reef, the city an abandoned city, both 120 m like the
+  forest.** Reef: 8 sandy clearings (spawn points), a few wrecks, about 20 coral clumps, 12
+  seaweed forests and lone rocks. City: 5x5 blocks with 7-9.5 m streets, a plaza at the centre
+  and 3 more (spawn points), buildings (30% ruined, with broken walls), 18 cars, street lamps,
+  barrels and crates. Every obstacle keeps at least 1.2 m from every other and from the edge,
+  so every free spot can be reached (a flood-fill test checks it for each world).
+
+- **2026-12-14: Each character on screen is one skinned mesh.** Its bones are the old pivots
+  (legs, torso, head, arms, weapon, tail, wings) and every vertex belongs to one bone, so the
+  parts still move rigidly; a character now costs one draw call (and one in the shadow pass)
+  instead of about eight of each, and the held weapon is part of it. Cached per outfit and
+  weapon; an outfit or weapon change rebuilds the view with a pop.
+- **2026-12-14: Picture quality follows the device (src/render/quality.ts).** Five levels,
+  from 2x pixels with 2048 shadows down to 0.85x, no shadows, a quarter of the decoration
+  and a 40 m draw distance hidden by fog. The game starts at level 1 and measures the time
+  between frames actually drawn: 2.5 s of over-budget time (frames over 22 ms) steps down a
+  level; 12 s of fast frames (under 18 ms) steps up; an upgrade that fails twice is not tried
+  again. Two frames over 400 ms in a row (software WebGL) go straight to the lowest level.
+  The gallery fixes level 0 (`&quality=` to change it).
+- **2026-12-14: How weapons are held and used.** Swords, hammers and wands are built along
+  the arm (out of the fist); the bow, blaster and bazooka are built as held and turned back by
+  the arm's rest pose, so they sit as modelled. Each kind has its own attack animation
+  (slash, overhead smash, zap, bow draw, blaster kick, bazooka push), always finished within
+  the weapon's cooldown. Shots are drawn per weapon (arrow, spinning magic star with
+  sparkles, blaster streak, rocket with smoke); melee weapons never fire.
+- **2026-12-14: Explosions are clouds and stars, never fire.** Cream and white puffs, yellow
+  stars and a ring on the ground as wide as the splash radius, so a child sees who was in it.
+- **2026-12-14: Under the sea and the abandoned city.** The render picks models by look and
+  world (a rock under the sea wears coral; a city post is a street sign); long models (ship,
+  car, wall) turn to lie along the longer side of their box; buildings, cars, barrels and
+  corals take a colour per instance on their painted parts only. City streets are straight,
+  with pavements and kerbs round every building; worlds without a sea are ringed by a reef or
+  road barriers, so the edge is visible. Fish, bubbles, light beams and drifting leaves are
+  background only, thinned at low quality.
+
+- **2026-12-14: Free outfits are never sold.** Price 0 means everyone owns it (like the sword):
+  the app gives every player all free outfits in `PlayerSetup`, and step() refuses
+  `Intent.buy` for any price-0 outfit, owned or not, so a free outfit missing from
+  `ownedOutfits` counts as owned instead of selling for 0 coins.
+- **2026-12-14: Nothing lies within 3 m of a spawn point or a living character when it appears**
+  (`PICKUP_SPAWN_CLEARANCE`), at the start of a game and when coins and items are topped up, so
+  nobody gets a pickup for free on the first tick or on coming back.
+- **2026-12-14: Losing the last life keeps the play screen up 2.5 s** (`GAME_OVER_DELAY_SECONDS`,
+  counted in ticks) with "נגמרו החיים!" over the game, the sim still running and the player's
+  input ignored; then the game-over card. The child sees the last poof and the empty hearts.
+- **2026-12-14: A message stays up 2.5-6 s, longer for more text (a hint at least 4 s), one at a
+  time;** a plain coin count never cuts short a win or a hint. Over the shop or the big map it
+  sits at the bottom, clear of the title, the coins and the close button, and opening either
+  clears the message on screen.

@@ -15,6 +15,10 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { FREE_OUTFIT_IDS, OUTFIT_IDS, OUTFITS } from '../src/sim/data/outfits';
+import { WEAPON_IDS, WEAPONS } from '../src/sim/data/weapons';
+import { WORLD_IDS } from '../src/sim/data/worlds';
+import type { WorldId } from '../src/sim/data/worlds';
 import { STRINGS } from '../src/ui/strings';
 import {
   DEVICES,
@@ -114,9 +118,11 @@ async function colourCount(page: Page, locator: Locator): Promise<number> {
 }
 
 /**
- * Number of near-white pixels (all channels >= 240) inside a box of `locator`, given as
+ * Number of light, near-white pixels (all channels >= 200) inside a box of `locator`, given as
  * fractions of its width and height. The player's badge has a white plate; in the follow
- * view nothing else just above the player's head is that white (sky and fog are blue).
+ * view nothing else just above the player's head is that light (sky and fog are blue). At
+ * 200 rather than pure white, the plate still counts on a phone, where it is a few pixels
+ * tall and its edges and letters blend into it.
  */
 async function whitePixels(
   page: Page,
@@ -139,7 +145,7 @@ async function whitePixels(
       const data = ctx.getImageData(x, y, w, h).data;
       let count = 0;
       for (let i = 0; i + 2 < data.length; i += 4) {
-        if ((data[i] ?? 0) >= 240 && (data[i + 1] ?? 0) >= 240 && (data[i + 2] ?? 0) >= 240) count++;
+        if ((data[i] ?? 0) >= 200 && (data[i + 1] ?? 0) >= 200 && (data[i + 2] ?? 0) >= 200) count++;
       }
       return count;
     },
@@ -149,6 +155,14 @@ async function whitePixels(
 
 /** Where the local player's badge is in the follow view: centred, just above the head. */
 const BADGE_BOX = { x0: 0.38, y0: 0.38, x1: 0.62, y1: 0.5 };
+
+/**
+ * Light pixels the badge must show: 300 on the iPad's 820 px tall screen, scaled with the
+ * square of the screen height (the 3D camera's field of view is vertical, so the badge's size
+ * on screen follows the height). Measured with seed 7: about 3 times this on the iPad
+ * (918), the phone (202) and the laptop (1112), and 0 elsewhere in the box.
+ */
+const BADGE_MIN_PIXELS = Math.round(300 * (DEVICE.height / DEVICES.ipad.height) ** 2);
 
 type Rgb = [number, number, number];
 
@@ -295,6 +309,12 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   await expect(previewCanvas).toHaveCount(1);
   await expect(preview.locator('.outfit-preview-fallback')).toBeHidden();
   await expect(page.getByTestId('outfit-pantsShirt')).toHaveAttribute('aria-pressed', 'true');
+  // Every outfit has a card: 7 free ones to pick, 10 locked ones with a price (sold in the shop).
+  await expect(page.locator('.outfit-card')).toHaveCount(OUTFIT_IDS.length);
+  await expect(page.locator('.outfit-card.locked')).toHaveCount(OUTFIT_IDS.length - FREE_OUTFIT_IDS.length);
+  await expect(page.getByTestId('outfit-princess')).toContainText(String(OUTFITS.princess.price));
+  // "Continue" stays on screen however many cards there are.
+  await expect(page.getByTestId('next-button')).toBeInViewport();
   // Drawn, not blank: the character, its badge and the grass give many colours.
   await expect.poll(() => colourCount(page, previewCanvas), { timeout: 30_000 }).toBeGreaterThan(40);
   await expectFits(page);
@@ -308,18 +328,29 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   await expect.poll(() => colourCount(page, previewCanvas), { timeout: 30_000 }).toBeGreaterThan(40);
   await page.waitForTimeout(1500);
   await shot(page, '07-outfit-cat');
+
+  // A locked outfit: previewed, with its price and where to buy it, but not picked.
+  await page.getByTestId('outfit-lion').scrollIntoViewIfNeeded();
+  await press(page.getByTestId('outfit-lion'));
+  await expect(preview).toHaveAttribute('data-outfit', 'lion');
+  await expect(page.getByTestId('outfit-preview-name')).toContainText(OUTFITS.lion.nameHe);
+  await expect(page.getByTestId('outfit-locked-note')).toHaveText(STRINGS.outfit.lockedNote);
+  await expect(page.getByTestId('outfit-lion')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('outfit-cat')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => colourCount(page, previewCanvas), { timeout: 30_000 }).toBeGreaterThan(40);
+  await page.waitForTimeout(1500);
+  await expectFits(page);
+  await shot(page, '07b-outfit-locked');
   await press(page.getByTestId('next-button'));
   // Leaving the screen gives the preview's WebGL context back.
   await expect.poll(() => screen(page)).toBe('world');
   await expect(page.getByTestId('outfit-preview-canvas')).toHaveCount(0);
 
-  // World: nature is open; the city is shown but locked.
+  // World: all three are open.
+  for (const id of WORLD_IDS) await expect(page.getByTestId(`world-${id}`)).toBeEnabled();
+  await expect(page.locator('.world-card.locked')).toHaveCount(0);
   await expectFits(page);
   await shot(page, '08-world');
-  await press(page.getByTestId('world-city'));
-  await expect(page.getByTestId('world-notice')).toHaveText(STRINGS.world.locked);
-  expect(await screen(page)).toBe('world');
-  await shot(page, '09-world-locked');
   await playNature(page);
 
   // Play: the 3D view renders something real, the HUD shows the player, the map is drawn.
@@ -338,9 +369,75 @@ test('whole flow with the camera: home, selfie, outfit, world, play, pause, home
   // The player's badge (white plate, selfie, name, hp bar) floats above the character.
   await expect
     .poll(() => whitePixels(page, page.getByTestId('game-canvas'), BADGE_BOX), { timeout: 30_000 })
-    .toBeGreaterThan(300);
+    .toBeGreaterThan(BADGE_MIN_PIXELS);
   await expectFits(page);
   await shot(page, '10-play');
+
+  // Only the sword: no weapon bar; the attack button shows the sword.
+  await expect(page.getByTestId('weapon-bar')).toBeHidden();
+  await expect(page.getByTestId('attack')).toHaveAttribute(
+    'aria-label',
+    STRINGS.controls.attackWith(WEAPONS.sword.nameHe),
+  );
+
+  // The shop: opens over a paused game. At 0 coins nothing can be bought, and every item
+  // says why: owned, all hearts full, or how many coins are missing.
+  await expect(page.getByTestId('shop-badge')).toBeHidden();
+  await press(page.getByTestId('shop-button'));
+  await expect(page.getByTestId('shop')).toBeVisible();
+  expect(await paused(page)).toBe(true);
+  const shopTick = (await gameState(page)).tick;
+  await expect(page.getByTestId('shop-coins')).toHaveText('0');
+  await expect(page.getByTestId('shop-life')).toBeDisabled();
+  await expect(page.getByTestId('shop-life')).toContainText(STRINGS.shop.lifeFull);
+  await expect(page.getByTestId('shop-weapon-sword')).toContainText(STRINGS.shop.owned);
+  for (const id of WEAPON_IDS.filter((w) => w !== 'sword')) {
+    const card = page.getByTestId(`shop-weapon-${id}`);
+    await expect(card).toBeDisabled();
+    await expect(card).toContainText(STRINGS.shop.missing(WEAPONS[id].price));
+  }
+  await expect(page.locator('.shop-card.outfit-card')).toHaveCount(
+    OUTFIT_IDS.length - FREE_OUTFIT_IDS.length,
+  );
+  await expect(page.getByTestId('shop-outfit-princess')).toBeDisabled();
+  await expect(page.locator('.shop-card[data-state="buy"]')).toHaveCount(0);
+  await expectFits(page);
+  await shot(page, '10a-shop');
+  // A tap on a greyed-out item buys nothing.
+  await page.getByTestId('shop-weapon-bow').dispatchEvent('click');
+  await page.waitForTimeout(200);
+  expect((await player(page)).inventory).toEqual(['sword']);
+  expect((await gameState(page)).tick).toBe(shopTick);
+  await press(page.getByTestId('shop-close'));
+  await expect(page.getByTestId('shop')).toBeHidden();
+  expect(await paused(page)).toBe(false);
+  await expect.poll(async () => (await gameState(page)).tick).toBeGreaterThan(shopTick);
+
+  // The big map: a tap on the corner map opens it over a paused game, with a legend. With no
+  // teleport item it is just for looking: a tap on it changes nothing.
+  await expect(page.getByTestId('map-button')).toHaveAttribute('data-teleport', 'none');
+  await press(page.getByTestId('map-button'));
+  await expect(page.getByTestId('big-map')).toBeVisible();
+  await expect(page.getByTestId('big-map')).toHaveAttribute('data-mode', 'look');
+  await expect(page.getByTestId('big-map-hint')).toHaveText(STRINGS.bigMap.lookHint);
+  await expect(page.getByTestId('big-map-legend')).toContainText(STRINGS.bigMap.teleport);
+  expect(await paused(page)).toBe(true);
+  await expect.poll(() => colourCount(page, page.getByTestId('big-map-canvas'))).toBeGreaterThan(4);
+  const mapPosition = (await player(page)).position;
+  await press(page.getByTestId('big-map-canvas'));
+  await expect(page.getByTestId('big-map')).toBeVisible();
+  expect((await player(page)).position).toEqual(mapPosition);
+  await expectFits(page);
+  await shot(page, '10b-big-map');
+  await press(page.getByTestId('big-map-close'));
+  await expect(page.getByTestId('big-map')).toBeHidden();
+  expect(await paused(page)).toBe(false);
+  // Laptop keys: M opens the big map, Escape closes it.
+  await page.keyboard.press('KeyM');
+  await expect(page.getByTestId('big-map')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('big-map')).toBeHidden();
+  expect(await paused(page)).toBe(false);
 
   const p0 = await player(page);
   if (DEVICE.touch) {
@@ -568,6 +665,37 @@ test('no photo: cancel the camera, go back and forth, play with the default face
   await shot(page, '32-play-default');
   expect(await storedSelfie(page, [])).toBeNull();
 
+  expect(errors).toEqual([]);
+  expect(network).toEqual([]);
+});
+
+test('every world opens and plays', async ({ page, baseURL }) => {
+  test.setTimeout(240_000);
+  const errors = watchErrors(page);
+  const network = watchNetwork(page, baseURL);
+  await page.goto('/?seed=5&npcs=2');
+  const worlds: WorldId[] = [...WORLD_IDS];
+  for (const id of worlds) {
+    await press(page.getByTestId('start-button'));
+    await press(page.getByTestId('next-button'));
+    await press(page.getByTestId('next-button'));
+    await expect.poll(() => screen(page)).toBe('world');
+    await press(page.getByTestId(`world-${id}`));
+    await expect.poll(() => screen(page)).toBe('play');
+    await expect(page.getByTestId('hud-player')).toBeVisible();
+    expect((await gameState(page)).world.id).toBe(id);
+    await expect
+      .poll(() => colourCount(page, page.getByTestId('game-canvas')), { timeout: 30_000 })
+      .toBeGreaterThan(12);
+    await expect.poll(() => colourCount(page, page.getByTestId('minimap'))).toBeGreaterThan(4);
+    const tick = (await gameState(page)).tick;
+    await expect.poll(async () => (await gameState(page)).tick).toBeGreaterThan(tick);
+    await expectFits(page);
+    await shot(page, `60-play-${id}`);
+    await press(page.getByTestId('pause-button'));
+    await press(page.getByTestId('pause-leave'));
+    await expect.poll(() => screen(page)).toBe('home');
+  }
   expect(errors).toEqual([]);
   expect(network).toEqual([]);
 });

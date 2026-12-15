@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { MAX_HP } from '../sim';
-import type { Character, CharacterId, GameEvent, GameState, Pickup } from '../sim';
+import type { Character, CharacterId, GameEvent, GameState, Pickup, ShopItem, WeaponId } from '../sim';
 import { lerp, lerpAngle } from './angles';
 import { createFollowRig, followPlacement, snapToLightTexels, updateFollowRig } from './cameraMath';
 import type { Vec3 } from './cameraMath';
@@ -22,10 +22,24 @@ import { aimCutout, createCutoutUniforms } from './cutout';
 import { createEffectsView } from './effectsView';
 import { createFramePacer } from './framePacer';
 import { hashString } from './hash';
-import { hitBurst, poofBurst, ringBurst, sparkleBurst } from './particles';
+import {
+  bubbleTrail,
+  celebrationBurst,
+  explosionBurst,
+  hitBurst,
+  impactBurst,
+  muzzleBurst,
+  poofBurst,
+  ringBurst,
+  sparkleBurst,
+  swirlBurst,
+} from './particles';
 import { createPickupsView } from './pickupsView';
+import { PROJECTILE_HEIGHT, createProjectilesView } from './projectilesView';
+import { START_LEVEL, createGovernor, governFrame, qualitySettings, resetGovernor } from './quality';
 import { loadSelfie } from './selfieImage';
-import { buildWorldView, worldBackground, worldFog } from './worldView';
+import { WEAPON_FX } from './weaponFx';
+import { buildWorldView, worldBackground, worldFog, worldFogRange } from './worldView';
 
 export { createOutfitPreview } from './outfitPreview';
 export type { CreateOutfitPreviewResult, OutfitPreview, OutfitPreviewOptions } from './outfitPreview';
@@ -48,6 +62,11 @@ export type RendererOptions = {
    * badge. null or absent: a friendly default face. It is only drawn, never sent anywhere.
    */
   selfieUrl?: string | null;
+  /**
+   * Picture quality: 'auto' (the default) starts at a middle level and follows how fast
+   * frames really come; a number fixes a level, 0 = best (QUALITY_LEVELS in quality.ts).
+   */
+  quality?: number | 'auto';
 };
 
 export type CreateRendererResult =
@@ -65,6 +84,8 @@ export type RenderStats = {
   obstacles: number;
   decor: number;
   particles: number;
+  /** The quality level drawing now (0 = best). */
+  quality: number;
 };
 
 /** The game renderer plus the controls the gallery page needs. Not used by the game. */
@@ -84,13 +105,12 @@ export type GalleryRenderer = GameRenderer & {
 export type CreateGalleryRendererResult =
   { ok: true; renderer: GalleryRenderer } | { ok: false; reason: 'webgl-unavailable' };
 
-/** Most pixels per CSS pixel: sharp on a Retina iPad, without paying for 3x. */
-const MAX_PIXEL_RATIO = 2;
 /** A character that moves further than this in one tick teleported: no sliding across. */
 const SNAP_DISTANCE = 2;
-const SHADOW_MAP_SIZE = 2048;
 /** Half-size of the box around the player that gets sun shadows, metres. */
 const SHADOW_HALF = 26;
+/** Seconds between the little bubbles each character breathes out under the sea. */
+const BUBBLE_EVERY = 0.6;
 
 const PICKUP_SPARKLES: Record<Pickup['kind'], readonly number[]> = {
   coin: [0xffd23f, 0xfff3a0, 0xffffff],
@@ -99,8 +119,15 @@ const PICKUP_SPARKLES: Record<Pickup['kind'], readonly number[]> = {
 };
 const COIN_SPARKLES = [0xffd23f, 0xffe98a];
 const POP_SPARKLES = [0xffffff, 0xfff3a0, 0x9fe8ff];
-const TELEPORT_SPARKLES = [0xc08cff, 0xffffff, 0x7fd7ff];
+const TELEPORT_SPARKLES = [0xc08cff, 0xffffff, 0x7fd7ff, 0xff9fe0];
 const WEAPON_SPARKLES = [0xffffff, 0xd8ecff, 0xffd23f];
+
+/** Colours of the celebration for each kind of purchase, and the glow over the character. */
+const PURCHASE_LOOK: Record<ShopItem['kind'], { colors: readonly number[]; glow: number }> = {
+  life: { colors: [0xff5f97, 0xffffff, 0xff9fc2], glow: 0xff5f97 },
+  weapon: { colors: [0xffd23f, 0xffffff, 0xffb02e], glow: 0xffd23f },
+  outfit: { colors: [0xff5f97, 0xffd23f, 0x3fb8ff, 0x9be06a, 0xb98cff], glow: 0xffd8f0 },
+};
 
 /**
  * Creates the 3D view inside `container`, following character `followId`.
@@ -154,7 +181,11 @@ function buildRenderer(
   } catch {
     return { ok: false, reason: 'webgl-unavailable' };
   }
-  webgl.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+  const fixedQuality = options.quality === undefined || options.quality === 'auto' ? null : options.quality;
+  const governor = createGovernor(fixedQuality ?? START_LEVEL);
+  let level = governor.level;
+  let settings = qualitySettings(level);
+  webgl.setPixelRatio(Math.min(window.devicePixelRatio, settings.pixelRatio));
   webgl.shadowMap.enabled = true;
   webgl.shadowMap.type = THREE.PCFShadowMap;
   container.append(canvas);
@@ -169,8 +200,9 @@ function buildRenderer(
   const world = buildWorldView(initial.world, cutout);
   scene.add(world.group);
   const sun = world.sun;
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  const fogRange = worldFogRange(initial.world.id);
+  sun.castShadow = settings.shadowMap > 0;
+  sun.shadow.mapSize.set(Math.max(256, settings.shadowMap), Math.max(256, settings.shadowMap));
   sun.shadow.camera.left = -SHADOW_HALF;
   sun.shadow.camera.right = SHADOW_HALF;
   sun.shadow.camera.top = SHADOW_HALF;
@@ -181,7 +213,7 @@ function buildRenderer(
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   sun.shadow.radius = 2.5;
-  const shadowTexel = (SHADOW_HALF * 2) / SHADOW_MAP_SIZE;
+  let shadowTexel = (SHADOW_HALF * 2) / sun.shadow.mapSize.x;
 
   const selfie = loadSelfie(options.selfieUrl);
 
@@ -191,6 +223,9 @@ function buildRenderer(
   scene.add(effects.group);
   const pickups = createPickupsView();
   scene.add(pickups.group);
+  const projectiles = createProjectilesView();
+  scene.add(projectiles.group);
+  const underwater = initial.world.id === 'underwater';
 
   const previous = new Map<CharacterId, Pose>();
   /** Characters that need a sparkle ring at their feet once draw() has placed them. */
@@ -199,6 +234,11 @@ function buildRenderer(
   const pendingPoofs = new Set<CharacterId>();
   /** Characters announced by a 'spawn' event: they pop in when their view is created. */
   const spawning = new Set<CharacterId>();
+  /** Shots fired this tick: the muzzle flash is drawn once draw() has posed the shooter. */
+  const pendingMuzzles = new Map<CharacterId, WeaponId>();
+  /** Glows (purchases) and sparkles (a new weapon in hand) to show once the view exists. */
+  const pendingGlows = new Map<CharacterId, number>();
+  let bubbleClock = 0;
   const follow = initial.characters.find((c) => c.id === followId);
   const rig = createFollowRig(follow?.facing ?? 0);
   let lastFollow: { x: number; z: number } | null = null;
@@ -215,7 +255,7 @@ function buildRenderer(
   const resize = (): void => {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    webgl.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+    webgl.setPixelRatio(Math.min(window.devicePixelRatio, settings.pixelRatio));
     webgl.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -225,21 +265,57 @@ function buildRenderer(
   window.addEventListener('orientationchange', resize);
   resize();
 
+  /** Puts quality level `next` into effect: resolution, shadows, how much world is drawn. */
+  const applyQuality = (next: number): void => {
+    level = next;
+    settings = qualitySettings(next);
+    const shadows = settings.shadowMap > 0;
+    if (sun.castShadow !== shadows) sun.castShadow = shadows;
+    if (shadows && sun.shadow.mapSize.x !== settings.shadowMap) {
+      sun.shadow.mapSize.set(settings.shadowMap, settings.shadowMap);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    shadowTexel = (SHADOW_HALF * 2) / sun.shadow.mapSize.x;
+    // Fog closes in before the draw distance, so nothing pops out of thin air.
+    fog.far = Math.min(fogRange.far, settings.drawDistance * 0.95);
+    fog.near = Math.min(fogRange.near, fog.far * 0.45);
+    world.setDetail({
+      decorDensity: settings.decorDensity,
+      drawDistance: settings.drawDistance,
+      ambience: settings.ambience,
+      caustics: settings.caustics,
+    });
+    resize();
+  };
+  applyQuality(level);
+  let lastSubmit: number | null = null;
+
   // three.js stops drawing while the context is lost and rebuilds GPU resources when it is
   // restored; we only have to keep the page from crashing in between.
   const pacer = createFramePacer(gl, () => performance.now());
+  const restartTiming = (): void => {
+    lastSubmit = null;
+    resetGovernor(governor);
+  };
   const onContextLost = (e: Event): void => {
     e.preventDefault();
     contextLost = true;
     pacer.reset();
+    restartTiming();
   };
   const onContextRestored = (): void => {
     contextLost = false;
     pacer.reset();
+    restartTiming();
     resize();
+  };
+  const onVisibility = (): void => {
+    restartTiming();
   };
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
+  document.addEventListener('visibilitychange', onVisibility);
 
   const poseOf = (c: Character, alpha: number): Pose => {
     const prev = previous.get(c.id);
@@ -262,6 +338,8 @@ function buildRenderer(
     previous.delete(id);
     pendingRings.delete(id);
     pendingPoofs.delete(id);
+    pendingMuzzles.delete(id);
+    pendingGlows.delete(id);
   };
 
   /** Makes the views match the state: characters may appear and disappear at any tick. */
@@ -338,6 +416,9 @@ function buildRenderer(
     for (const id of pendingPoofs) {
       if (!views.has(id)) pendingPoofs.delete(id);
     }
+    bubbleClock += dt;
+    const breathe = underwater && bubbleClock >= BUBBLE_EVERY;
+    if (breathe) bubbleClock = 0;
     for (const c of s.characters) {
       const view = views.get(c.id);
       if (view === undefined || !validCharacter(c)) continue;
@@ -353,12 +434,39 @@ function buildRenderer(
         pendingRings.delete(c.id);
         effects.spawn(ringBurst(pose.x, pose.z, seed, POP_SPARKLES));
       }
+      const glow = pendingGlows.get(c.id);
+      if (glow !== undefined) {
+        pendingGlows.delete(c.id);
+        view.glow(glow);
+      }
+      const shot = pendingMuzzles.get(c.id);
+      if (shot !== undefined) {
+        pendingMuzzles.delete(c.id);
+        const fx = WEAPON_FX[shot];
+        view.muzzle(tmp);
+        effects.spawn(
+          muzzleBurst(
+            tmp.x,
+            tmp.y,
+            tmp.z,
+            Math.sin(pose.facing),
+            Math.cos(pose.facing),
+            seed,
+            fx.muzzle,
+            fx.smoke,
+          ),
+        );
+      }
+      if (breathe && c.alive) {
+        effects.spawn(bubbleTrail(pose.x, view.top - 0.1, pose.z, seed + Math.round(time * 10)));
+      }
       if (c.id === followId && c.alive) focusChar = focus.set(pose.x, 0.95, pose.z);
     }
 
     placeSun();
     world.update(camera, time);
     pickups.update(s, a, time);
+    projectiles.update(s, a, time, camera);
     effects.update(dt, camera);
     webgl.getDrawingBufferSize(bufferSize);
     aimCutout(cutout, camera, shot === null ? focusChar : null, bufferSize.x, bufferSize.y);
@@ -383,6 +491,7 @@ function buildRenderer(
         previous.set(c.id, { x: c.position.x, z: c.position.z, facing: c.facing });
       }
       pickups.captureBeforeTick(s);
+      projectiles.captureBeforeTick(s);
     },
     draw(s, alpha, frameSeconds) {
       if (disposed) return;
@@ -392,6 +501,13 @@ function buildRenderer(
         if (contextLost || !pacer.ready()) return;
         render();
         pacer.submitted();
+        // The time between frames actually drawn is what the player sees (a GPU that cannot
+        // keep up makes the pacer skip frames, which stretches it).
+        const now = performance.now();
+        if (fixedQuality === null && lastSubmit !== null && governFrame(governor, now - lastSubmit)) {
+          applyQuality(governor.level);
+        }
+        lastSubmit = now;
       } catch (err) {
         reportOnce(err);
       }
@@ -404,9 +520,13 @@ function buildRenderer(
       for (const e of events) {
         eventCount++;
         switch (e.type) {
-          case 'attack':
-            views.get(e.characterId)?.attack(e.weaponId);
+          case 'attack': {
+            const view = views.get(e.characterId);
+            if (view === undefined) break;
+            view.attack(e.weaponId);
+            if (WEAPON_FX[e.weaponId].projectile !== 'bolt') pendingMuzzles.set(e.characterId, e.weaponId);
             break;
+          }
           case 'hit': {
             const view = views.get(e.targetId);
             if (view === undefined) break;
@@ -445,14 +565,16 @@ function buildRenderer(
             break;
           }
           case 'teleport': {
+            // A swirl carries the character away, another sets it down, and it pops in.
             if (Number.isFinite(e.from.x) && Number.isFinite(e.from.z)) {
-              effects.spawn(ringBurst(e.from.x, e.from.z, eventCount, TELEPORT_SPARKLES));
+              effects.spawn(swirlBurst(e.from.x, e.from.z, eventCount, TELEPORT_SPARKLES, 'vanish'));
             }
             if (Number.isFinite(e.to.x) && Number.isFinite(e.to.z)) {
-              effects.spawn(ringBurst(e.to.x, e.to.z, eventCount + 1, TELEPORT_SPARKLES));
+              effects.spawn(swirlBurst(e.to.x, e.to.z, eventCount + 1, TELEPORT_SPARKLES, 'appear'));
               // Arrive at once rather than gliding across the map.
               const prev = previous.get(e.characterId);
               if (prev !== undefined) previous.set(e.characterId, { ...prev, x: e.to.x, z: e.to.z });
+              views.get(e.characterId)?.respawn();
             }
             break;
           }
@@ -485,12 +607,55 @@ function buildRenderer(
             );
             break;
           }
-          case 'purchase':
-          case 'equip':
-          case 'explosion':
-          case 'projectileHit':
-            // PHASE2-PLACEHOLDER: nothing drawn yet (render agent: shots, blasts, a switch).
+          case 'purchase': {
+            const view = views.get(e.characterId);
+            if (view === undefined) break;
+            const look = PURCHASE_LOOK[e.item.kind];
+            view.chest(tmp);
+            effects.spawn(
+              celebrationBurst(tmp.x, tmp.y, tmp.z, hashString(e.characterId) + eventCount, look.colors),
+            );
+            pendingGlows.set(e.characterId, look.glow);
             break;
+          }
+          case 'equip': {
+            // The new weapon pops into the hand (the view sees the switch); a sparkle there.
+            const view = views.get(e.characterId);
+            if (view === undefined) break;
+            view.chest(tmp);
+            effects.spawn(
+              sparkleBurst(
+                tmp.x,
+                tmp.y + 0.1,
+                tmp.z,
+                hashString(e.characterId) + eventCount,
+                WEAPON_SPARKLES,
+                10,
+              ),
+            );
+            break;
+          }
+          case 'explosion': {
+            const p = e.position;
+            if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) break;
+            effects.spawn(explosionBurst(p.x, p.z, e.radius, eventCount * 31 + 7));
+            break;
+          }
+          case 'projectileHit': {
+            const p = e.position;
+            if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) break;
+            effects.spawn(
+              impactBurst(
+                p.x,
+                PROJECTILE_HEIGHT,
+                p.z,
+                eventCount * 17 + 3,
+                WEAPON_FX[e.weaponId].impact,
+                e.targetId !== null,
+              ),
+            );
+            break;
+          }
         }
       }
     },
@@ -513,6 +678,7 @@ function buildRenderer(
         obstacles: w.obstacles,
         decor: w.decor,
         particles: effects.liveCount(),
+        quality: level,
       };
     },
     dispose() {
@@ -522,12 +688,14 @@ function buildRenderer(
       window.removeEventListener('orientationchange', resize);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      document.removeEventListener('visibilitychange', onVisibility);
       selfie.dispose();
       for (const view of views.values()) view.dispose();
       views.clear();
       kit.dispose();
       effects.dispose();
       pickups.dispose();
+      projectiles.dispose();
       world.dispose();
       webgl.dispose();
       try {

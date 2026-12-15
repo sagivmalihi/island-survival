@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_RADIUS, WORLDS, WORLD_IDS, serialize } from '../../src/sim';
 import type { CircleObstacle, Obstacle, Vec2, World } from '../../src/sim';
-import { overlapsObstacle } from '../../src/sim/collision';
+import { isFree, overlapsObstacle } from '../../src/sim/collision';
 import { newGame } from './helpers';
 
 const SEEDS = [1, 2, 3, 42, 1234];
@@ -134,20 +134,150 @@ describe('nature world: a forest', () => {
   });
 });
 
-describe('the other worlds keep their plain scatter for now', () => {
-  it.each(WORLD_IDS.filter((id) => WORLDS[id].forest === null))(
-    '%s: one spawn point at the centre',
-    (worldId) => {
-      const { world } = newGame({ worldId });
-      expect(world.spawnPoints).toEqual([{ x: 0, z: 0 }]);
-      const def = WORLDS[worldId];
-      for (const o of world.obstacles)
-        expect(o.look).toBe(o.kind === 'circle' ? def.circles.look : def.boxes.look);
+/** Free space between two obstacles' shapes (0 or less if they touch or overlap). */
+function gap(a: Obstacle, b: Obstacle): number {
+  const toShape = (p: Vec2, o: Obstacle): number =>
+    o.kind === 'circle'
+      ? Math.hypot(p.x - o.x, p.z - o.z) - o.radius
+      : Math.hypot(
+          Math.max(0, Math.abs(p.x - o.x) - o.halfWidth),
+          Math.max(0, Math.abs(p.z - o.z) - o.halfDepth),
+        );
+  if (a.kind === 'circle') return toShape(a, b) - a.radius;
+  if (b.kind === 'circle') return toShape(b, a) - b.radius;
+  const gx = Math.abs(a.x - b.x) - a.halfWidth - b.halfWidth;
+  const gz = Math.abs(a.z - b.z) - a.halfDepth - b.halfDepth;
+  return gx <= 0 && gz <= 0 ? Math.max(gx, gz) : Math.hypot(Math.max(0, gx), Math.max(0, gz));
+}
+
+/** Least free space between two obstacles, and between an obstacle and the edge. */
+function narrowestGap(world: World): number {
+  let least = Infinity;
+  const b = world.bounds;
+  world.obstacles.forEach((o, i) => {
+    const ex = o.kind === 'circle' ? o.radius : o.halfWidth;
+    const ez = o.kind === 'circle' ? o.radius : o.halfDepth;
+    least = Math.min(least, o.x - ex - b.minX, b.maxX - o.x - ex, o.z - ez - b.minZ, b.maxZ - o.z - ez);
+    for (const other of world.obstacles.slice(i + 1)) least = Math.min(least, gap(o, other));
+  });
+  return least;
+}
+
+function countLooks(world: World): Partial<Record<string, number>> {
+  const counts: Partial<Record<string, number>> = {};
+  for (const o of world.obstacles) counts[o.look] = (counts[o.look] ?? 0) + 1;
+  return counts;
+}
+
+const LAYOUT_SEEDS = [1, 2, 3];
+
+describe('underwater world: a reef', () => {
+  it.each(LAYOUT_SEEDS)(
+    'seed %i: the size of the forest, with wrecks, rocks, coral clumps and seaweed',
+    (seed) => {
+      const { world } = newGame({ seed, worldId: 'underwater' });
+      expect(world.bounds).toEqual(newGame().world.bounds);
+      const looks = countLooks(world);
+      expect(Object.keys(looks).sort()).toEqual(['coral', 'rock', 'seaweed', 'wreck']);
+      expect(looks.wreck).toBeGreaterThanOrEqual(2);
+      expect(looks.rock).toBeGreaterThanOrEqual(8);
+      expect(looks.coral).toBeGreaterThanOrEqual(60);
+      expect(looks.seaweed).toBeGreaterThanOrEqual(60);
+      for (const o of world.obstacles) expect(o.kind === 'box').toBe(o.look === 'rock' || o.look === 'wreck');
     },
   );
 
-  it.each(WORLD_IDS.filter((id) => WORLDS[id].forest === null))('%s: everything is reachable', (worldId) => {
-    const state = newGame({ worldId });
-    expect(reachable(state.world).share).toBeGreaterThan(0.999);
+  it.each(LAYOUT_SEEDS)('seed %i: sandy clearings for spawn points, the first at the centre', (seed) => {
+    const { world } = newGame({ seed, worldId: 'underwater' });
+    expect(world.spawnPoints[0]).toEqual({ x: 0, z: 0 });
+    expect(world.spawnPoints.length).toBeGreaterThanOrEqual(6);
+    for (const p of world.spawnPoints) {
+      for (const o of world.obstacles) expect(overlapsObstacle(p, 5, o)).toBe(false);
+    }
+  });
+});
+
+describe('city world: an abandoned city', () => {
+  it.each(LAYOUT_SEEDS)(
+    'seed %i: the size of the forest, ruined buildings, walls, cars, lamps, barrels, crates',
+    (seed) => {
+      const { world } = newGame({ seed, worldId: 'city' });
+      expect(world.bounds).toEqual(newGame().world.bounds);
+      const looks = countLooks(world);
+      expect(Object.keys(looks).sort()).toEqual(['barrel', 'building', 'car', 'crate', 'lamp', 'ruinWall']);
+      expect(looks.building).toBeGreaterThanOrEqual(15);
+      expect(looks.ruinWall).toBeGreaterThanOrEqual(10);
+      expect(looks.car).toBeGreaterThanOrEqual(10);
+      expect(looks.lamp).toBeGreaterThanOrEqual(30);
+      expect(looks.barrel).toBeGreaterThanOrEqual(10);
+      expect(looks.crate).toBeGreaterThanOrEqual(8);
+      const circles = new Set(['lamp', 'barrel']);
+      for (const o of world.obstacles) expect(o.kind === 'circle').toBe(circles.has(o.look));
+    },
+  );
+
+  it.each(LAYOUT_SEEDS)('seed %i: open plazas for spawn points, the first at the centre', (seed) => {
+    const { world } = newGame({ seed, worldId: 'city' });
+    expect(world.spawnPoints[0]).toEqual({ x: 0, z: 0 });
+    expect(world.spawnPoints.length).toBeGreaterThanOrEqual(3);
+    for (const p of world.spawnPoints) {
+      for (const o of world.obstacles) expect(overlapsObstacle(p, 5, o)).toBe(false);
+    }
+  });
+
+  it.each(LAYOUT_SEEDS)('seed %i: streets and plazas leave room to move and fight', (seed) => {
+    const { world } = newGame({ seed, worldId: 'city' });
+    const b = world.bounds;
+    // Share of the city with 2 m of free ground all around (the forest has about two thirds).
+    let spots = 0;
+    let roomy = 0;
+    for (let x = b.minX + 0.5; x < b.maxX; x += 1) {
+      for (let z = b.minZ + 0.5; z < b.maxZ; z += 1) {
+        spots += 1;
+        if (isFree({ x, z }, 2, world)) roomy += 1;
+      }
+    }
+    expect(roomy / spots).toBeGreaterThan(0.35);
+    // Buildings and the rest cover well under half of it.
+    let covered = 0;
+    for (const o of world.obstacles) {
+      covered += o.kind === 'circle' ? Math.PI * o.radius ** 2 : 4 * o.halfWidth * o.halfDepth;
+    }
+    expect(covered / ((b.maxX - b.minX) * (b.maxZ - b.minZ))).toBeLessThan(0.3);
+  });
+});
+
+describe('every world', () => {
+  it.each(
+    WORLD_IDS.filter((id) => WORLDS[id].forest === null).flatMap((id) =>
+      LAYOUT_SEEDS.map((seed) => [id, seed] as const),
+    ),
+  )(
+    '%s, seed %i: obstacles keep a gap wider than a character from each other and the edge',
+    (worldId, seed) => {
+      const { world } = newGame({ seed, worldId });
+      expect(narrowestGap(world)).toBeGreaterThan(2 * CHARACTER_RADIUS + 0.2);
+    },
+  );
+
+  it.each(
+    WORLD_IDS.filter((id) => WORLDS[id].forest === null).flatMap((id) =>
+      LAYOUT_SEEDS.map((seed) => [id, seed] as const),
+    ),
+  )(
+    '%s, seed %i: every free spot, spawn point, coin and item can be walked to from the centre',
+    (worldId, seed) => {
+      const state = newGame({ seed, worldId });
+      const { reached, share } = reachable(state.world);
+      expect(share).toBeGreaterThan(0.9999);
+      for (const p of state.world.spawnPoints) expect(reached(p)).toBe(true);
+      for (const c of state.pickups) expect(reached(c.position)).toBe(true);
+    },
+  );
+
+  it.each(WORLD_IDS)('%s: the same for the same seed and different for another', (worldId) => {
+    const world = (seed: number) => JSON.stringify(newGame({ seed, worldId }).world);
+    expect(world(8)).toBe(world(8));
+    expect(world(8)).not.toBe(world(9));
   });
 });

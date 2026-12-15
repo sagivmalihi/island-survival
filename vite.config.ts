@@ -26,5 +26,7 @@ export default defineConfig({
     environment: 'node',
     // The guard tests run ESLint with type information, which takes a few seconds.
     testTimeout: 60_000,
+    // Same for its beforeAll: the default 10 s is too short when several agents load the machine.
+    hookTimeout: 120_000,
   },
 });

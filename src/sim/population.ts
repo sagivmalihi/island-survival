@@ -5,7 +5,9 @@
  *   state.characters ('despawn').
  * - While there are fewer computer characters than spawner.npcTarget, a fresh one appears
  *   every NPC_REPLACE_TICKS ('spawn'), far from every player and away from everyone else.
- *   It gets the next id number (ids are never reused), NPC_LIVES lives and spawn protection.
+ *   It gets the next id number (ids are never reused), NPC_LIVES lives, spawn protection,
+ *   any outfit, and a weapon that is more often better than a sword the longer the game has
+ *   run (src/sim/arming.ts).
  * - Players are never removed: a player who is out stays in the list, out, for the UI.
  *
  * This file and createGame are the only places in src/sim that look at Character.kind:
@@ -13,8 +15,9 @@
  * pickups, respawn and the brains never branch on it (tests/sim/kindRule.test.ts checks).
  */
 import { NPC_LIVES, NPC_REPLACE_TICKS, NPC_SPAWN_PLAYER_DISTANCE, RESPAWN_CLEAR_DISTANCE } from './constants';
+import { armNewcomer } from './arming';
 import { newCharacter, npcName } from './create';
-import { FREE_OUTFIT_IDS } from './data/outfits';
+import { OUTFIT_IDS } from './data/outfits';
 import { isOutForGood } from './life';
 import { random, randomPick } from './rng';
 import { chooseSpawnSpot, distanceToNearest } from './spawn';
@@ -43,11 +46,13 @@ function spawnNpc(state: GameState, events: GameEvent[]): void {
       distanceToNearest(spot, state.characters, () => true) / RESPAWN_CLEAR_DISTANCE,
     ),
   );
-  // PHASE2-PLACEHOLDER: free outfits only until every outfit has its own model (see create.ts).
-  const outfitId = randomPick(state, FREE_OUTFIT_IDS);
+  const outfitId = randomPick(state, OUTFIT_IDS);
   const facing = random(state) * Math.PI * 2;
   const id = `npc${String(number)}`;
-  state.characters.push(newCharacter(id, 'npc', npcName(number - 1), outfitId, position, facing, NPC_LIVES));
+  const npc = newCharacter(id, 'npc', npcName(number - 1), outfitId, position, facing, NPC_LIVES);
+  // The longer the game has run, the more newcomers carry a better weapon (src/sim/arming.ts).
+  armNewcomer(state, npc, state.tick);
+  state.characters.push(npc);
   events.push({ type: 'spawn', characterId: id });
 }
 

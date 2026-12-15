@@ -1,5 +1,7 @@
 /**
- * The corner map: the whole playable area, north up, drawn with canvas 2D.
+ * The map of the whole playable area, north up, drawn with canvas 2D. Two sizes: the corner
+ * map of the HUD (small dots), and the big map overlay (bigger, distinct symbols, with a
+ * legend in the DOM that uses MAP_SYMBOLS' colours).
  *
  * Cheap by design: the static layer (ground and obstacles; the world never changes during a
  * game) is drawn once into an offscreen canvas and only rebuilt when the map's size changes.
@@ -8,16 +10,26 @@
  */
 import type { CharacterId, GameState, Vec2, World, WorldId } from '../sim';
 import { h } from './dom';
-import { isInsideBounds, mapHeading, mapScale, mapToWorld, worldToMap } from './mapMath';
+import { mapHeading, mapScale, mapTarget, worldToMap } from './mapMath';
 import type { MapLayout } from './mapMath';
-import { STRINGS } from './strings';
 
-/** CSS pixels between the map's edge and the playable area. */
-const PADDING = 7;
-const CHARACTER_DOT = 4.5;
-const COIN_DOT = 2.4;
-const ARROW_LENGTH = 17;
-const ARROW_WIDTH = 12;
+export type MapVariant = 'corner' | 'big';
+
+type Sizes = {
+  /** CSS pixels between the map's edge and the playable area. */
+  padding: number;
+  character: number;
+  coin: number;
+  /** Half-size of a weapon or teleport pickup symbol. */
+  pickup: number;
+  arrowLength: number;
+  arrowWidth: number;
+};
+
+const SIZES: Record<MapVariant, Sizes> = {
+  corner: { padding: 7, character: 4.5, coin: 2.4, pickup: 3.4, arrowLength: 17, arrowWidth: 12 },
+  big: { padding: 14, character: 7, coin: 4, pickup: 8, arrowLength: 30, arrowWidth: 21 },
+};
 
 type Palette = { outside: string; ground: string; edge: string; circle: string; box: string };
 
@@ -27,20 +39,26 @@ const PALETTES: Record<WorldId, Palette> = {
   city: { outside: '#4a4656', ground: '#b9b5aa', edge: '#d9d5c9', circle: '#5f9a4a', box: '#6e6878' },
 };
 
-const COLORS = {
+/** Colours of the map's marks; the big map's legend draws its swatches with these too. */
+export const MAP_SYMBOLS = {
   coin: '#ffd23f',
   coinEdge: '#a77a00',
   weapon: '#9b6bd6',
   teleport: '#36e0ff',
+  teleportEdge: '#7a3fc2',
   npc: '#ff4d5e',
   otherPlayer: '#3d7bff',
   dotEdge: '#ffffff',
   me: '#ffffff',
   meEdge: '#0d3b66',
-};
+} as const;
+
+const COLORS = MAP_SYMBOLS;
 
 export type Minimap = {
   element: HTMLElement;
+  /** The canvas the map is drawn on. */
+  canvas: HTMLCanvasElement;
   /** Draws the map for `state`, with `localId` as the arrow. Call every frame; it skips work. */
   draw(state: GameState, localId: CharacterId): void;
   /**
@@ -120,15 +138,48 @@ function dot(
   ctx.stroke();
 }
 
-function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number): void {
+/** A weapon lying on the ground: a purple diamond. */
+function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r, y);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r, y);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.weapon;
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = COLORS.dotEdge;
+  ctx.stroke();
+}
+
+/** The teleport item: a portal, a cyan ring around a purple one. */
+function portal(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = COLORS.teleportEdge;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = COLORS.dotEdge;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.6, 0, Math.PI * 2);
+  ctx.fillStyle = COLORS.teleport;
+  ctx.fill();
+}
+
+function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, sizes: Sizes): void {
+  const length = sizes.arrowLength;
+  const width = sizes.arrowWidth;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(mapHeading(facing));
   ctx.beginPath();
-  ctx.moveTo(0, -ARROW_LENGTH * 0.6);
-  ctx.lineTo(ARROW_WIDTH / 2, ARROW_LENGTH * 0.4);
-  ctx.lineTo(0, ARROW_LENGTH * 0.2);
-  ctx.lineTo(-ARROW_WIDTH / 2, ARROW_LENGTH * 0.4);
+  ctx.moveTo(0, -length * 0.6);
+  ctx.lineTo(width / 2, length * 0.4);
+  ctx.lineTo(0, length * 0.2);
+  ctx.lineTo(-width / 2, length * 0.4);
   ctx.closePath();
   ctx.fillStyle = COLORS.me;
   ctx.fill();
@@ -139,13 +190,13 @@ function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, facing: numb
   ctx.restore();
 }
 
-export function createMinimap(): Minimap {
-  const canvas = h('canvas', { className: 'minimap-canvas', testId: 'minimap' });
-  const element = h(
-    'div',
-    { className: 'minimap', attrs: { role: 'img', 'aria-label': STRINGS.hud.map } },
-    canvas,
-  );
+export function createMinimap(variant: MapVariant = 'corner'): Minimap {
+  const sizes = SIZES[variant];
+  const canvas = h('canvas', {
+    className: 'minimap-canvas',
+    testId: variant === 'corner' ? 'minimap' : 'big-map-canvas',
+  });
+  const element = h('div', { className: variant === 'corner' ? 'minimap' : 'big-map-frame' }, canvas);
   const ctx = canvas.getContext('2d');
 
   let staticLayer: HTMLCanvasElement | null = null;
@@ -157,11 +208,12 @@ export function createMinimap(): Minimap {
     bounds,
     width,
     height,
-    padding: PADDING,
+    padding: sizes.padding,
   });
 
   return {
     element,
+    canvas,
     draw(state, localId) {
       if (ctx === null) return;
       world = state.world;
@@ -197,13 +249,13 @@ export function createMinimap(): Minimap {
         const m = worldToMap(layout, p.position);
         switch (p.kind) {
           case 'coin':
-            dot(ctx, m.x, m.y, COIN_DOT, COLORS.coin, COLORS.coinEdge);
+            dot(ctx, m.x, m.y, sizes.coin, COLORS.coin, COLORS.coinEdge);
             break;
           case 'weapon':
-            dot(ctx, m.x, m.y, COIN_DOT + 1, COLORS.weapon, COLORS.dotEdge);
+            diamond(ctx, m.x, m.y, sizes.pickup);
             break;
           case 'teleport':
-            dot(ctx, m.x, m.y, COIN_DOT + 1, COLORS.teleport, COLORS.dotEdge);
+            portal(ctx, m.x, m.y, sizes.pickup);
             break;
         }
       }
@@ -216,15 +268,22 @@ export function createMinimap(): Minimap {
         }
         if (!c.alive) continue;
         const m = worldToMap(layout, c.position);
-        dot(ctx, m.x, m.y, CHARACTER_DOT, c.kind === 'npc' ? COLORS.npc : COLORS.otherPlayer, COLORS.dotEdge);
+        dot(
+          ctx,
+          m.x,
+          m.y,
+          sizes.character,
+          c.kind === 'npc' ? COLORS.npc : COLORS.otherPlayer,
+          COLORS.dotEdge,
+        );
       }
       if (me !== null) {
         const m = worldToMap(layout, me.position);
         if (me.alive) {
-          arrow(ctx, m.x, m.y, me.facing);
+          arrow(ctx, m.x, m.y, me.facing, sizes);
         } else {
           ctx.globalAlpha = 0.6;
-          dot(ctx, m.x, m.y, CHARACTER_DOT + 1, COLORS.me, COLORS.meEdge);
+          dot(ctx, m.x, m.y, sizes.character + 1, COLORS.me, COLORS.meEdge);
           ctx.globalAlpha = 1;
         }
       }
@@ -234,8 +293,7 @@ export function createMinimap(): Minimap {
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
       const layout = layoutFor(world.bounds, rect.width, rect.height);
-      const p = mapToWorld(layout, { x: clientX - rect.left, y: clientY - rect.top });
-      return isInsideBounds(world.bounds, p) ? p : null;
+      return mapTarget(layout, { x: clientX - rect.left, y: clientY - rect.top });
     },
     dispose() {
       element.remove();

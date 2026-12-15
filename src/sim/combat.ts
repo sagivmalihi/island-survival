@@ -1,11 +1,16 @@
 /**
- * Fighting: swings, hits, hit-stun with knock-back, knock-outs.
+ * Fighting: swings and shots, hits, hit-stun with knock-back, knock-outs.
  *
- * Attacks are simultaneous: first every character that swings this tick is found, then every
- * swing picks its targets (from positions after this tick's movement), then all hits apply.
- * So two characters who swing at each other in the same tick both land, whatever their order
- * in state.characters. Only the credit for a knock-out depends on order: if two hits in one
- * tick both take a target's last hp, the first attacker in character order gets it.
+ * Attacks are simultaneous: first every character that attacks this tick is found (a melee
+ * weapon swings, a projectile weapon fires a shot, src/sim/projectiles.ts), then every swing
+ * picks its targets (from positions after this tick's movement) and all swing hits apply,
+ * then every shot in flight moves and lands. So two characters who swing at each other in the
+ * same tick both land, whatever their order in state.characters, and a shot fired by someone
+ * knocked out in the same tick still flies. Only the credit for a knock-out depends on order:
+ * if two hits in one tick both take a target's last hp, the first one applied gets it.
+ *
+ * Knock-back grows with damage (KNOCKBACK_DISTANCE for a sword hit, up to
+ * MAX_KNOCKBACK_DISTANCE), so a hammer blow or a blast pushes further than a wand spark.
  *
  * Nothing here looks at Character.kind: a player and an NPC fight by the same rules.
  */
@@ -13,7 +18,9 @@ import {
   CHARACTER_RADIUS,
   HIT_STUN_TICKS,
   KNOCKBACK_DISTANCE,
+  KNOCKBACK_REFERENCE_DAMAGE,
   KNOCKOUT_COINS,
+  MAX_KNOCKBACK_DISTANCE,
   RESPAWN_TICKS,
   TICK_DT,
 } from './constants';
@@ -22,12 +29,12 @@ import { weaponDef } from './data/weapons';
 import type { MeleeAttack } from './data/weapons';
 import { distance, noNegativeZero, yawDifference, yawTo } from './geometry';
 import { gainWeapon } from './inventory';
+import { fireProjectile, updateProjectiles } from './projectiles';
+import type { ShotHit } from './projectiles';
 import type { Character, GameEvent, GameState, Intent } from './types';
 
-/** Knock-back speed that covers KNOCKBACK_DISTANCE over the hit-stun, in metres per second. */
-const KNOCKBACK_SPEED = KNOCKBACK_DISTANCE / (HIT_STUN_TICKS * TICK_DT);
-
-type Hit = { attacker: Character; target: Character; damage: number };
+/** A hit about to land: `pushYaw` is the direction the target is knocked back. */
+type Hit = ShotHit;
 
 /** True if `target` can be hurt and is inside the reach and arc of `attacker`'s melee swing. */
 function inMeleeReach(attacker: Character, target: Character, attack: MeleeAttack): boolean {
@@ -41,10 +48,11 @@ function inMeleeReach(attacker: Character, target: Character, attack: MeleeAttac
 }
 
 /**
- * Starts this tick's swings. `ready[i]` says whether character i could act this tick (alive
- * and not in hit-stun when the tick began). Returns the swingers; emits 'attack' for each.
+ * Starts this tick's attacks. `ready[i]` says whether character i could act this tick (alive
+ * and not in hit-stun when the tick began). Emits 'attack' for each; a projectile weapon
+ * fires its shot right away. Returns the characters that swing a melee weapon.
  */
-function startSwings(
+function startAttacks(
   state: GameState,
   intents: readonly Intent[],
   ready: readonly boolean[],
@@ -53,30 +61,34 @@ function startSwings(
   const swingers: Character[] = [];
   state.characters.forEach((c, i) => {
     if (ready[i] !== true || intents[i]?.attack !== true || c.cooldownTicks > 0) return;
-    c.cooldownTicks = weaponDef(c.weaponId).cooldownTicks;
+    const weapon = weaponDef(c.weaponId);
+    c.cooldownTicks = weapon.cooldownTicks;
     // Attacking ends spawn protection, so nobody can fight from behind it.
     c.protectedTicks = 0;
+    switch (weapon.attack.kind) {
+      case 'melee':
+        swingers.push(c);
+        break;
+      case 'projectile':
+        // The shot may turn the shooter toward its target (aim assist) before 'attack'.
+        fireProjectile(state, c, weapon.attack, intents);
+        break;
+    }
     events.push({ type: 'attack', characterId: c.id, weaponId: c.weaponId });
-    swingers.push(c);
   });
   return swingers;
 }
 
-function findHits(state: GameState, swingers: readonly Character[]): Hit[] {
+function findMeleeHits(state: GameState, swingers: readonly Character[]): Hit[] {
   const hits: Hit[] = [];
   for (const attacker of swingers) {
     const attack = weaponDef(attacker.weaponId).attack;
-    switch (attack.kind) {
-      case 'melee':
-        for (const target of state.characters) {
-          if (inMeleeReach(attacker, target, attack)) hits.push({ attacker, target, damage: attack.damage });
-        }
-        break;
-      case 'projectile':
-        // TODO(Phase 2, sim agent: projectiles): fire a Projectile into state.projectiles,
-        // move it each tick, emit 'projectileHit' and, with splashRadius > 0, 'explosion'.
-        // Until then a projectile weapon only emits 'attack'.
-        break;
+    if (attack.kind !== 'melee') continue;
+    for (const target of state.characters) {
+      if (!inMeleeReach(attacker, target, attack)) continue;
+      const dist = distance(attacker.position, target.position);
+      const pushYaw = dist === 0 ? attacker.facing : yawTo(attacker.position, target.position);
+      hits.push({ attackerId: attacker.id, target, damage: attack.damage, pushYaw });
     }
   }
   return hits;
@@ -106,34 +118,45 @@ export function knockOut(target: Character, attacker: Character | null, events: 
   if (target.lives === 0) events.push({ type: 'gameOver', characterId: target.id });
 }
 
-function applyHit(hit: Hit, events: GameEvent[]): void {
-  const { attacker, target } = hit;
+/** Knock-back speed for a hit of `damage`, in metres per second over the hit-stun. */
+function knockbackSpeed(damage: number): number {
+  const dist = Math.min(MAX_KNOCKBACK_DISTANCE, (KNOCKBACK_DISTANCE * damage) / KNOCKBACK_REFERENCE_DAMAGE);
+  return dist / (HIT_STUN_TICKS * TICK_DT);
+}
+
+function applyHit(state: GameState, hit: Hit, events: GameEvent[]): void {
+  const { target } = hit;
   // Already knocked out by an earlier hit this tick.
   if (!target.alive) return;
   target.hp = Math.max(0, target.hp - hit.damage);
-  events.push({ type: 'hit', attackerId: attacker.id, targetId: target.id, damage: hit.damage });
+  events.push({ type: 'hit', attackerId: hit.attackerId, targetId: target.id, damage: hit.damage });
   if (target.hp === 0) {
+    // The credit goes to the attacker if it is still in the game (a shot can outlive its
+    // shooter's stay: a computer character cleared away while its arrow flew).
+    const attacker = state.characters.find((c) => c.id === hit.attackerId) ?? null;
     knockOut(target, attacker, events);
     return;
   }
-  const dist = distance(attacker.position, target.position);
-  const yaw = dist === 0 ? attacker.facing : yawTo(attacker.position, target.position);
+  const speed = knockbackSpeed(hit.damage);
   target.stunTicks = HIT_STUN_TICKS;
   target.knockback = {
-    x: noNegativeZero(Math.sin(yaw) * KNOCKBACK_SPEED),
-    z: noNegativeZero(Math.cos(yaw) * KNOCKBACK_SPEED),
+    x: noNegativeZero(Math.sin(hit.pushYaw) * speed),
+    z: noNegativeZero(Math.cos(hit.pushYaw) * speed),
   };
 }
 
-/** All swings of this tick, then all their hits. */
+/** All attacks of this tick: swings and new shots, then all swing hits, then every shot in flight. */
 export function resolveAttacks(
   state: GameState,
   intents: readonly Intent[],
   ready: readonly boolean[],
   events: GameEvent[],
 ): void {
-  const swingers = startSwings(state, intents, ready, events);
-  for (const hit of findHits(state, swingers)) applyHit(hit, events);
+  const swingers = startAttacks(state, intents, ready, events);
+  for (const hit of findMeleeHits(state, swingers)) applyHit(state, hit, events);
+  updateProjectiles(state, events, (hits) => {
+    for (const hit of hits) applyHit(state, hit, events);
+  });
 }
 
 /** One tick of hit-stun: the character slides along its knock-back and cannot act. */

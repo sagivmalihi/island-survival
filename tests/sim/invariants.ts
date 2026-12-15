@@ -17,11 +17,16 @@ import {
   RESPAWN_TICKS,
   SCHEMA_VERSION,
   SPAWN_PROTECTION_TICKS,
+  STARTING_WEAPON,
   START_LIVES,
+  TELEPORT_COOLDOWN_TICKS,
+  TELEPORT_PICKUP_TARGET,
+  TICK_DT,
   WEAPONS,
   WEAPON_IDS,
+  WEAPON_PICKUP_TARGET,
 } from '../../src/sim';
-import type { Character, GameState, Obstacle, Vec2, World } from '../../src/sim';
+import type { Character, GameState, Obstacle, Projectile, Vec2, World } from '../../src/sim';
 import { overlapsObstacle } from '../../src/sim/collision';
 
 /** How far (in metres) a character may sink into an obstacle or the edge before it counts. */
@@ -224,8 +229,16 @@ function checkCharacter(state: GameState, c: Character): void {
     if (!OUTFIT_IDS.includes(id))
       bad('ownedOutfits', c.ownedOutfits, `only known outfits (${OUTFIT_IDS.join(', ')})`);
   }
-  if (!isNonNegativeInteger(c.teleportCooldownTicks))
-    bad('teleportCooldownTicks', c.teleportCooldownTicks, 'a whole number >= 0');
+  if (!isNonNegativeInteger(c.teleportCooldownTicks) || c.teleportCooldownTicks > TELEPORT_COOLDOWN_TICKS)
+    bad('teleportCooldownTicks', c.teleportCooldownTicks, `0..${String(TELEPORT_COOLDOWN_TICKS)}`);
+  // The cooldown starts only with a jump, and the item is never lost during a game.
+  if (!c.hasTeleport && c.teleportCooldownTicks !== 0)
+    bad('teleportCooldownTicks', c.teleportCooldownTicks, '0 without the teleport');
+  for (const id of c.inventory) {
+    if (!Number.isInteger(WEAPONS[id].tier)) bad('inventory', c.inventory, 'weapons with a known tier');
+  }
+  if (!c.inventory.includes(STARTING_WEAPON))
+    bad('inventory', c.inventory, `to hold the ${STARTING_WEAPON} (nobody loses it)`);
 
   if (!isNonNegativeInteger(c.cooldownTicks) || c.cooldownTicks > MAX_COOLDOWN) {
     bad('cooldownTicks', c.cooldownTicks, `0..${String(MAX_COOLDOWN)}`);
@@ -254,6 +267,54 @@ function checkCharacter(state: GameState, c: Character): void {
     if (c.stunTicks !== 0) bad('stunTicks', c.stunTicks, '0 while knocked out');
     if (c.protectedTicks !== 0) bad('protectedTicks', c.protectedTicks, '0 while knocked out');
   }
+}
+
+/** Longest flight of any shot, in ticks. */
+const MAX_FLIGHT_TICKS = Math.max(
+  ...WEAPON_IDS.map((id) => {
+    const a = WEAPONS[id].attack;
+    return a.kind === 'projectile' ? Math.ceil(a.range / (a.speed * TICK_DT)) : 0;
+  }),
+);
+
+/** A character id that ever existed in this game: one in the list, or an NPC number handed out. */
+function everExisted(state: GameState, id: string): boolean {
+  if (state.characters.some((c) => c.id === id)) return true;
+  const npc = /^npc(\d+)$/.exec(id);
+  // Players are never removed from the list; NPCs are, once out for good.
+  return npc !== null && Number(npc[1]) >= 1 && Number(npc[1]) < state.spawner.nextNpcNumber;
+}
+
+function checkProjectile(state: GameState, p: Projectile): void {
+  const who = `projectile ${String(p.id)} (${p.weaponId})`;
+  if (!WEAPON_IDS.includes(p.weaponId)) fail(state, `${who} has an unknown weapon`);
+  const attack = WEAPONS[p.weaponId].attack;
+  if (attack.kind !== 'projectile') fail(state, `${who} is from a ${attack.kind} weapon`);
+  checkInBounds(state, state.world, p.position, 0, who);
+  // Between ticks a shot is never inside an obstacle: it stops at the surface and is removed.
+  const obstacles = state.world.obstacles;
+  for (const i of obstaclesNear(obstacles, p.position)) {
+    const o = obstacles[i];
+    if (o === undefined) continue;
+    const dx = Math.abs(p.position.x - o.x);
+    const dz = Math.abs(p.position.z - o.z);
+    const inside =
+      o.kind === 'circle'
+        ? Math.hypot(dx, dz) < o.radius - EPSILON
+        : dx < o.halfWidth - EPSILON && dz < o.halfDepth - EPSILON;
+    if (inside) {
+      fail(
+        state,
+        `${who} at (${String(p.position.x)}, ${String(p.position.z)}) is inside obstacle ${String(i)}`,
+      );
+    }
+  }
+  const speed = Math.hypot(p.velocity.x, p.velocity.z);
+  if (Math.abs(speed - attack.speed) > 1e-6)
+    fail(state, `${who} flies at ${String(speed)} m/s, its weapon at ${String(attack.speed)}`);
+  if (!Number.isInteger(p.ticksLeft) || p.ticksLeft < 1 || p.ticksLeft > MAX_FLIGHT_TICKS)
+    fail(state, `${who} ticksLeft = ${String(p.ticksLeft)}, expected 1..${String(MAX_FLIGHT_TICKS)}`);
+  if (!everExisted(state, p.ownerId)) fail(state, `${who} owner ${p.ownerId} never existed`);
 }
 
 /** Throws a precise error if any fact about the state is false. */
@@ -290,7 +351,16 @@ export function assertInvariants(state: GameState): void {
     checkNotInObstacle(state, p.position, CHARACTER_RADIUS, who);
     if (p.kind === 'coin' && (!Number.isInteger(p.amount) || p.amount < 1))
       fail(state, `${who} amount ${String(p.amount)}`);
+    if (p.kind === 'weapon' && (!WEAPON_IDS.includes(p.weaponId) || p.weaponId === STARTING_WEAPON))
+      fail(state, `${who} lies there with ${JSON.stringify(p.weaponId)}`);
   }
+  const weaponsLying = state.pickups.filter((p) => p.kind === 'weapon').length;
+  if (weaponsLying > WEAPON_PICKUP_TARGET)
+    fail(state, `${String(weaponsLying)} weapons lying around, target ${String(WEAPON_PICKUP_TARGET)}`);
+  const teleportsLying = state.pickups.filter((p) => p.kind === 'teleport').length;
+  if (teleportsLying > TELEPORT_PICKUP_TARGET)
+    fail(state, `${String(teleportsLying)} teleports lying around, target ${String(TELEPORT_PICKUP_TARGET)}`);
+  for (const p of state.projectiles) checkProjectile(state, p);
 
   const s = state.spawner;
   const players = state.characters.filter((c) => c.kind === 'player').length;

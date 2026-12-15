@@ -37,11 +37,24 @@ describe('createGame', () => {
       expect(c.stunTicks).toBe(0);
       expect(c.coins).toBe(0);
       expect(c.knockouts).toBe(0);
-      expect(c.weaponId).toBe(STARTING_WEAPON);
-      expect(c.inventory).toEqual([STARTING_WEAPON]);
+      expect(c.inventory[0]).toBe(STARTING_WEAPON);
       expect(c.alive).toBe(true);
       expect(c.hasTeleport).toBe(false);
+      expect(c.teleportCooldownTicks).toBe(0);
       expect(c.outfitId in OUTFITS).toBe(true);
+    }
+  });
+
+  it('players start with just the sword; an NPC with the sword, maybe a better weapon in hand', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      for (const c of newGame({ seed, npcCount: 6 }).characters) {
+        if (c.kind === 'player' || c.weaponId === STARTING_WEAPON) {
+          expect(c.weaponId).toBe(STARTING_WEAPON);
+          expect(c.inventory).toEqual([STARTING_WEAPON]);
+        } else {
+          expect(c.inventory).toEqual([STARTING_WEAPON, c.weaponId]);
+        }
+      }
     }
   });
 

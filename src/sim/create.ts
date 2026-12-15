@@ -6,13 +6,14 @@ import {
   SPAWN_PROTECTION_TICKS,
   START_LIVES,
 } from './constants';
+import { armNewcomer } from './arming';
 import { isFree } from './collision';
 import { NPC_NAMES } from './data/npcNames';
-import { FREE_OUTFIT_IDS } from './data/outfits';
+import { OUTFIT_IDS } from './data/outfits';
 import { STARTING_WEAPON, WEAPONS } from './data/weapons';
 import { WORLDS, worldDef } from './data/worlds';
 import { yawTo } from './geometry';
-import { scatterCoins } from './pickups';
+import { scatterPickups } from './pickups';
 import { random, randomPick, randomRange, seedRng } from './rng';
 import type { RngHolder } from './rng';
 import type {
@@ -146,7 +147,8 @@ function assertValidConfig(config: GameConfig): void {
 
 /**
  * Builds the state of a new game: world from the seed, players around the centre, NPCs
- * scattered at free spots, coins all over. Same config in, same state out.
+ * scattered at free spots (mostly with swords), coins all over, a few weapons and the
+ * teleport lying around. Same config in, same state out.
  *
  * Together with src/sim/population.ts this is the only place that looks at Character.kind:
  * it decides who is a player (START_LIVES) and who is a computer character (NPC_LIVES).
@@ -172,12 +174,11 @@ export function createGame(config: GameConfig): GameState {
   for (let i = 0; i < config.npcCount; i++) {
     const position = npcSpawnPoint(rng, world);
     const facing = random(rng) * Math.PI * 2;
-    // PHASE2-PLACEHOLDER: NPCs wear only the free outfits until every outfit has its own
-    // model; then pick from OUTFIT_IDS (also in population.ts).
-    const outfitId = randomPick(rng, FREE_OUTFIT_IDS);
-    characters.push(
-      newCharacter(`npc${String(i + 1)}`, 'npc', npcName(i), outfitId, position, facing, NPC_LIVES),
-    );
+    const outfitId = randomPick(rng, OUTFIT_IDS);
+    const npc = newCharacter(`npc${String(i + 1)}`, 'npc', npcName(i), outfitId, position, facing, NPC_LIVES);
+    // Mostly swords at the start of a game (src/sim/arming.ts).
+    armNewcomer(rng, npc, 0);
+    characters.push(npc);
   }
 
   faceNearestOther(characters, playerCount);
@@ -199,6 +200,6 @@ export function createGame(config: GameConfig): GameState {
       coinTicks: 0,
     },
   };
-  scatterCoins(state);
+  scatterPickups(state);
   return state;
 }
