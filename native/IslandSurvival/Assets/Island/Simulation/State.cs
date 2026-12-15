@@ -1,0 +1,128 @@
+using System;
+
+namespace Island.Simulation
+{
+    // The state has fields only. A snapshot and the next Intent for each slot fully describe a tick.
+    [Serializable]
+    public struct Point
+    {
+        public float x, z;
+        public Point(float x, float z) { this.x = x; this.z = z; }
+
+        public float LengthSquared => x * x + z * z;
+        public float Length => (float)Math.Sqrt(LengthSquared);
+        public Point Unit => LengthSquared > 1e-10f ? this / Length : default;
+        public Point Right => new Point(z, -x);
+        public float Dot(Point other) => x * other.x + z * other.z;
+        public static Point operator +(Point a, Point b) => new Point(a.x + b.x, a.z + b.z);
+        public static Point operator -(Point a, Point b) => new Point(a.x - b.x, a.z - b.z);
+        public static Point operator *(Point a, float f) => new Point(a.x * f, a.z * f);
+        public static Point operator /(Point a, float f) => new Point(a.x / f, a.z / f);
+        public Point Limit(float max) => LengthSquared > max * max ? Unit * max : this;
+        public bool IsFinite => !(float.IsNaN(x) || float.IsNaN(z) || float.IsInfinity(x) || float.IsInfinity(z));
+    }
+
+    public enum Outfit { Dragon, Fox }
+    public enum Gear { Sword, Hammer }
+    public enum Item { None, Life, Hammer, Fox }
+    public enum PickupKind { Coin, Teleport, Hammer }
+    public enum ObstacleKind { Tree, Stone, Rail, Blossom }
+    public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Jump, Arrive }
+
+    public struct Intent
+    {
+        public Point move;
+        public bool attack;
+        public Item buy;
+        public Gear? equip;
+        public Outfit? wear;
+        public Point? teleport;
+    }
+
+    public readonly struct Effect
+    {
+        public readonly int slot;
+        public readonly Point at;
+        public readonly Cue cue;
+        public Effect(int slot, Point at, Cue cue) { this.slot = slot; this.at = at; this.cue = cue; }
+    }
+
+    [Serializable]
+    public sealed class Character
+    {
+        public string name;
+        public bool npc;
+        public Point position, facing, slide;
+        public int hp, lives, coins, knockouts;
+        public int stun, protection, cooldown, respawn, teleportCooldown;
+        public Gear gear;
+        public Outfit outfit;
+        public bool hasHammer, hasFox, hasTeleport;
+        public bool Alive => hp > 0;
+    }
+
+    [Serializable]
+    public struct Pickup
+    {
+        public Point at;
+        public PickupKind kind;
+        public bool active;
+        public Pickup(Point at, PickupKind kind = PickupKind.Coin)
+        {
+            this.at = at;
+            this.kind = kind;
+            active = true;
+        }
+    }
+
+    [Serializable]
+    public struct Obstacle
+    {
+        public ObstacleKind kind;
+        public Point at;
+        public float radius;
+        public Obstacle(ObstacleKind kind, Point at, float radius)
+        {
+            this.kind = kind;
+            this.at = at;
+            this.radius = radius;
+        }
+    }
+
+    [Serializable]
+    public sealed class GameState
+    {
+        public int version = 1;
+        public uint rng;
+        public int tick;
+        public Character[] players;
+        public Pickup[] pickups;
+        public Obstacle[] obstacles;
+    }
+
+    // Same mixer and mulberry32 sequence as src/sim/rng.ts.
+    public static class Rng
+    {
+        public static uint Seed(uint seed)
+        {
+            unchecked
+            {
+                uint h = seed ^ 0x9e3779b9u;
+                h = (h ^ (h >> 16)) * 0x85ebca6bu;
+                h = (h ^ (h >> 13)) * 0xc2b2ae35u;
+                return h ^ (h >> 16);
+            }
+        }
+
+        public static double Next(ref uint state)
+        {
+            unchecked
+            {
+                uint s = state += 0x6d2b79f5u;
+                uint t = (s ^ (s >> 15)) * (s | 1);
+                t ^= t + (t ^ (t >> 7)) * (t | 61);
+                return (t ^ (t >> 14)) / 4294967296.0;
+            }
+        }
+    }
+}

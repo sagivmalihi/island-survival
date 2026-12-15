@@ -1,0 +1,332 @@
+using System;
+using Island.Simulation;
+using UnityEngine;
+using UnityEngine.UIElements;
+using PointerType = UnityEngine.UIElements.PointerType;
+using static Island.Shared.Palette;
+using static Island.UI.Kit;
+
+namespace Island.UI
+{
+    public sealed class Hud
+    {
+        public readonly VisualElement root;
+        public readonly IslandMap mini;
+        readonly VisualElement pad, thumb, attack, hitArea, status, shop, pause, gear, wardrobe, warp;
+        readonly VisualElement toast, respawning, impact, help, behind;
+        readonly Stamp bearing;
+        readonly Kit kit;
+        readonly Action releaseAttack;
+        readonly Stamp[] lives = new Stamp[Rules.Lives];
+        readonly Stamp gearIcon;
+        readonly Label balance, toastText, counter, cooldown, helpText;
+        readonly Badge player, npc;
+        float width, height;
+        int stickId = -1, panId = -1;
+        int cachedCoins = -1, cachedLives = -1;
+        float toastClock, impactClock;
+        Vector2 panOrigin;
+        public Action<Vector2> Move, Look;
+        public Action<bool> Strike, Click;
+        public Action Pause, Shop, Map, Equip, Wear;
+
+        public Hud(Kit kit, Texture2D chart)
+        {
+            this.kit = kit;
+            root = Make(kit.safe, "Play");
+            Fill(root);
+            impact = kit.Backdrop("Impact", new Color(1, .3f, .15f, .23f));
+            hitArea = Make(root, "Orbit");
+            Fill(hitArea);
+            OrbitInput();
+
+            npc = new Badge(kit, root, true);
+            player = new Badge(kit, root, false);
+            behind = Box(root, 0, 0, 57, 57, C(0x643987), 29, "Rival direction");
+            Edge(behind, 3, Cream);
+            IconAt(behind, Icon.Robot, 25, 25, 42, Cream);
+            bearing = IconAt(root, Icon.Target, 0, 0, 30, Cream);
+
+            mini = new IslandMap(root, chart, 182, false);
+            kit.Tap(mini.root, () => Map?.Invoke());
+            warp = Plate(mini.root, "Warp", 158, 157, 66, 66, Ocean, 33, 3);
+            IconAt(warp, Icon.Diamond, 33, 33, 46);
+            cooldown = kit.Text(warp, "", 33, 33, 50, 54, 32, Pearl, true, false);
+            Outline(cooldown, 3, Deep);
+
+            status = Make(root, "Status");
+            for (int i = 0; i < Rules.Lives; i++)
+                lives[i] = IconAt(status, Icon.Heart, 28 + 49 * i, 37, 53);
+            var wallet = Box(status, 166, 10, 146, 54, new Color(.061f, .135f, .17f, .63f), 27);
+            IconAt(wallet, Icon.Coin, 20, 25, 66);
+            balance = kit.Text(wallet, "0", 93, 27, 99, 55, 40, Pearl, true, false);
+            Outline(balance, 1.5f, C(0x60341e));
+            pause = kit.Round(root, "Pause", 0, 0, 66, Icon.Pause, Teal, () => Pause?.Invoke(), .49f);
+            shop = kit.Round(root, "Shop", 0, 0, 82, Icon.Shop, Teal, () => Shop?.Invoke(), .75f);
+            pad = Box(root, 0, 0, 208, 208, new Color(.08f, .17f, .21f, .265f), 104, "Move");
+            Edge(pad, 5, new Color(1, .99f, .90f, .73f));
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * Mathf.PI * .5f;
+                var marker = IconAt(pad, Icon.Right, 99 + 77 * Mathf.Cos(a), 99 + 77 * Mathf.Sin(a), 19, new Color(1, 1, 1, .59f));
+                Tilt(marker, 90 * i);
+            }
+            thumb = Box(pad, 53, 53, 92, 92, new Color(1, .97f, .83f, .65f), 46, "Thumb");
+            Edge(thumb, 4, new Color(1, 1, .91f, .87f));
+            PadInput();
+
+            attack = Plate(root, "Attack", 0, 0, 150, 150, Sun, 75, 6);
+            var rim = Box(attack, 12, 12, 126, 126, Color.clear, 63);
+            Edge(rim, 3, C(0xffc853));
+            IconAt(attack, Icon.Star, 75, 74, 105, Pearl);
+            releaseAttack = Hit(attack, null, () => Strike?.Invoke(true), () => Strike?.Invoke(false));
+            gear = kit.Round(root, "Gear", 0, 0, 75, Icon.Sword, Teal, () => Equip?.Invoke(), .72f);
+            gearIcon = gear.Q<Stamp>();
+            wardrobe = kit.Round(root, "Wardrobe", 0, 0, 72, Icon.Shirt, Teal, () => Wear?.Invoke(), .68f);
+
+            toast = Box(root, 0, 0, 500, 62, new Color(.035f, .2f, .275f, .91f), 33, "Toast");
+            toastText = kit.Text(toast, "", 250, 30, 489, 60, 29, Pearl);
+            Show(toast, false);
+            help = Box(root, 0, 0, 490, 52, new Color(.024f, .136f, .165f, .68f), 26, "Help");
+            helpText = kit.Text(help, "", 245, 26, 474, 50, 24, Pearl, false);
+            respawning = Plate(root, "Respawn", 0, 0, 428, 146, Teal, 39);
+            kit.Text(respawning, Hebrew.LifeLost, 214, 45, 417, 68, 32, Pearl);
+            counter = kit.Text(respawning, "", 214, 102, 415, 68, 48, C(0xffdc69));
+            Show(root, false);
+        }
+
+        public void Layout(float w, float h)
+        {
+            width = w;
+            height = h;
+            Pos(mini.root, 26, 23, 182, 182);
+            Center(pad, 147, h - 145, 208, 208);
+            Center(attack, w - 122, h - 126, 150, 150);
+            Center(gear, w - 256, h - 90, 75, 75);
+            Center(wardrobe, w - 348, h - 90, 72, 72);
+            Pos(status, w - 425, 20, 317, 74);
+            Center(pause, w - 58, 55, 66, 66);
+            Center(shop, w - 68, 158, 82, 82);
+            Center(toast, Mathf.Min(w * .5f, w - 697), 69, 500, 62);
+            Center(respawning, w * .5f, h * .44f, 428, 146);
+            Center(help, w * .5f, h - 52, 490, 52);
+        }
+
+        public void Notify(string text, float duration = 2.25f)
+        {
+            toastClock = duration;
+            Set(toastText, text);
+            Show(toast, true);
+        }
+        public void Hurt() => impactClock = .19f;
+
+        public void Reset()
+        {
+            toastClock = impactClock = 0;
+            cachedCoins = cachedLives = -1;
+            Show(toast, false);
+            CancelTouches();
+        }
+
+        public void Photo(Texture2D texture) => player.SetPhoto(texture);
+
+        public void Refresh(GameState state, Vector3 humanAnchor, Vector3 otherAnchor, Point forward, float dt)
+        {
+            var me = state.players[0];
+            var other = state.players[1];
+            Point delta = other.position - me.position;
+            float distance = delta.Length;
+            mini.Refresh(state);
+            if (me.lives != cachedLives)
+            {
+                for (int i = 0; i < Rules.Lives; i++)
+                    lives[i].Change(i < me.lives ? Icon.Heart : Icon.EmptyHeart);
+                cachedLives = me.lives;
+            }
+            if (me.coins != cachedCoins)
+            { Set(balance, me.coins.ToString()); cachedCoins = me.coins; }
+            Show(warp, me.hasTeleport);
+            if (me.hasTeleport)
+                Set(cooldown, me.teleportCooldown > 0 ? Mathf.CeilToInt(me.teleportCooldown / (float)Rules.Rate).ToString() : "");
+            Show(gear, me.hasHammer);
+            Show(wardrobe, me.hasFox);
+            gearIcon.Change(me.gear == Gear.Hammer ? Icon.Hammer : Icon.Sword);
+            Show(respawning, !me.Alive && me.lives > 0);
+            if (!me.Alive)
+                Set(counter, Mathf.CeilToInt(me.respawn / (float)Rules.Rate).ToString());
+            // A close opponent projects onto the player. Separate the two name tags before
+            // displaying them so neither health bar can hide the other during an encounter.
+            float xGap = (otherAnchor.x - humanAnchor.x) * width;
+            float overlap = 183 - Mathf.Abs(xGap);
+            float yGap = (humanAnchor.y - otherAnchor.y) * height + 17;
+            if (me.Alive && other.Alive && otherAnchor.z > 0 && distance < 24 && width > 0 &&
+                overlap > 0 && Mathf.Abs(yGap) < 62)
+            {
+                float shift = (xGap < 0 ? -1 : 1) * overlap / (2 * width);
+                otherAnchor.x += shift;
+                humanAnchor.x -= shift;
+            }
+            player.Move(me, humanAnchor, width, height, 1);
+            bool outOfView = otherAnchor.z <= 0 || otherAnchor.y < .04f || otherAnchor.y > 1 || otherAnchor.x < .04f || otherAnchor.x > .96f;
+            npc.Move(other, otherAnchor, width, height, distance > 24 || outOfView ? 0 : Mathf.Lerp(.98f, .75f, Mathf.InverseLerp(5, 19, distance)));
+            bool warn = other.Alive && me.Alive && distance < 9 && outOfView;
+            Show(behind, warn);
+            Show(bearing, warn);
+            if (warn)
+            {
+                Vector2 toward = new Vector2(forward.Right.Dot(delta), -forward.Dot(delta)).normalized;
+                Vector2 place = new Vector2(width * .53f, height * .52f) + Vector2.Scale(toward, new Vector2(width * .27f, height * .29f));
+                Center(behind, place.x, place.y, 57, 57);
+                Center(bearing, place.x + toward.x * 39, place.y + toward.y * 39, 30, 30);
+                Tilt(bearing, Mathf.Atan2(toward.x, -toward.y) * Mathf.Rad2Deg);
+            }
+
+            Show(toast, toastClock > 0);
+            if (toastClock > 0)
+            {
+                toastClock -= dt;
+                toast.style.opacity = Mathf.Clamp01(toastClock * 5);
+            }
+            Show(impact, impactClock > 0);
+            if (impactClock > 0)
+            {
+                impact.style.opacity = impactClock / .19f;
+                impactClock -= dt;
+            }
+            bool near = me.Alive && other.Alive && distance < 6.3f && me.knockouts == 0;
+            Show(help, me.Alive && (near || (state.tick < Rules.Rate * 5 && me.knockouts == 0)) && !me.hasFox && !me.hasHammer);
+            Set(helpText, kit.TouchUsed ? near ? Hebrew.Hold : Hebrew.Touch : Hebrew.Keys);
+        }
+
+        void PadInput()
+        {
+            pad.pickingMode = PickingMode.Position;
+            pad.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (stickId != -1 || e.button != 0)
+                    return;
+                stickId = e.pointerId;
+                pad.CapturePointer(stickId);
+                UpdatePad(e.localPosition);
+                e.StopPropagation();
+            });
+            pad.RegisterCallback<PointerMoveEvent>(e => { if (e.pointerId == stickId) UpdatePad(e.localPosition); });
+            pad.RegisterCallback<PointerUpEvent>(e => ReleaseStick(e.pointerId));
+            pad.RegisterCallback<PointerCancelEvent>(e => ReleaseStick(e.pointerId));
+            pad.RegisterCallback<PointerCaptureOutEvent>(e => ReleaseStick(e.pointerId));
+        }
+        void UpdatePad(Vector2 local)
+        {
+            var delta = Vector2.ClampMagnitude(local - new Vector2(104, 104), 61);
+            // A thumb resting a few points off-centre should still follow a straight trail.
+            // Otherwise the camera follows the tiny angle again on every frame.
+            if (Mathf.Abs(delta.x) < .14f * Mathf.Abs(delta.y))
+                delta.x = 0;
+            if (Mathf.Abs(delta.y) < .14f * Mathf.Abs(delta.x))
+                delta.y = 0;
+            thumb.style.translate = new Translate(delta.x, delta.y, 0);
+            Move?.Invoke(delta.sqrMagnitude < 30 ? default : new Vector2(delta.x, -delta.y) / 61);
+        }
+        void ReleaseStick(int id)
+        {
+            if (id == -1 || id != stickId)
+                return;
+            stickId = -1;
+            if (pad.HasPointerCapture(id))
+                pad.ReleasePointer(id);
+            UpdatePad(new Vector2(104, 104));
+        }
+
+        void OrbitInput()
+        {
+            hitArea.pickingMode = PickingMode.Position;
+            hitArea.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (panId != -1)
+                    return;
+                panId = e.pointerId;
+                panOrigin = e.position;
+                hitArea.CapturePointer(panId);
+                if (e.pointerType == PointerType.mouse && e.button == 0)
+                    Click?.Invoke(true);
+            });
+            hitArea.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (e.pointerId != panId)
+                    return;
+                Vector2 delta = (Vector2)e.position - panOrigin;
+                panOrigin = e.position;
+                Look?.Invoke(new Vector2(delta.x * .225f, delta.y * .148f));
+            });
+            hitArea.RegisterCallback<PointerUpEvent>(e => ReleasePan(e.pointerId));
+            hitArea.RegisterCallback<PointerCancelEvent>(e => ReleasePan(e.pointerId));
+            hitArea.RegisterCallback<PointerCaptureOutEvent>(e => ReleasePan(e.pointerId));
+        }
+        void ReleasePan(int id)
+        {
+            if (id == -1 || panId != id)
+                return;
+            panId = -1;
+            if (hitArea.HasPointerCapture(id))
+                hitArea.ReleasePointer(id);
+            Click?.Invoke(false);
+        }
+        public void CancelTouches()
+        {
+            Show(impact, false);
+            ReleaseStick(stickId);
+            ReleasePan(panId);
+            releaseAttack();
+            Strike?.Invoke(false);
+        }
+
+        sealed class Badge
+        {
+            readonly VisualElement badge, bar, portrait;
+            readonly Label name;
+            readonly bool computer;
+            int health = -1;
+            public Badge(Kit kit, VisualElement parent, bool npc)
+            {
+                computer = npc;
+                badge = Box(parent, 0, 0, 164, 47, new Color(.043f, .139f, .193f, .88f), 24, npc ? "Rival badge" : "Player badge");
+                var ring = Box(badge, 118, -3, 53, 53, npc ? C(0x8642ac) : Teal, 27);
+                Edge(ring, 3, Cream);
+                IconAt(badge, npc ? Icon.Robot : Icon.Person, 144.5f, 23, 39, Cream);
+                portrait = Box(badge, 121, 0, 47, 47, Color.clear, 24);
+                name = kit.Text(badge, "", 63, 16, 110, 32, 21, Pearl);
+                name.style.overflow = Overflow.Hidden;
+                name.style.textOverflow = TextOverflow.Ellipsis;
+                Box(badge, 18, 32, 90, 8, C(0x21303a), 4);
+                bar = Box(badge, 18, 32, 90, 8, npc ? C(0xff6559) : C(0x65ea83), 4);
+            }
+            public void SetPhoto(Texture2D photo)
+            {
+                if (photo)
+                    portrait.style.backgroundImage = photo;
+                Show(portrait, photo != null);
+            }
+            public void Move(Character c, Vector3 screen, float w, float h, float size)
+            {
+                bool visible = c.Alive && screen.z > 0 && screen.x > 0 && screen.x < 1 && screen.y > 0 && screen.y < 1 && size > 0;
+                Show(badge, visible);
+                if (!visible)
+                    return;
+                if (name.text != c.name)
+                {
+                    Set(name, c.name);
+                    name.style.fontSize = c.name.Length > 10 ? 15 : c.name.Length > 7 ? 17 : 21;
+                }
+                if (health != c.hp)
+                {
+                    health = c.hp;
+                    bar.style.width = 90 * c.hp / (float)Rules.FullHp;
+                }
+                Scale(badge, size);
+                float x = Mathf.Clamp(screen.x * w, 88, w - 88);
+                float y = Mathf.Max(30, (1 - screen.y) * h - (computer ? 35 : 52));
+                badge.style.translate = new Translate(x - 82, y - 23.5f, 0);
+            }
+        }
+    }
+}

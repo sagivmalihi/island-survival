@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using Island.Simulation;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Island.Art
+{
+    // A small original mallet tune and short synthesized cues. No audio download or microphone.
+    public sealed class Soundscape : IDisposable
+    {
+        const int Hz = 22050;
+        readonly AudioSource music, cues;
+        readonly Dictionary<Cue, AudioClip> sounds = new Dictionary<Cue, AudioClip>();
+        readonly AudioClip tap, ending;
+        readonly bool quiet;
+
+        public Soundscape(GameObject host, bool quiet)
+        {
+            this.quiet = quiet;
+            music = host.AddComponent<AudioSource>();
+            cues = host.AddComponent<AudioSource>();
+            music.playOnAwake = cues.playOnAwake = false;
+            music.loop = true;
+            music.volume = .18f;
+            cues.volume = .43f;
+            music.clip = Song();
+            tap = Bell("Button", .18f, 638, 851);
+            ending = Bell("See you again", 1.35f, 659, 587, 493, 392, 262);
+            sounds[Cue.Coin] = Bell("Gold", .38f, 983, 1318);
+            sounds[Cue.Hit] = Pop("Bonk", .20f, 273, 95);
+            sounds[Cue.Swing] = Pop("Swish", .14f, 179, 70);
+            sounds[Cue.Poof] = Pop("Poof", .49f, 527, 56);
+            sounds[Cue.Spawn] = Bell("Back", .56f, 392, 523, 659);
+            sounds[Cue.Swap] = Bell("Costume", .35f, 659, 880);
+            sounds[Cue.Magic] = Bell("Crystal", 1.1f, 587, 740, 880, 1174, 1480);
+            sounds[Cue.Arrive] = Bell("Ripple", .7f, 1046, 784, 1174);
+            sounds[Cue.Purchase] = Bell("Shop", .7f, 523, 659, 784, 1046);
+            sounds[Cue.Upgrade] = Bell("Found", .53f, 523, 784, 986);
+        }
+
+        public void Enabled(bool on)
+        {
+            music.mute = cues.mute = quiet || !on;
+            if (on && !quiet && !music.isPlaying)
+                music.Play();
+        }
+
+        public void Tap()
+        {
+            if (!cues.mute)
+                cues.PlayOneShot(tap, .47f);
+        }
+        public void End()
+        {
+            if (!cues.mute)
+                cues.PlayOneShot(ending, .75f);
+        }
+        public void Sound(Effect effect, float distance)
+        {
+            if (cues.mute || !sounds.TryGetValue(effect.cue, out var sound))
+                return;
+            float strength = effect.slot == 0 ? 1 : .61f * Mathf.InverseLerp(20, 3, distance);
+            if (effect.cue == Cue.Swing)
+                strength *= .34f;
+            if (strength > .01f)
+                cues.PlayOneShot(sound, strength);
+        }
+
+        static AudioClip Audio(string name, float[] samples)
+        {
+            var clip = AudioClip.Create(name, samples.Length, 1, Hz, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        static void Pluck(float[] buffer, float start, float duration, double frequency, double gain)
+        {
+            int begin = (int)(start * Hz);
+            int length = Math.Min((int)(duration * Hz), buffer.Length - begin);
+            if (length <= 0)
+                return;
+            double phase = 2 * Math.PI * frequency / Hz;
+            for (int i = 0; i < length; i++)
+            {
+                double t = (double)i / length;
+                double tone = Math.Sin(phase * i) + .23 * Math.Sin(phase * i * 2.004) + .11 * Math.Sin(phase * i * 4.02);
+                double env = Math.Min(1, i / 95.0) * Math.Exp(-5.0 * t) * (1 - t);
+                buffer[begin + i] += (float)(gain * tone * env);
+            }
+        }
+
+        static AudioClip Bell(string name, float duration, params int[] tones)
+        {
+            var samples = new float[(int)(duration * Hz)];
+            float step = duration * .55f / tones.Length;
+            for (int i = 0; i < tones.Length; i++)
+                Pluck(samples, i * step, duration * .69f, tones[i], .44);
+            return Audio(name, samples);
+        }
+
+        static AudioClip Pop(string name, float duration, float high, float low)
+        {
+            var samples = new float[(int)(duration * Hz)];
+            double phase = 0;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                double t = (double)i / samples.Length;
+                phase += (low + (high - low) * (1 - t) * (1 - t)) * Math.PI * 2 / Hz;
+                samples[i] = (float)(.53 * Math.Sin(phase) * Math.Exp(-4 * t) * (1 - t) * Math.Min(1, i / 83.0));
+            }
+            return Audio(name, samples);
+        }
+
+        static AudioClip Song()
+        {
+            // Eight pairs of bars. The melody leaves space for cues and the forest.
+            const float beat = .586f;
+            var samples = new float[(int)(Hz * beat * 64)];
+            int[] bass = { 48, 53, 45, 43, 48, 53, 43, 48 };
+            int[] motif = { 76, 79, 81, 84, 81, 79, 76, 72, 74, 76, 79, 76, 74, 72, 69, 67 };
+            int[] rhythm = { 0, 3, 4, 7, 10, 12 };
+            double Note(int midi) => 440 * Math.Pow(2, (midi - 69) / 12.0);
+            for (int bar = 0; bar < 8; bar++)
+            {
+                int root = bass[bar];
+                float start = bar * beat * 8;
+                for (int i = 0; i < 4; i++)
+                {
+                    Pluck(samples, start + beat * 2 * i, 1.75f, Note(root + (i == 2 ? 7 : 0)), .24);
+                    Pluck(samples, start + beat * (2 * i + .63f), .81f, Note(root + 19), .076);
+                }
+                for (int j = 0; j < rhythm.Length; j++)
+                {
+                    int n = motif[(bar * 5 + j) % motif.Length];
+                    if (bar == 7)
+                        n = new[] { 74, 76, 79, 76, 74, 72 }[j];
+                    if (bar % 3 == 2 && j > 2)
+                        break;
+                    float when = start + rhythm[j] * beat * .5f;
+                    Pluck(samples, when, 1.03f, Note(n), .178);
+                    Pluck(samples, when + .22f, .78f, Note(n), .042);
+                }
+            }
+            return Audio("On the way to the lagoon", samples);
+        }
+
+        public void Dispose()
+        {
+            foreach (var pair in sounds)
+                Object.Destroy(pair.Value);
+            if (music)
+                Object.Destroy(music.clip);
+            Object.Destroy(tap);
+            Object.Destroy(ending);
+        }
+    }
+}

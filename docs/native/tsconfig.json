@@ -6,5 +6,5 @@
     "module": "NodeNext",
     "types": ["node"]
   },
-  "include": ["dragon.js"]
+  "include": ["dragon.js", "fox.js", "verify.js"]
 }

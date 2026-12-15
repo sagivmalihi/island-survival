@@ -1,0 +1,98 @@
+using Island.Simulation;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Island.Input
+{
+    // Physical keys keep working with a Hebrew OS layout. A quick tap must survive until
+    // the next simulation tick even when it starts and ends in consecutive render frames.
+    public sealed class Controls
+    {
+        public Vector2 stick;
+        public Vector2 look;
+        Vector2 motion;
+        bool Attacking => button || click || space;
+        bool button, click, space, latched;
+        public bool escape, map, shop, accept;
+        Intent once;
+
+        public void Attack(bool pressed)
+        {
+            button = pressed;
+            latched |= pressed;
+        }
+
+        public void Mouse(bool pressed)
+        {
+            click = pressed;
+            latched |= pressed;
+        }
+
+        public void Read(bool playing, Gear current, Outfit outfit, bool canChange)
+        {
+            var keys = Keyboard.current;
+            escape = keys != null && keys.escapeKey.wasPressedThisFrame;
+            map = keys != null && keys.mKey.wasPressedThisFrame;
+            shop = keys != null && keys.bKey.wasPressedThisFrame;
+            accept = keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame);
+            motion = stick;
+            if (!playing || keys == null)
+                return;
+            space = keys.spaceKey.isPressed;
+            latched |= keys.spaceKey.wasPressedThisFrame;
+            int x = (keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1 : 0) -
+                (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1 : 0);
+            int y = (keys.wKey.isPressed || keys.upArrowKey.isPressed ? 1 : 0) -
+                (keys.sKey.isPressed || keys.downArrowKey.isPressed ? 1 : 0);
+            if (x != 0 || y != 0)
+                motion = new Vector2(x, y).normalized;
+            if (keys.digit1Key.wasPressedThisFrame || keys.numpad1Key.wasPressedThisFrame)
+                Equip(Gear.Sword);
+            if (keys.digit2Key.wasPressedThisFrame || keys.numpad2Key.wasPressedThisFrame)
+                Equip(Gear.Hammer);
+            if (keys.qKey.wasPressedThisFrame || keys.eKey.wasPressedThisFrame)
+                Equip(current == Gear.Sword ? Gear.Hammer : Gear.Sword);
+            if (canChange && keys.cKey.wasPressedThisFrame)
+                Wear(outfit == Outfit.Fox ? Outfit.Dragon : Outfit.Fox);
+        }
+
+        public void Buy(Item value) => once.buy = value;
+        public void Equip(Gear value) => once.equip = value;
+        public void Wear(Outfit value) => once.wear = value;
+        public void Jump(Point at) => once.teleport = at;
+
+        public Intent Take(float yaw, Character self, Character rival)
+        {
+            var forward = new Point(Mathf.Sin(yaw * Mathf.Deg2Rad), Mathf.Cos(yaw * Mathf.Deg2Rad));
+            Intent result = once;
+            result.attack = latched || Attacking;
+            result.move = forward * motion.y + forward.Right * motion.x;
+            // A child can let go of the stick and hold the star to turn to a nearby fox.
+            // Use an ordinary short move like the NPC does. Never steer against an escape.
+            if (result.attack && self.Alive && rival.Alive)
+            {
+                var delta = rival.position - self.position;
+                if (delta.LengthSquared < 2.65f * 2.65f &&
+                    (result.move.LengthSquared == 0 || delta.Unit.Dot(result.move.Unit) > .55f))
+                    result.move = delta.Unit * Mathf.Max(.06f, result.move.Length);
+            }
+            latched = false;
+            once = default;
+            return result;
+        }
+
+        public Vector2 TakeLook()
+        {
+            Vector2 delta = look;
+            look = Vector2.zero;
+            return delta;
+        }
+
+        public void Cancel()
+        {
+            stick = motion = look = default;
+            latched = button = click = space = false;
+            once = default;
+        }
+    }
+}

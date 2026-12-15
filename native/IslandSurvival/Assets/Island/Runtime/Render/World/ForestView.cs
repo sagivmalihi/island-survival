@@ -1,0 +1,109 @@
+using System;
+using Island.Art;
+using Island.Simulation;
+using UnityEngine;
+using static Island.Art.Paint;
+using static Island.Shared.Palette;
+using static Island.World.Surface;
+
+namespace Island.World
+{
+    public sealed class ForestView : IDisposable
+    {
+        readonly Paint paint;
+        readonly Horizon horizon;
+        readonly Treasure treasure;
+        readonly TreeCover cover = new TreeCover();
+        public readonly Effects effects;
+        public readonly Actor[] actors;
+        public readonly FollowCamera camera;
+        public readonly Transform scene;
+        public float Time { get; private set; }
+
+        public ForestView(Transform parent, Camera view, GameState state)
+        {
+            paint = new Paint();
+            scene = Group(parent, "The forest");
+            var sun = Group(scene, "Afternoon").gameObject.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = C(0xfff6dd);
+            sun.intensity = 1;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = .82f;
+            sun.shadowBias = .14f;
+            sun.shadowNormalBias = .36f;
+            sun.transform.rotation = Quaternion.Euler(48, -37, 0);
+            RenderSettings.sun = sun;
+            camera = new FollowCamera(view);
+            Surface.Build(scene, paint, state);
+            Bridge.Build(scene, paint);
+            Woodland.Build(scene, paint, state, cover);
+            Meadow.Build(scene, paint);
+            horizon = new Horizon(scene, paint);
+            effects = new Effects(scene, paint);
+            var wardrobe = new Wardrobe(paint);
+            actors = new[] { new Actor(scene, paint, wardrobe, "Player"), new Actor(scene, paint, wardrobe, "Fox") };
+            treasure = new Treasure(Group(scene, "Finds"), paint, wardrobe, state.pickups);
+            Reset(state);
+        }
+
+        public void Reset(GameState state)
+        {
+            effects.Reset();
+            for (int i = 0; i < actors.Length; i++)
+            {
+                var c = state.players[i];
+                actors[i].ResetPose(c.position, Yaw(c.facing), c.outfit);
+            }
+            camera.Reset(state.players[0]);
+        }
+
+        public void Show(GameState state, Point[] previous, float alpha, float dt)
+        {
+            Advance(dt);
+            for (int i = 0; i < actors.Length; i++)
+            {
+                var c = state.players[i];
+                var delta = c.position - previous[i];
+                bool snap = delta.LengthSquared > 1;
+                Point where = snap ? c.position : previous[i] + delta * alpha;
+                actors[i].Wear(c.outfit);
+                float speed = snap ? 0 : delta.Length * Rules.Rate / Rules.Speed;
+                actors[i].Show(At(where), Yaw(c.facing), speed, c.Alive, dt, c.protection);
+                effects.Step(i, c, speed, dt);
+            }
+            var player = state.players[0];
+            camera.Follow(actors[0].Position, Yaw(player.facing), (previous[0] - player.position).LengthSquared > .0004f, dt,
+                state.players[1].Alive ? (state.players[0].position - state.players[1].position).Length : 100);
+            cover.ClearView(camera.Camera.transform.position, actors[0].Position);
+            treasure.Present(state.pickups, Time, camera.Camera, false);
+        }
+
+        public void Welcome(GameState state, Outfit outfit, float yaw, float dt)
+        {
+            Advance(dt);
+            var actor = actors[0];
+            actor.Wear(outfit);
+            actor.Show(At(Forest.Start), 153 + yaw + 3.5f * Mathf.Sin(Time * .81f), 0, true, dt);
+            actors[1].Show(At(new Point(-1.51f, -11)), 160, 0, true, dt);
+            camera.Welcome(actor.Position, Time);
+            cover.ClearView(camera.Camera.transform.position, actor.Position);
+            treasure.Present(state.pickups, Time, camera.Camera, true);
+        }
+
+        void Advance(float dt)
+        {
+            Time += dt;
+            horizon.Tick(Time);
+            effects.Animate(dt, camera.Camera);
+            Shader.SetGlobalFloat("_IslandTime", Time);
+        }
+
+        public void Dispose()
+        {
+            foreach (var actor in actors)
+                actor.Dispose();
+            paint.Dispose();
+        }
+    }
+}

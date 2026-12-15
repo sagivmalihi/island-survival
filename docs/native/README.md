@@ -1,10 +1,11 @@
 # Island Survival on iPad · Mac handover
 
-**Hold for Sagiv’s explicit green light.** This is a planning handover, dated 2026-12-15.
-The Mac is needed for other work. Leave Codex idle after acknowledging this file.
-No implementation, Unity launch, imports, asset generation, builds, test runs, cloud jobs or
-scheduled start yet. Night is the preferred time for heavy work once Sagiv gives the go-ahead.
-Time alone does not grant permission.
+**Update on 2026-12-15.** Sagiv approved phase one on macOS with a $100 tool budget.
+Testing on an actual iPad comes at the end. See the [Unity project](../../native/README.md)
+for the playable route, local builds and checks. The [Mac review](MAC-REVIEW.md) includes
+screenshots from the game.
+
+The original planning handover below describes the state before approval.
 
 ## Where things stand
 

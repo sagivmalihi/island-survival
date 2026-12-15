@@ -1,0 +1,9 @@
+{
+  "name": "Island.UI",
+  "rootNamespace": "Island.UI",
+  "references": [
+    "Island.Simulation",
+    "Island.Shared"
+  ],
+  "autoReferenced": false
+}

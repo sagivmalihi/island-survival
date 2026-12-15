@@ -278,3 +278,23 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   time;** a plain coin count never cuts short a win or a hint. Over the shop or the big map it
   sits at the bottom, clear of the title, the coins and the close button, and opening either
   clears the message on screen.
+- **2026-12-15 · Native forest trial.** Sagiv approved a separate Unity project and starting on
+  macOS. Keep the browser game and brief intact. The first playable build covers the forest,
+  one computer opponent, the dragon and fox, two equipment choices and one map power. Testing
+  on an actual landscape iPad comes last.
+- **2026-12-15 · Costumes in the trial.** Start as the dragon and preview either animal at home.
+  Unlock the fox for 30 coins. A costume changes the mesh on the same animated skeleton. The
+  unlock and chosen look stay on this device, along with the name and sound preference. A new
+  run resets combat equipment, coins, map power and knock-outs. A photo is optional, removable
+  and kept in the app's local cache, outside the saved simulation.
+- **2026-12-15 · Forest controls.** Small stick errors snap to straight motion. Holding the star
+  with the stick at rest turns toward a close rival through the same move intent as the NPC.
+  The two bodies stay apart, a solid tree or rail blocks a hit and the camera can fade a tree
+  between the player and the lens. Every character follows the same rules.
+- **2026-12-15 · Native timing.** Keep the 30 Hz simulation independent of drawing. Target 60 fps,
+  dropping to 30 for the rest of a run after two consecutive four-second windows below 46 fps.
+  A new run retries 60. Revisit the thresholds after measuring on the target iPad.
+- **2026-12-15 · Native screen edges.** Let the forest and background shading fill the screen.
+  Keep controls inside the safe area. Recheck the insets when turning the tablet even if its
+  pixel dimensions stay the same. An active camera preview closes on focus loss. A system
+  permission prompt can take focus before the preview starts.

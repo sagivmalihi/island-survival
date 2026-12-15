@@ -1,7 +1,9 @@
-// Standalone Node generator for the archived character study. Writes to the working directory.
+// Run in an empty directory for IslandDragon.glb or pass --fox for its second costume.
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import fs from 'node:fs';
+import { foxFace, foxTail } from './fox.js';
+const fox = process.argv.includes('--fox');
 globalThis.FileReader = class {
   async readAsArrayBuffer(blob) {
     this.result = await blob.arrayBuffer();
@@ -116,11 +118,11 @@ function plate(b, c, outline, z, thick, bevel, turn = 0) {
     .translate(0, 0, z);
   bake(g, b, c);
 }
-const green = '#89d34a',
-  jade = '#51b85c',
-  dark = '#286f4d',
-  lime = '#a7df54',
-  yellow = '#ffe794',
+const green = fox ? '#fa7828' : '#89d34a',
+  jade = fox ? '#e7612b' : '#51b85c',
+  dark = fox ? '#834229' : '#286f4d',
+  lime = fox ? '#613441' : '#a7df54',
+  yellow = fox ? '#fff2ce' : '#ffe794',
   orange = '#ff8225',
   eye = '#2a1933',
   ivory = '#fff3c9',
@@ -129,23 +131,26 @@ const body = (p) => [hips, spine, mix((p.y - 0.435) * 4.8, 0, 1)];
 puff(body, green, [0, 0.566, 0], [0.301, 0.335, 0.25], [], 24, -0.16);
 puff(body, yellow, [0, 0.529, 0.117], [0.232, 0.264, 0.161], [], 20, -0.12);
 puff(head, green, [0, 1.055, 0.026], [0.425, 0.374, 0.372], [], 32, -0.08);
-puff(head, lime, [0, 0.952, 0.307], [0.298, 0.156, 0.157], [], 22);
-horn(
-  head,
-  '#3a552c',
-  Array.from({ length: 17 }, (_, k) => {
-    let t = k / 8 - 1,
-      x = t * 0.078,
-      y = 0.902 + 0.024 * t * t;
-    return [
-      x,
-      y,
-      0.307 + 0.157 * Math.sqrt(1 - (x / 0.298) ** 2 - ((y - 0.952) / 0.156) ** 2) - 0.002,
-      0.009 - 0.005 * t ** 8,
-    ];
-  }),
-  8,
-);
+if (fox) foxFace({ head, puff, horn, plate });
+else {
+  puff(head, lime, [0, 0.952, 0.307], [0.298, 0.156, 0.157], [], 22);
+  horn(
+    head,
+    '#3a552c',
+    Array.from({ length: 17 }, (_, k) => {
+      let t = k / 8 - 1,
+        x = t * 0.078,
+        y = 0.902 + 0.024 * t * t;
+      return [
+        x,
+        y,
+        0.307 + 0.157 * Math.sqrt(1 - (x / 0.298) ** 2 - ((y - 0.952) / 0.156) ** 2) - 0.002,
+        0.009 - 0.005 * t ** 8,
+      ];
+    }),
+    8,
+  );
+}
 const sides = [];
 for (const s of [-1, 1]) {
   const side = s > 0 ? 'L' : 'R',
@@ -157,7 +162,7 @@ for (const s of [-1, 1]) {
   sides.push({ s, leg, calf, foot, arm, wing });
   puff(leg, jade, [s * 0.15, 0.285, 0], [0.122, 0.159, 0.123], [], 14);
   puff(calf, green, [s * 0.15, 0.198, 0.012], [0.114, 0.128, 0.104], [], 14);
-  puff(foot, green, [s * 0.156, 0.111, 0.06], [0.135, 0.1, 0.163], [-0.03, s * 0.14, 0], 16);
+  puff(foot, fox ? lime : green, [s * 0.156, 0.111, 0.06], [0.135, 0.1, 0.163], [-0.03, s * 0.14, 0], 16);
   puff(foot, ivory, [s * 0.156, 0.047, 0.06], [0.132, 0.046, 0.148], [0, s * 0.14, 0], 14);
   puff(foot, '#d98747', [s * 0.156, 0.011, 0.035], [0.054, 0.014, 0.05], [], 10);
   for (let i = -1; i < 2; i++)
@@ -171,7 +176,7 @@ for (const s of [-1, 1]) {
     );
   puff(arm, green, [s * 0.318, 0.56, 0.021], [0.096, 0.187, 0.1], [-0.25, 0, s * 0.39], 16);
   puff(arm, lime, [s * 0.37, 0.434, 0.068], [0.099, 0.115, 0.107], [-0.21, 0, s * 0.29], 14);
-  puff(arm, green, [s * 0.337, 0.46, 0.14], [0.046, 0.063, 0.05], [], 10);
+  puff(arm, fox ? lime : green, [s * 0.337, 0.46, 0.14], [0.046, 0.063, 0.05], [], 10);
   // The two eyes sit on a curve around the muzzle.
   puff(head, eye, [s * 0.213, 1.103, 0.32], [0.058, 0.086, 0.039], [0, s * 0.48, 0], 18);
   puff(
@@ -184,8 +189,9 @@ for (const s of [-1, 1]) {
   );
   puff(head, '#b07e60', [s * 0.231, 1.067, 0.344], [0.013, 0.012, 0.009], [], 8);
   puff(head, '#ff9a77', [s * 0.304, 1.009, 0.28], [0.054, 0.027, 0.015], [0, s * 0.785, 0], 12);
-  puff(head, '#669839', [s * 0.085, 1.009, 0.447], [0.017, 0.012, 0.009], [-0.25, s * 0.1, 0], 10);
+  if (!fox) puff(head, '#669839', [s * 0.085, 1.009, 0.447], [0.017, 0.012, 0.009], [-0.25, s * 0.1, 0], 10);
   puff(head, dark, [s * 0.204, 1.23, 0.281], [0.044, 0.014, 0.018], [0, s * 0.49, -s * 0.14], 10);
+  if (fox) continue;
   for (let i = 0; i < 3; i++)
     puff(
       head,
@@ -275,61 +281,65 @@ plate(
   0.005,
   0.003,
 );
-for (let i = 0; i < 6; i++) {
-  let a = -0.43 + i * 0.483,
-    r = [0.093, 0.11, 0.109, 0.092, 0.079, 0.064][i];
-  puff(
-    head,
-    i % 2 ? orange : '#ff9c2a',
-    [0, 1.055 + 0.375 * Math.cos(a), 0.026 - 0.372 * Math.sin(a)],
-    [r * 0.62, r * 1.03, r * 0.81],
-    [-a, 0, 0],
-    12,
-    -0.37,
-  );
-}
 const tailBind = (p) => [tail, tip, mix((-0.36 - p.z) * 3.2, 0, 1)];
-horn(
-  tailBind,
-  jade,
-  [
-    [0, 0.399, -0.12, 0.152],
-    [0.002, 0.365, -0.225, 0.136],
-    [0.01, 0.326, -0.34, 0.111],
-    [0.02, 0.306, -0.445, 0.09],
-    [0.046, 0.3, -0.537, 0.068],
-    [0.084, 0.32, -0.631, 0.05],
-    [0.145, 0.37, -0.711, 0.029],
-    [0.18, 0.417, -0.751, 0.011],
-  ],
-  16,
-);
-for (let i = 0; i < 3; i++)
-  puff(
+if (fox) foxTail({ tailBind, horn, wingJoints: sides, puff });
+else {
+  for (let i = 0; i < 6; i++) {
+    let a = -0.43 + i * 0.483,
+      r = [0.093, 0.11, 0.109, 0.092, 0.079, 0.064][i];
+    puff(
+      head,
+      i % 2 ? orange : '#ff9c2a',
+      [0, 1.055 + 0.375 * Math.cos(a), 0.026 - 0.372 * Math.sin(a)],
+      [r * 0.62, r * 1.03, r * 0.81],
+      [-a, 0, 0],
+      12,
+      -0.37,
+    );
+  }
+
+  horn(
     tailBind,
+    jade,
+    [
+      [0, 0.399, -0.12, 0.152],
+      [0.002, 0.365, -0.225, 0.136],
+      [0.01, 0.326, -0.34, 0.111],
+      [0.02, 0.306, -0.445, 0.09],
+      [0.046, 0.3, -0.537, 0.068],
+      [0.084, 0.32, -0.631, 0.05],
+      [0.145, 0.37, -0.711, 0.029],
+      [0.18, 0.417, -0.751, 0.011],
+    ],
+    16,
+  );
+  for (let i = 0; i < 3; i++)
+    puff(
+      tailBind,
+      orange,
+      [
+        [0.005, 0.466, -0.273],
+        [0.017, 0.395, -0.414],
+        [0.048, 0.369, -0.546],
+      ][i],
+      [0.032, 0.068 - i * 0.009, 0.048],
+      [-0.54, 0, 0],
+      10,
+      -0.38,
+    );
+  horn(
+    tip,
     orange,
     [
-      [0.005, 0.466, -0.273],
-      [0.017, 0.395, -0.414],
-      [0.048, 0.369, -0.546],
-    ][i],
-    [0.032, 0.068 - i * 0.009, 0.048],
-    [-0.54, 0, 0],
-    10,
-    -0.38,
+      [0.128, 0.352, -0.686, 0.019],
+      [0.159, 0.386, -0.732, 0.077],
+      [0.199, 0.431, -0.763, 0.066],
+      [0.236, 0.48, -0.78, 0.034],
+      [0.25, 0.52, -0.79, 0],
+    ],
+    12,
   );
-horn(
-  tip,
-  orange,
-  [
-    [0.128, 0.352, -0.686, 0.019],
-    [0.159, 0.386, -0.732, 0.077],
-    [0.199, 0.431, -0.763, 0.066],
-    [0.236, 0.48, -0.78, 0.034],
-    [0.25, 0.52, -0.79, 0],
-  ],
-  12,
-);
+}
 // Export one draw call with a single indexed, vertex-coloured skin.
 const g = new T.BufferGeometry();
 for (let [key, ar, num] of [
@@ -361,7 +371,7 @@ for (let { n, list } of groups.values()) {
   for (let i of list) normals.setXYZ(i, ...n.normalize());
 }
 const skin = new T.SkinnedMesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }));
-skin.name = 'IslandDragon';
+skin.name = fox ? 'IslandFox' : 'IslandDragon';
 skin.material.name = 'DyedFelt';
 skin.add(bones[hips]);
 skin.updateMatrixWorld(true);
@@ -419,4 +429,4 @@ for (let run of [false, true]) {
   clips.push(new T.AnimationClip(run ? 'Scamper' : 'Idle', duration, tracks));
 }
 const out = await new GLTFExporter().parseAsync(skin, { binary: true, animations: clips });
-fs.writeFileSync('IslandDragon.glb', Buffer.from(out));
+fs.writeFileSync(skin.name + '.glb', Buffer.from(out));

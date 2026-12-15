@@ -1,0 +1,30 @@
+{
+  "hp": 25,
+  "lives": 2,
+  "coins": 84,
+  "destination": { "x": 1, "z": 5 },
+  "script": [
+    { "tick": 1, "action": "collect", "expect": { "coins": 85, "crystal": true } },
+    { "tick": 2, "action": "hammer", "expect": { "coins": 70, "gear": "hammer", "hammer": true } },
+    { "tick": 3, "action": "fox", "expect": { "coins": 40, "outfit": "fox" } },
+    { "tick": 4, "action": "life", "expect": { "coins": 0, "lives": 3 } },
+    { "tick": 5, "action": "equip", "expect": { "gear": "sword", "hammer": true } },
+    { "tick": 6, "action": "rival", "expect": { "hp": 0, "lives": 2, "respawn": 90, "reward": 5 } },
+    { "tick": 95, "action": "wait", "expect": { "hp": 0, "respawn": 1 } },
+    {
+      "tick": 96,
+      "action": "wait",
+      "expect": {
+        "hp": 100,
+        "lives": 2,
+        "respawn": 0,
+        "shield": 59,
+        "outfit": "fox",
+        "hammer": true,
+        "crystal": true
+      }
+    },
+    { "tick": 97, "action": "jump", "expect": { "x": 1, "z": 5, "delay": 240 } },
+    { "tick": 98, "action": "jumpBack", "expect": { "x": 1, "z": 5, "delay": 239 } }
+  ]
+}
