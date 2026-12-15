@@ -92,49 +92,30 @@ Read `src/sim/types.ts`; it is documented line by line. In short:
   price), `OUTFITS` (Hebrew name, human/animal, price; purely cosmetic), `WORLDS` (generation
   numbers), `NPC_NAMES`.
 
-What step() does today (Phase 0): movement, facing, collision with world bounds and obstacles,
-weapon cooldown and an `attack` event. Not yet: hits, damage, knock-outs, coins, pickups,
-projectiles, teleport, respawn, game over, character-to-character collision.
+What step() does each tick, in order: decide every intent (supplied or from the brain), move
+and collide, apply instant actions (`buy`, `equip`, `teleportTo`), resolve attacks (melee arcs;
+projectile weapons spawn a `Projectile` with aim assist), fly projectiles and explosions,
+knock-outs with coins, weapon transfer, lives and respawn, pickups, then population and
+top-ups (computer characters, coins, weapon and teleport pickups). The numbers and the
+reasoning behind them are in `docs/DECISIONS.md`.
 
-## Phase 2 contract
+## The shared contract
 
-Landed before the Phase 2 agents (sim rules, rendering, UI) start, so none of them reshapes a
-shared type under the others. Ids, types and fields only: every new rule, model and screen is
-still to be built. `SCHEMA_VERSION` is 3.
+`src/sim/types.ts` and the tables in `src/sim/data/` are what every layer codes against.
+`SCHEMA_VERSION` is bumped whenever the GameState shape changes.
 
-- **Weapons** (`WEAPONS`, table order = ascending tier = shop order): `sword` (1, melee),
-  `hammer` (2, melee, slow and heavy), `bow` (3), `wand` (4, a magic wand: quick, weak-ish),
-  `rifle` (5, fast), `bazooka` (6, slow, `splashRadius > 0`); the last four are `projectile`.
-  Numbers other than the sword's are placeholders. No world pickups yet, so nobody holds them.
-- **Outfits** (`OUTFITS`): the 7 free ones (price 0, `FREE_OUTFIT_IDS`) plus 10 sold in the
-  shop (20-60 coins, placeholders): people `princess`, `pirate`, `ninja`, `astronaut`,
-  `superhero`; animals `bunny`, `panda`, `fox`, `penguin`, `lion`.
-- **Obstacle looks:** `CircleLook` adds `seaweed`, `barrel`, `lamp` (to tree, pine, bush,
-  coral, post); `BoxLook` adds `car`, `crate`, `ruinWall` (to rock, wreck, building). No world
-  generates the new ones yet.
-- **Intent** gains `equip: WeaponId | null` (switch to an owned weapon this tick) and
-  `buy: ShopItem | null`, with
-  `ShopItem = { kind: 'life' } | { kind: 'weapon'; weaponId } | { kind: 'outfit'; outfitId }`.
-  `sanitizeIntent` turns unknown ids into null; `step()` ignores both fields (and `teleportTo`)
-  for now (`TODO(Phase 2, sim agent ...)` in `step.ts` and `combat.ts`).
-- **Character** gains `ownedOutfits: OutfitId[]` (always contains `outfitId`, no duplicates;
-  an NPC owns just what it wears) and `teleportCooldownTicks` (0 = ready). **PlayerSetup**
-  gains `ownedOutfits`; `createGame` adds the worn outfit if missing and drops duplicates. The
-  app passes the free outfits for now.
-- **GameEvent** gains `purchase { characterId, item, cost }`, `equip { characterId, weaponId }`,
-  `explosion { position, radius, weaponId }` and
-  `projectileHit { position, weaponId, targetId: CharacterId | null }`. Render and the HUD
-  handle them as no-ops for now.
-- `tests/sim/invariants.ts` checks the new fields; `tests/sim/phase2Contract.test.ts` pins the
-  ids and shapes.
+- **Weapons** (`WEAPONS`, table order = ascending tier = shop order): `sword`, `hammer`
+  (melee), `bow`, `wand`, `rifle`, `bazooka` (projectile; the bazooka has a blast radius).
+- **Outfits** (`OUTFITS`): 7 free (`FREE_OUTFIT_IDS`) plus 10 sold in the shop. Cosmetic only.
+- **Worlds** (`WORLDS`): `nature`, `underwater`, `city`. Same rules everywhere; only layout and
+  obstacle looks (`CircleLook`, `BoxLook`) differ.
+- **Intent**: `moveX`, `moveZ`, `attack`, `teleportTo`, `equip`, `buy` (`ShopItem`). Purchases
+  and weapon switches go through the Intent so a server can own them later.
+- **GameEvent**: output only; render, HUD and sound react to it through exhaustive switches.
 
-Every stand-in is marked `PHASE2-PLACEHOLDER` (`grep -rn PHASE2-PLACEHOLDER src e2e`): new
-outfits drawn as a tinted free outfit (`OUTFIT_LOOKS`) and a free outfit's card
-(`OUTFIT_ART`), new looks drawn with existing obstacle models (`obstacleLooks.ts`), weapon
-models by attack kind (`buildWeapon`), no-op event cases (`render/index.ts`, `hudFormat.ts`),
-the outfit screen, gallery and gallery e2e showing only the free outfits, NPCs wearing only
-free outfits (`create.ts`, `population.ts`), and the app passing the free outfits as owned
-(`playSession.ts`).
+Changing a shared type while several agents work in parallel breaks at merge time. Land the
+type change first as its own small PR with stand-ins that keep every check green (as the
+Phase 2 contract did), then build behind it in parallel.
 
 ## Determinism rules
 
