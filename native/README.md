@@ -2,6 +2,8 @@
 
 A playable Unity trial for Arielle and Sagiv. This folder is separate from the [browser game](../BRIEF.md).
 The [Mac review](../docs/native/MAC-REVIEW.md) shows the dragon, fox and forest in the player.
+The separate [water and graphics study](../docs/native/GRAPHICS.md) compares rendering options
+on the same island and explains the GPU measurements.
 
 ![Dragon facing the fox on the forest bridge](../docs/native/mac-bridge.png)
 

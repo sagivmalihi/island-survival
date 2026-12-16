@@ -14,3 +14,17 @@ On 2026-12-15 Sagiv authorized up to $100 for tools for this phase. Spend to dat
 The Mac build uses the supplied dragon study, locally generated fox, scenery, icon, music and
 sound effects, and the OFL-licensed Fredoka font. There were no paid calls, purchases or cloud
 jobs. The test camera uses a generated checkerboard.
+
+### Water and forest study · December 16, 2026
+
+The separate Mac experiment used the 1K color and OpenGL normal maps for
+[River Small Rocks](https://polyhaven.com/a/river_small_rocks),
+[Coast Sand 01](https://polyhaven.com/a/coast_sand_01),
+[Bark Brown 02](https://polyhaven.com/a/bark_brown_02),
+[Rough Wood](https://polyhaven.com/a/rough_wood),
+[Grass Path 2](https://polyhaven.com/a/grass_path_2) and
+[Rocky Terrain 03](https://polyhaven.com/a/rocky_terrain_03).
+All six sets are [CC0 from Poly Haven](https://polyhaven.com/license).
+The wave and cloud textures, leaf shapes and bank scatter were generated locally.
+The [comparison captures](native/GRAPHICS.md) are from Unity. The original game continues
+to use its own art. No purchases or paid API calls. Total remains **$0**.
