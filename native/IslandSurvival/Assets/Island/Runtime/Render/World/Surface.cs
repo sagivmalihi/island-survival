@@ -19,9 +19,16 @@ namespace Island.World
 
         public static float Ground(Point p)
         {
-            float bank = Mathf.Clamp01((Forest.StreamDistance(p) - 1.95f) / 1.95f);
+            // Vary the sand bars without moving the bridge, main paths or map.
             float distance = p.Length;
-            float edge = Clamp01((distance - 30.5f) / 2.3f);
+            float shore = Forest.StreamDistance(p);
+            float cut = 0;
+            if (distance > 28 || shore < 4.55f)
+                cut = (PerlinNoise(49 + p.x * .31f, 56 + p.z * .31f) - .5f) * 1.35f +
+                    (PerlinNoise(33 + p.x * 1.15f, 47 + p.z * 1.15f) - .5f) * .38f;
+            float bank = Clamp01((shore - 1.95f + cut * Clamp01((Abs(p.x) - 2.2f) * .6f) *
+                Clamp01((4.45f - shore) * 1.5f)) / 1.95f);
+            float edge = Clamp01((distance - 30.5f + cut * 1.23f) / 2.3f);
             float hills = 0.29f * Sin(p.x * 0.27f) * Cos(p.z * 0.27f) + 0.19f * Sin(p.z * 0.39f - p.x * 0.08f);
             hills *= Clamp01((Abs(p.x) + Max(0, p.z) - 3) / 8) * Clamp01((bank - .76f) / .24f);
             hills *= 1 - Clamp01((distance - 26) / 4);
@@ -44,65 +51,85 @@ namespace Island.World
             return new Vector3(Ground(p - right) - Ground(p + right), 2 * d, Ground(p - forward) - Ground(p + forward)).normalized;
         }
 
-        public static Color Grass(Point p)
+        // The same broad washes of colour carry across turf, grass blades and ferns.
+        static float Glade(Point p)
         {
-            float a = Mathf.PerlinNoise(p.x * .17f + 91, p.z * .19f + 22);
-            float b = Mathf.PerlinNoise(p.x * .7f - 21, p.z * .7f + 51);
-            Color lawn = Color.Lerp(C(0x489b54), C(0xc6db46), a * .7f + b * .34f);
-            return Dye(lawn, 0.96f + 0.12f * b);
+            float broad = PerlinNoise(p.x * .14f + 91, p.z * .12f + 22);
+            float fine = PerlinNoise(p.x * .69f - 21, p.z * .57f + 51);
+            return Clamp01(1.54f * broad + .47f * fine - .48f);
         }
 
-        public static Color Pigment(Point p)
+        public static Color Grass(Point p) => Color.Lerp(C(0x307446), C(0xaccd49), Glade(p));
+
+        // R is distance into the worn track. G is the beach, B is the meadow tint,
+        // and A is reserved for soft contact shadows under roots, rocks and plants.
+        // The shader adds the fine edge breakup at pixel scale.
+        static Color Layers(Point p, float height)
         {
-            float d = Forest.TrailDistance(p);
-            float bank = Forest.StreamDistance(p);
-            float n = Mathf.PerlinNoise(p.x * .57f - 17, p.z * .59f + 74);
-            float fine = Mathf.PerlinNoise(p.x * 2, p.z * 2);
-            float path = d + (n - .5f) * 0.87f + (fine - .5f) * .32f;
-            var earth = Color.Lerp(C(0xd99759), C(0xffdb8a), .43f * n + .32f * fine + .22f * Clamp01(2 - d));
-            var lawn = Grass(p);
-            var color = Color.Lerp(earth, C(0xd8b564), Clamp01((path - 1.46f) / .48f));
-            color = Color.Lerp(color, lawn, Clamp01((path - 1.94f) / .51f));
-            float shore = Min(30.9f - p.Length, bank - 2.49f);
-            return Color.Lerp(Dye(C(0xfed58c), .89f + .17f * n), color, Clamp01(shore + (n - .5f) * 1.5f));
+            float margin = PerlinNoise(p.x * .42f - 17, p.z * .39f + 74) - .5f;
+            float wear = PerlinNoise(p.x * 1.68f + 39, p.z * 1.73f + 18) - .5f;
+            float distance = Forest.TrailDistance(p) + margin * 1.04f + wear * .39f;
+            float shore = Min(31.4f - p.Length, Forest.StreamDistance(p) - 2.71f);
+            float coast = Clamp01(1 - (shore + .85f * margin) / 1.86f);
+            float sand = coast * Lerp(.74f, 1.15f, Clamp01(-height * 4.6f));
+            return new Color(Clamp01(1 - distance / 3.25f), Clamp01(sand), Glade(p), 1);
+        }
+
+        const int Tiles = 4, Resolution = 64, Span = Tiles * Resolution;
+        const float Step = .26f, Extent = Span * Step * .5f;
+
+        static float[] Shade(GameState state)
+        {
+            // Stamp only vertices inside the footprint. Chunk edges use the same
+            // sample as their neighbour, including the two banks under the bridge.
+            var darkness = new float[(Span + 1) * (Span + 1)];
+            void Stamp(Point p, float radius, float strength)
+            {
+                float cx = (p.x + Extent) / Step, cz = (p.z + Extent) / Step;
+                float r = radius / Step;
+                int left = Max(0, CeilToInt(cx - r)), right = Min(Span, FloorToInt(cx + r));
+                int bottom = Max(0, CeilToInt(cz - r)), top = Min(Span, FloorToInt(cz + r));
+                for (int z = bottom; z <= top; z++)
+                    for (int x = left; x <= right; x++)
+                    {
+                        float dx = x - cx, dz = z - cz;
+                        float weight = Max(0, 1 - (dx * dx + dz * dz) / (r * r));
+                        int i = x + z * (Span + 1);
+                        darkness[i] = Max(darkness[i], strength * weight * weight);
+                    }
+            }
+            foreach (var o in state.obstacles)
+                if (o.kind != ObstacleKind.Rail)
+                    Stamp(o.at, o.radius * 2.05f + .27f, .84f);
+            foreach (var patch in Meadow.Patches())
+                Stamp(patch.at, patch.size * 1.18f, .67f);
+            return darkness;
         }
 
         public static void Build(Transform root, Paint palette, GameState state)
         {
-            var shore = new Batch();
             // Split the terrain into tiles, sharing the same vertex positions along every seam.
-            const int tiles = 4, res = 64;
-            for (int tx = 0; tx < tiles; tx++)
-                for (int tz = 0; tz < tiles; tz++)
+            var shade = Shade(state);
+            for (int tx = 0; tx < Tiles; tx++)
+                for (int tz = 0; tz < Tiles; tz++)
                 {
                     var b = new Batch();
-                    for (int row = 0; row <= res; row++)
-                        for (int col = 0; col <= res; col++)
+                    for (int row = 0; row <= Resolution; row++)
+                        for (int col = 0; col <= Resolution; col++)
                         {
-                            Point p = new Point((tx * res + col) * .26f - 33.28f, (tz * res + row) * .26f - 33.28f);
-                            Color dye = Pigment(p);
-                            // Paint soft occlusion around roots and the bases of rocks.
-                            foreach (var o in state.obstacles)
-                            {
-                                if (o.kind == ObstacleKind.Rail)
-                                    continue;
-                                float d = (p - o.at).LengthSquared;
-                                float span = o.radius * 2.15f;
-                                if (d < span * span)
-                                    dye = Dye(dye, Lerp(.53f, 1, d / (span * span)));
-                            }
-                            int k = b.Vertex(new Vector3(p.x, Ground(p), p.z), Normal(p), dye);
+                            int x = tx * Resolution + col, z = tz * Resolution + row;
+                            Point p = new Point(x * Step - Extent, z * Step - Extent);
+                            float h = Ground(p);
+                            var layers = Layers(p, h);
+                            layers.a -= shade[x + z * (Span + 1)];
+                            int k = b.Vertex(new Vector3(p.x, h, p.z), Normal(p), layers);
                             if (row != 0 && col != 0 && p.LengthSquared < 33 * 33)
-                                b.Quad(k - res - 2, k - 1, k, k - res - 1);
+                                b.Quad(k - Resolution - 2, k - 1, k, k - Resolution - 1);
                         }
                     b.Draw(palette, root, "Meadow " + tx + "." + tz, palette.land, false);
                 }
 
-            var r = Vector3.right * 124;
-            var f = Vector3.forward * 124;
-            var y = Vector3.up * SeaLevel;
-            shore.Face(y - r - f, y - r + f, y + r + f, y + r - f, Color.white);
-            shore.Draw(palette, root, "Turquoise lagoon", palette.water, false);
+            Lagoon.Build(root, palette);
         }
     }
 }

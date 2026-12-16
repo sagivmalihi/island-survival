@@ -11,31 +11,61 @@ namespace Island.Art
     public sealed class Paint : IDisposable
     {
         readonly List<Object> assets = new List<Object>();
-        public readonly Material land, foliage, solid, wood, water, sky, gold, cloud, pet, magic, tuft, unlit;
+        public readonly Material land, cord, wood, water, sky, gold, cloud, pet, magic, unlit;
         public readonly Material shadow;
         readonly Material previousSky;
 
         public Paint()
         {
             previousSky = RenderSettings.skybox;
+            BindScans();
             sky = Material("Summer");
             water = Material("Lagoon");
-            land = Surface("Wild grass and sand", ground: 1);
-            solid = Surface("Bark and stone", cut: 1);
-            wood = Surface("Footbridge", cut: .58f);
-            foliage = Surface("Canopy", wind: 0.09f, cut: 1);
-            tuft = Surface("Meadow", wind: 0.047f, cut: .6f);
+            land = Material("Trail");
+            cord = Surface("Hemp and bronze", cut: .58f, gloss: .19f);
+            wood = Material("Stone");
+            wood.EnableKeyword("_TIMBER");
             cloud = Surface("Clouds", glow: 0.21f);
             gold = Surface("Medallions", gloss: 0.86f, glow: 0.21f);
             magic = Surface("Sea glass", gloss: 0.78f, glow: 0.78f);
             unlit = Surface("Light", glow: 0.47f);
-            pet = Surface("Felt", gloss: 0.057f);
-            pet.SetFloat("_LinearColors", 1);
+            pet = Material("Hero");
             shadow = Material("SoftSpot");
             RenderSettings.skybox = sky;
         }
 
-        Material Material(string name)
+        static void BindScans()
+        {
+            // Each scan is shared by multiple materials. The OpenGL normals
+            // are stored as linear RGB, not Unity's platform normal packing.
+            void Scan(string key, string name)
+            {
+                var path = "Coast/" + name;
+                Shader.SetGlobalTexture(key, Load<Texture2D>(path + "_diff_1k"));
+                Shader.SetGlobalTexture(key + "N", Load<Texture2D>(path + "_nor_gl_1k"));
+            }
+            Scan("_Bark", "bark_brown_02");
+            Scan("_Cliff", "rocky_terrain_03");
+            Scan("_Soil", "grass_path_2");
+            Scan("_Plank", "rough_wood");
+            Scan("_Sand", "coast_sand_01");
+            Scan("_Pebble", "river_small_rocks");
+            Shader.SetGlobalTexture("_Turf", Load<Texture2D>("Coast/Turf"));
+            Shader.SetGlobalTexture("_Waves", Load<Texture2D>("Coast/Waves"));
+            Shader.SetGlobalTexture("_Cumulus", Load<Texture2D>("Coast/Cumulus"));
+            Shader.SetGlobalTexture("_CloudNoise", Load<Texture2D>("Coast/CloudNoise"));
+            Shader.SetGlobalTexture("_Shallows", Load<Texture2D>("Coast/Shallows"));
+        }
+
+        internal static T Load<T>(string path) where T : Object
+        {
+            var asset = Resources.Load<T>(path);
+            if (!asset)
+                throw new InvalidOperationException("Missing island art at Resources/" + path);
+            return asset;
+        }
+
+        public Material Material(string name)
         {
             var shader = Resources.Load<Shader>("Shaders/" + name);
             if (shader == null || !shader.isSupported)
@@ -43,13 +73,11 @@ namespace Island.Art
             return Track(new Material(shader) { name = name });
         }
 
-        Material Surface(string name, float wind = 0, float ground = 0, float cut = 0,
+        Material Surface(string name, float cut = 0,
             float gloss = 0, float glow = 0)
         {
             var m = Material("Storybook");
             m.name = name;
-            m.SetFloat("_Wind", wind);
-            m.SetFloat("_Ground", ground);
             m.SetFloat("_Cutaway", cut);
             m.SetFloat("_Gloss", gloss);
             m.SetFloat("_Glow", glow);

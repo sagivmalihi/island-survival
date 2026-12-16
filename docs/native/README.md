@@ -2,8 +2,8 @@
 
 **Update on 2026-12-15.** Sagiv approved phase one on macOS with a $100 tool budget.
 Testing on an actual iPad comes at the end. See the [Unity project](../../native/README.md)
-for the playable route, local builds and checks. The [Mac review](MAC-REVIEW.md) includes
-screenshots from the game.
+for the playable route, local builds and checks. The [forest art review](FOREST-ART.md) shows
+the updated playable game. The [first Mac review](MAC-REVIEW.md) covers the earlier version.
 
 The original planning handover below describes the state before approval.
 

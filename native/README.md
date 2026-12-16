@@ -1,11 +1,11 @@
 # לשרוד באי · Mac forest build
 
 A playable Unity trial for Arielle and Sagiv. This folder is separate from the [browser game](../BRIEF.md).
-The [Mac review](../docs/native/MAC-REVIEW.md) shows the dragon, fox and forest in the player.
-The separate [water and graphics study](../docs/native/GRAPHICS.md) compares rendering options
-on the same island and explains the GPU measurements.
+See the [current forest](../docs/native/FOREST-ART.md) for the characters, water, trees and
+ground in the player. The [first Mac review](../docs/native/MAC-REVIEW.md) and
+[water experiment](../docs/native/GRAPHICS.md) document the earlier builds.
 
-![Dragon facing the fox on the forest bridge](../docs/native/mac-bridge.png)
+![The dragon crossing the cedar bridge](../docs/native/grove/bridge.webp)
 
 ## Play on this Mac
 
@@ -170,8 +170,12 @@ enforce the main dependencies.
   The editor build commands live in **Island.Editor**.
 - The [generator](../docs/native/dragon.js) writes the dragon, or the fox with `--fox`. Run it in
   an empty directory using Node 22 and the repository's Three.js dependency. The editable fox
-  details live in [fox.js](../docs/native/fox.js). The two GLBs in `Resources/Models` share the
-  same bind pose and clips. The player keeps one rig and changes the skinned mesh.
+  details live in [fox.js](../docs/native/fox.js) and both use [skin.js](../docs/native/skin.js).
+  The GLBs in `Resources/Models` share the same bind pose and clips. The player keeps one rig
+  and changes the skinned mesh. Leave the archival study in `docs/native` intact.
+- The checked-in art includes six [CC0 surface scans](../docs/ASSET-COSTS.md) from Poly Haven.
+  Generated maps are ready to use. See [rebuilding the forest](../docs/native/FOREST-ART.md#rebuild-the-art)
+  after editing foliage, shore geometry or lighting.
 - [Fredoka](https://github.com/googlefonts/Fredoka-One/tree/35c584ff23450c9bcdf8819706e12fcdeefe1712)
   Medium and Bold include their [SIL Open Font License](IslandSurvival/Assets/Island/Resources/Fonts/OFL.txt).
-  The forest and interface art, music and sound cues are generated locally by the project.
+  The interface art, music and sound cues are generated locally by the project.

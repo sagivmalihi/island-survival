@@ -16,14 +16,11 @@ namespace Island.Editor
         public static void Render()
         {
             var preview = new PreviewRenderUtility();
-            var fabric = new Material(Resources.Load<Shader>("Shaders/Storybook"));
+            var fabric = new Material(Resources.Load<Shader>("Shaders/Hero"));
             var sky = new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Island/Editor/IconSky.shader"));
             try
             {
                 var dragon = preview.InstantiatePrefabInScene(Resources.Load<GameObject>("Models/IslandDragon"));
-                fabric.SetFloat("_LinearColors", 1);
-                fabric.SetFloat("_Glow", .058f);
-                fabric.SetFloat("_Gloss", .04f);
                 dragon.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial = fabric;
                 dragon.transform.rotation = Quaternion.Euler(0, 166, 0);
                 var light = preview.lights[0];
@@ -37,7 +34,7 @@ namespace Island.Editor
                 camera.fieldOfView = preview.cameraFieldOfView;
                 camera.nearClipPlane = .05f;
                 camera.farClipPlane = 12;
-                camera.transform.SetPositionAndRotation(new Vector3(0, 1.26f, -3.27f), Quaternion.Euler(3.4f, 0, 0));
+                camera.transform.SetPositionAndRotation(new Vector3(0, 1.26f, -3.48f), Quaternion.Euler(3.4f, 0, 0));
                 var back = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 back.GetComponent<Renderer>().sharedMaterial = sky;
                 back.transform.localScale = Vector3.one * 3;

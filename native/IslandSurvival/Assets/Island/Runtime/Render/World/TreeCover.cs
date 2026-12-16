@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Island.Simulation;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Island.World
 {
@@ -55,8 +54,8 @@ namespace Island.World
 
         void Apply(Renderer renderer, float visibility)
         {
-            renderer.shadowCastingMode = visibility == 0 ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-            renderer.SetPropertyBlock(visibility == 0 || visibility == 1 ? null : tint);
+            // A trunk behind the camera can still appear in a water reflection.
+            renderer.SetPropertyBlock(visibility == 1 ? null : tint);
         }
     }
 }

@@ -303,3 +303,8 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   and F, left click or the star attacks. Both costumes can steer through the same 20-tick arc,
   clear low stones and tap again in the last four ticks to jump on landing. Holding the button
   gives a single jump. Trees and bridge rails stay solid. Map teleport starts on the ground.
+- **2026-12-16 · Native forest art.** Use the river study in the playable Unity forest. Reflect
+  nearby water with a second camera on Mac and use three baked environments on iPad. Both paths
+  use the same shore depths, foam and ripples. The denser scenery has no simulation colliders.
+  The dragon and fox keep the same joints, moves and reach. The new models live in the game
+  project and the original dragon study stays in the handover.

@@ -140,6 +140,8 @@ namespace Island.Tests
             var actor = game.View.actors[0];
             var shadow = actor.root.Find("Soft shadow");
             var knee = actor.skin.bones.Single(b => b.name == "ShinL");
+            var wing = actor.skin.bones.Single(b => b.name == "WingR");
+            var contact = shadow.GetComponent<MeshRenderer>().sharedMaterial;
             foreach (var costume in new[] { Outfit.Dragon, Outfit.Fox })
             {
                 actor.Wear(costume);
@@ -149,9 +151,99 @@ namespace Island.Tests
                     Assert.That(actor.Position.y, Is.EqualTo(Rules.Elevation(tick)).Within(.001f));
                     Assert.That(shadow.position.y, Is.EqualTo(.026f).Within(.001f));
                     if (tick == Rules.JumpTicks / 2)
+                    {
                         Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.GreaterThan(70));
+                        Assert.That(Quaternion.Angle(wing.localRotation, Quaternion.identity), Is.GreaterThan(17));
+                        Assert.That(contact.GetVector("_LeftFoot").z, Is.Zero);
+                        Assert.That(contact.GetVector("_RightFoot").z, Is.Zero);
+                    }
                 }
                 Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.LessThan(5), "straighten on landing");
+                Assert.That(contact.GetVector("_LeftFoot").z, Is.GreaterThan(.8f));
+                Assert.That(contact.GetVector("_RightFoot").z, Is.GreaterThan(.8f));
+            }
+        }
+
+        [Test]
+        public void ReturningToIdleDuringAJumpRestoresBothFeet()
+        {
+            var actor = game.View.actors[0];
+            actor.Show(Vector3.zero, 0, 1, true, .15f, jumpTick: Rules.JumpTicks / 2);
+            actor.root.gameObject.SetActive(false);
+            actor.ResetPose(Island.Simulation.Forest.Start, 0, Outfit.Fox);
+            actor.Show(Vector3.zero, 0, 0, true, 0);
+            foreach (string name in new[] { "ThighL", "ThighR", "ShinL", "ShinR", "FootL", "FootR" })
+            {
+                var bone = actor.skin.bones.Single(b => b.name == name);
+                Assert.That(Quaternion.Angle(bone.localRotation, Quaternion.identity), Is.LessThan(1), name);
+            }
+        }
+
+        [Test]
+        public void WaterKeepsTheFootfallsWhenSwitchingReflectionModes()
+        {
+            var camera = game.View.camera;
+            var water = game.View.water;
+            Assert.IsTrue(water.HasPanoramas);
+            var root = game.View.scene.Find("Turquoise lagoon");
+            var material = root.GetChild(0).GetComponent<MeshRenderer>().sharedMaterial;
+            Assert.IsTrue(material.IsKeywordEnabled("RIVER_PANORAMAS"));
+            camera.Pose(new Vector3(-8,.61f,-8.5f),Quaternion.LookRotation(Vector3.right),Vector3.zero);
+            water.UseLive(true);
+            water.Frame();
+            var mirror = game.View.scene.Find("Water reflection").GetComponent<Camera>();
+            Assert.IsTrue(mirror.enabled && material.IsKeywordEnabled("RIVER_LIVE"));
+            Assert.That(mirror.cullingMask & (1 << Island.World.Lagoon.Layer),Is.Zero);
+            Assert.That(mirror.cullingMask & (1 << Island.World.Meadow.DetailLayer),Is.Zero);
+            Assert.AreSame(mirror.targetTexture,material.GetTexture("_MirrorImage"));
+            Assert.That(mirror.transform.position.y,
+                Is.EqualTo(2*Island.World.Surface.SeaLevel - .61f).Within(.001f));
+
+            var start = new Vector3(-.98f,2.46f,-27.25f);
+            camera.Camera.fieldOfView = 50;
+            camera.Pose(start,Quaternion.Euler(11,7,0),Vector3.zero);
+            water.Frame();
+            Assert.IsFalse(mirror.enabled);
+            camera.Pose(start,Quaternion.Euler(11,180,0),Vector3.zero);
+            water.Frame();
+            Assert.IsTrue(mirror.enabled);
+
+            var p = new Vector3(5,0,-8);
+            water.Advance(4);
+            water.Contact(p,1);
+            water.UseLive(false);
+            water.Advance(4.3f);
+            Assert.IsFalse(mirror.enabled || material.IsKeywordEnabled("RIVER_LIVE"));
+            Assert.That(material.GetFloat("_RingTime"), Is.EqualTo(4.3f));
+            Assert.IsTrue(material.IsKeywordEnabled("RIVER_PANORAMAS"));
+            water.Advance(6);
+            Assert.That(material.GetFloat("_RingTime"), Is.LessThan(0));
+            water.Contact(p,1);
+            water.Reset();
+            Assert.That(material.GetFloat("_RingTime"), Is.LessThan(0));
+        }
+
+        [Test]
+        public void BothCostumesBlinkAndReopenTheirEyes()
+        {
+            var actor = game.View.actors[0];
+            foreach (var costume in new[] { Outfit.Dragon, Outfit.Fox })
+            {
+                actor.Wear(costume);
+                var mesh = actor.skin.sharedMesh;
+                Assert.That(mesh.blendShapeCount, Is.EqualTo(1));
+                float full = mesh.GetBlendShapeFrameWeight(0, 0);
+                Assert.That(full, Is.GreaterThan(0));
+                bool closed = false;
+                for (int frame = 0; frame < 8 * 60; frame++)
+                {
+                    actor.Show(Vector3.zero, 0, 0, true, 1f / 60);
+                    float blink = actor.skin.GetBlendShapeWeight(0) / full;
+                    if (blink > .99f) closed = true;
+                    if (closed && blink == 0) break;
+                }
+                Assert.That(closed, Is.True, costume.ToString());
+                Assert.That(actor.skin.GetBlendShapeWeight(0), Is.Zero);
             }
         }
 

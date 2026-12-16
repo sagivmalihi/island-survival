@@ -1,6 +1,6 @@
 {
   "name": "Island.Editor",
   "rootNamespace": "Island.Editor",
-  "references": ["Island.Game", "Island.Simulation", "Unity.RenderPipelines.Universal.Runtime"],
+  "references": ["Island.Game", "Island.Render", "Island.Simulation", "Unity.RenderPipelines.Universal.Runtime"],
   "includePlatforms": ["Editor"]
 }

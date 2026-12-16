@@ -15,6 +15,7 @@ namespace Island.Art
         public readonly GameObject rig;
         public readonly AnimationClip idle, run;
         public readonly Mesh dragon, fox, spot;
+        public readonly float closedEyes;
 
         public Wardrobe(Paint paint)
         {
@@ -35,6 +36,12 @@ namespace Island.Art
             for (int i = 0; i < baseSkin.bones.Length; i++)
                 if (baseSkin.bones[i].name != foxSkin.bones[i].name || bind[i] != other[i])
                     throw new InvalidOperationException("Costume bind mismatch at " + baseSkin.bones[i].name);
+            // glTFast imports the Blink shape with a full weight of 1. Other
+            // Unity importers use 100. Read it once from the shared assets.
+            if (dragon.blendShapeCount != 1 || fox.blendShapeCount != 1 ||
+                dragon.GetBlendShapeFrameWeight(0, 0) != fox.GetBlendShapeFrameWeight(0, 0))
+                throw new InvalidOperationException("Both costumes need the same Blink shape weight");
+            closedEyes = dragon.GetBlendShapeFrameWeight(0, 0);
 
             var blob = new Batch();
             blob.Face(new Vector3(-1, 0, -1), new Vector3(-1, 0, 1), new Vector3(1, 0, 1), new Vector3(1, 0, -1),
@@ -52,10 +59,13 @@ namespace Island.Art
         readonly PlayableGraph graph;
         readonly AnimationMixerPlayable mixer;
         readonly AnimationClipPlayable runClip;
-        readonly Material fabric;
+        readonly Material fabric, contact;
         readonly Transform sword, hammer;
-        readonly Transform thighL, thighR, shinL, shinR, armL, armR;
-        float stride, clock, flash, pop, swipe, landing;
+        readonly Transform thighL, thighR, shinL, shinR, footL, footR, armL, armR, wingL, wingR;
+        readonly float blinkPhase;
+        static readonly int LeftFoot = Shader.PropertyToID("_LeftFoot");
+        static readonly int RightFoot = Shader.PropertyToID("_RightFoot");
+        float stride, clock, flash, pop, swipe, landing, blink;
         public Outfit Costume { get; private set; }
         public float Facing { get; private set; }
         public Vector3 Position => root.position;
@@ -66,7 +76,8 @@ namespace Island.Art
         {
             this.wardrobe = wardrobe;
             root = Group(parent, name);
-            blob = Place(root, "Soft shadow", wardrobe.spot, paint.shadow, false);
+            contact = paint.Track(new Material(paint.shadow));
+            blob = Place(root, "Soft shadow", wardrobe.spot, contact, false);
             model = UnityEngine.Object.Instantiate(wardrobe.rig, root).transform;
             skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
             var bones = skin.bones;
@@ -75,8 +86,13 @@ namespace Island.Art
             thighR = Bone("ThighR");
             shinL = Bone("ShinL");
             shinR = Bone("ShinR");
+            footL = Bone("FootL");
+            footR = Bone("FootR");
             armL = Bone("ArmL");
             armR = Bone("ArmR");
+            wingL = Bone("WingL");
+            wingR = Bone("WingR");
+            blinkPhase = name == "Player" ? 0 : 1.37f;
             fabric = paint.Track(new Material(paint.pet));
             skin.sharedMaterial = fabric;
             skin.updateWhenOffscreen = false;
@@ -108,6 +124,7 @@ namespace Island.Art
                 return;
             skin.sharedMesh = outfit == Outfit.Fox ? wardrobe.fox : wardrobe.dragon;
             Costume = outfit;
+            blink = -1;
         }
 
         public void React(Cue cue, Gear gear)
@@ -154,9 +171,6 @@ namespace Island.Art
             Facing = Mathf.LerpAngle(Facing, angle, 1 - Mathf.Exp(-dt * 19));
             float air = Lift / Rules.JumpApex;
             root.SetPositionAndRotation(at + Vector3.up * Lift, Quaternion.Euler(0, Facing, 0));
-            blob.position = at + Vector3.up * .026f;
-            blob.localScale = new Vector3(.65f, 1, .53f) * (1 - .34f * air);
-            blob.rotation = Quaternion.FromToRotation(Vector3.up, Surface.Normal(Surface.Project(at)));
             flash = Mathf.Max(0, flash - dt);
             pop = Mathf.Max(0, pop - dt);
             swipe = Mathf.Max(0, swipe - dt);
@@ -164,8 +178,9 @@ namespace Island.Art
             float squash = Mathf.Sin(Mathf.PI * landing / .16f);
             float bounce = Mathf.Sin(Mathf.PI * pop / .32f);
             float hurt = Mathf.Sin(flash / .23f * Mathf.PI);
-            float light = shield > 0 ? .14f + .08f * Mathf.Sin(clock * 14) : 0;
-            fabric.SetFloat("_Flash", Mathf.Max(hurt * .86f, light));
+            float protection = shield > 0 ? .61f + .33f * Mathf.Sin(clock * 11) : 0;
+            fabric.SetFloat("_Protection", protection);
+            fabric.SetFloat("_Flash", hurt * .86f);
             float stretch = 1 + .06f * squash;
             model.localScale = new Vector3(stretch, 1 - .11f * squash, stretch) * (1 + .11f * bounce);
             model.localPosition = Vector3.up * (.12f * bounce + .12f * hurt);
@@ -185,8 +200,53 @@ namespace Island.Art
             mixer.SetInputWeight(1, stride);
             runClip.SetSpeed(Mathf.Lerp(.8f, 1.32f, speed) + .48f * Sprint);
             graph.Evaluate(dt);
+            // Idle has no leg tracks. A jump or a reset between poses must
+            // release the last knee bend even when the mixer skips Scamper.
+            if (stride == 0)
+            {
+                thighL.localRotation = shinL.localRotation = footL.localRotation = Quaternion.identity;
+                thighR.localRotation = shinR.localRotation = footR.localRotation = Quaternion.identity;
+            }
+            Expression(hurt);
             if (air > 0)
                 Tuck(Mathf.Min(1, air * 1.5f));
+            GroundContact(at, air);
+        }
+
+        // Project the soles into the same sloping ground plane as the body
+        // shadow. Each contact fades separately as its leg lifts in a stride.
+        void GroundContact(Vector3 at, float air)
+        {
+            var slope = Quaternion.FromToRotation(Vector3.up, Surface.Normal(Surface.Project(at)));
+            blob.SetPositionAndRotation(at + Vector3.up * .026f, slope * root.rotation);
+            blob.localScale = new Vector3(.83f, 1, .78f) * (1 - .2f * air);
+            Vector4 Sole(Transform foot)
+            {
+                // Roll the contact from heel to toe. The ankle can be high
+                // while the toe is still pushing against the ground.
+                var heel = blob.InverseTransformPoint(foot.TransformPoint(new Vector3(0, -.106f, -.077f)));
+                var toe = blob.InverseTransformPoint(foot.TransformPoint(new Vector3(0, -.106f, .196f)));
+                var p = Vector3.Lerp(heel, toe, .5f + 4.4f * (heel.y - toe.y));
+                float press = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.01f, .14f, p.y));
+                return new Vector4(p.x, p.z, press, 1 - .7f * air);
+            }
+            contact.SetVector(LeftFoot, Sole(footL));
+            contact.SetVector(RightFoot, Sole(footR));
+        }
+
+        // A quick close, a pause, then a gentler release. The occasional
+        // double blink has its own rhythm independent of the looping stride.
+        void Expression(float hurt)
+        {
+            static float Close(float t) => Mathf.SmoothStep(0, 1, Mathf.Min(t * 15, (.205f - t) * 9.4f));
+            float t = (clock + blinkPhase) % 10.94f;
+            float eyes = Mathf.Max(Close(t - 2.81f), Mathf.Max(Close(t - 6.74f), Close(t - 7.08f)));
+            eyes = Mathf.Max(eyes, Mathf.Clamp01(hurt * 1.36f));
+            if (eyes != blink)
+            {
+                blink = eyes;
+                skin.SetBlendShapeWeight(0, blink * wardrobe.closedEyes);
+            }
         }
 
         // Blend from the current stride to bent knees and arms out for balance.
@@ -201,6 +261,9 @@ namespace Island.Art
             Bend(shinR, 74);
             Bend(armL, -20, -56);
             Bend(armR, -20, 56);
+            // The fox's scarf ends use the dragon's wing joints.
+            Bend(wingL, -6, -19);
+            Bend(wingR, -6, 19);
         }
 
         public void Dispose()

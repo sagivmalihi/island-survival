@@ -11,7 +11,7 @@ web asset budget requires asking Sagiv before the total passes $20.
 ## Native forest trial
 
 On 2026-12-15 Sagiv authorized up to $100 for tools for this phase. Spend to date is **$0**.
-The Mac build uses the supplied dragon study, locally generated fox, scenery, icon, music and
+The first Mac build used the supplied dragon study, locally generated fox, scenery, icon, music and
 sound effects, and the OFL-licensed Fredoka font. There were no paid calls, purchases or cloud
 jobs. The test camera uses a generated checkerboard.
 
@@ -26,5 +26,13 @@ The separate Mac experiment used the 1K color and OpenGL normal maps for
 [Rocky Terrain 03](https://polyhaven.com/a/rocky_terrain_03).
 All six sets are [CC0 from Poly Haven](https://polyhaven.com/license).
 The wave and cloud textures, leaf shapes and bank scatter were generated locally.
-The [comparison captures](native/GRAPHICS.md) are from Unity. The original game continues
-to use its own art. No purchases or paid API calls. Total remains **$0**.
+The [comparison captures](native/GRAPHICS.md) are from Unity. The experiment was built
+as a separate player. No purchases or paid API calls. Total remains **$0**.
+
+### Playable forest · December 16, 2026
+
+The Mac and iPad project now includes the six CC0 material pairs listed above, under
+`Assets/Island/Resources/Coast`. The [forest art notes](native/FOREST-ART.md) explain how
+to regenerate the two costumes, icon, leaf and grass textures, wave field, clouds, depth
+chart and reflection maps. These assets and the comparison captures were made locally.
+No new services, tools or keys were needed. Native spend remains **$0 of $100**.

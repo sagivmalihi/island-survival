@@ -6,9 +6,9 @@ The water shader supplies ripples and depth. The reflections get their color, sh
 from the wood, plants, sky and light around them. The dragon and fox can stay easy to spot.
 
 This is a December 16, 2026 rendering experiment on the native forest in commit `9f66fa4`.
-The separate playable study also includes the run and jump changes in `56c0b84`. The regular
-game keeps its previous art. All pictures below are real Mac player output with the HUD hidden.
-The cameras are matched within each comparison. No changes to the browser game are involved.
+The separate playable study includes the run and jump changes in `56c0b84`. The [current Mac
+forest](FOREST-ART.md) now integrates and extends that work. The pictures below show the earlier
+study with the HUD hidden, using matched cameras. The browser game is unchanged.
 
 **On the development Mac**, open `native/Reports/water-study/index.html` to compare stills.
 The optional `native/Builds/Island Water Study.app` starts with the new environment and cached

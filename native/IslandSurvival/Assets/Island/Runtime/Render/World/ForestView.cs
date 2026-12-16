@@ -10,10 +10,12 @@ namespace Island.World
 {
     public sealed class ForestView : IDisposable
     {
+        public static Quaternion SunAngle => Quaternion.Euler(28, 109, 0);
         readonly Paint paint;
         readonly Horizon horizon;
         readonly Treasure treasure;
         readonly TreeCover cover = new TreeCover();
+        public readonly Lagoon water;
         public readonly Effects effects;
         public readonly Actor[] actors;
         public readonly FollowCamera camera;
@@ -31,16 +33,18 @@ namespace Island.World
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = .82f;
             sun.shadowBias = .14f;
-            sun.shadowNormalBias = .36f;
-            sun.transform.rotation = Quaternion.Euler(48, -37, 0);
+            sun.shadowNormalBias = .43f;
+            sun.transform.rotation = SunAngle;
             RenderSettings.sun = sun;
             camera = new FollowCamera(view);
             Surface.Build(scene, paint, state);
             Bridge.Build(scene, paint);
             Woodland.Build(scene, paint, state, cover);
             Meadow.Build(scene, paint);
+            Shoreline.Build(scene, paint);
             horizon = new Horizon(scene, paint);
-            effects = new Effects(scene, paint);
+            water = new Lagoon(scene, paint, view);
+            effects = new Effects(scene, paint, water);
             var wardrobe = new Wardrobe(paint);
             actors = new[] { new Actor(scene, paint, wardrobe, "Player"), new Actor(scene, paint, wardrobe, "Fox") };
             treasure = new Treasure(Group(scene, "Finds"), paint, wardrobe, state.pickups);
@@ -49,6 +53,7 @@ namespace Island.World
 
         public void Reset(GameState state)
         {
+            water.Reset();
             effects.Reset();
             for (int i = 0; i < actors.Length; i++)
             {
@@ -93,10 +98,25 @@ namespace Island.World
             treasure.Present(state.pickups, Time, camera.Camera, true);
         }
 
+#if UNITY_EDITOR || ISLAND_REVIEW
+        // The review player can take matched stills and capture reflection maps.
+        public void Compose(GameState state, float clock, Vector3 eye, Vector3 look, bool pickups)
+        {
+            horizon.Tick(clock);
+            Shader.SetGlobalFloat("_IslandTime", clock);
+            water.Advance(clock);
+            cover.ClearView(eye, look);
+            treasure.Present(state.pickups, clock, camera.Camera, false);
+            scene.Find("Finds").gameObject.SetActive(pickups);
+            water.Frame();
+        }
+#endif
+
         void Advance(float dt)
         {
             Time += dt;
             horizon.Tick(Time);
+            water.Advance(Time);
             effects.Animate(dt, camera.Camera);
             Shader.SetGlobalFloat("_IslandTime", Time);
         }
@@ -105,6 +125,7 @@ namespace Island.World
         {
             foreach (var actor in actors)
                 actor.Dispose();
+            water.Dispose();
             paint.Dispose();
         }
     }

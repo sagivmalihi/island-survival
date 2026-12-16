@@ -42,6 +42,11 @@ namespace Island
             Directory.CreateDirectory(output);
             string[] args = Environment.GetCommandLineArgs();
             int flag = Array.IndexOf(args, "-islandSoak");
+            if (Array.IndexOf(args, "-bakedWater") >= 0)
+                game.View.water.UseLive(false);
+            int interval = Array.IndexOf(args, "-presentEvery");
+            if (flag >= 0 && interval >= 0)
+                QualitySettings.vSyncCount = int.Parse(args[interval+1]);
             if (flag < 0)
             {
                 File.Delete(Path.Combine(output, "failed.txt"));

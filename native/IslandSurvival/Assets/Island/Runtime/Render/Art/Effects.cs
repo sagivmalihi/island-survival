@@ -9,7 +9,7 @@ namespace Island.Art
     // A bounded pool keeps puffs and sparks allocation-free during a run.
     public sealed class Effects
     {
-        enum Kind { Puff, Dust, Star, Glass, Ring, Petal }
+        enum Kind { Puff, Dust, Star, Glass, Ring, Petal, Spray }
         struct Particle
         {
             public Transform node;
@@ -20,14 +20,17 @@ namespace Island.Art
 
         readonly Particle[] pool = new Particle[90];
         readonly Transform parent;
-        readonly Mesh[] shapes = new Mesh[6];
-        readonly Material[] colors = new Material[6];
+        readonly Mesh[] shapes = new Mesh[7];
+        readonly Material[] colors = new Material[7];
         readonly Scatter rng = new Scatter(229);
         readonly float[] feet = new float[2];
+        readonly Lagoon water;
+        readonly float[] stepSide = { 1, -1 };
         int next;
         float petals;
-        public Effects(Transform parent, Paint paint)
+        public Effects(Transform parent, Paint paint, Lagoon water)
         {
+            this.water = water;
             this.parent = Group(parent, "Puffs and stars");
             void Shape(Kind kind, Color tint, Material mat)
             {
@@ -41,18 +44,24 @@ namespace Island.Art
                     case Kind.Star:
                         b.Star(Vector3.zero, 1, tint, kind == Kind.Star ? 5 : 4);
                         break;
+                    case Kind.Spray:
+                        b.Puff(Vector3.zero, new Vector3(.56f, 1, .51f), tint, 6, 4, 0, -.16f);
+                        break;
                     case Kind.Petal:
                         b.Puff(Vector3.zero, new Vector3(1, .17f, .49f), tint, 6, 3);
                         break;
-                    default:
-                        b.Puff(Vector3.zero, Vector3.one, tint, 8, 5, .049f);
+                    case Kind.Puff:
+                    case Kind.Dust:
+                        b.Face(new Vector3(-1,-1,0), new Vector3(-1,1,0), new Vector3(1,1,0), new Vector3(1,-1,0), tint);
                         break;
                 }
                 shapes[(int)kind] = b.Bake(paint, kind.ToString());
                 colors[(int)kind] = mat;
             }
-            Shape(Kind.Puff, C(0xfffaf0), paint.cloud);
-            Shape(Kind.Dust, C(0xffdb9a), paint.unlit);
+            var dust = paint.Material("Dust");
+            Shape(Kind.Puff, C(0xfffaf0, .93f), dust);
+            Shape(Kind.Dust, C(0xffd497, .47f), dust);
+            Shape(Kind.Spray, C(0xabedfa), paint.magic);
             Shape(Kind.Star, C(0xffc01b), paint.gold);
             Shape(Kind.Glass, C(0x61e7ff), paint.magic);
             Shape(Kind.Ring, C(0x56eeff), paint.magic);
@@ -61,6 +70,10 @@ namespace Island.Art
 
         public void Reset()
         {
+            feet[0] = feet[1] = 0;
+            stepSide[0] = stepSide[1] = 1;
+            next = 0;
+            petals = 0;
             for (int i = 0; i < pool.Length; i++)
             {
                 pool[i].life = 0;
@@ -71,7 +84,8 @@ namespace Island.Art
 
         void Emit(Kind kind, Vector3 position, Vector3 velocity, float gravity, float life, float radius)
         {
-            ref var p = ref pool[next++ % pool.Length];
+            ref var p = ref pool[next];
+            next = (next + 1) % pool.Length;
             if (!p.node)
                 p.node = Place(parent, "Particle", shapes[(int)kind], colors[(int)kind], false);
             else if (p.kind != kind)
@@ -99,7 +113,7 @@ namespace Island.Art
                 case Cue.Poof:
                     for (int i = 0; i < 15; i++)
                         Emit(Kind.Puff, at + rng.Circle(.34f), rng.Circle(rng.Range(1.6f, 2.87f)) +
-                            Vector3.up * rng.Range(.18f, 1.99f), .48f, rng.Range(.32f, .59f), rng.Range(.16f, .31f));
+                            Vector3.up * rng.Range(.18f, 1.99f), .48f, rng.Range(.32f, .59f), rng.Range(.193f, .372f));
                     Stars(at, 12, Kind.Star, 1.2f);
                     break;
                 case Cue.Hit:
@@ -126,13 +140,16 @@ namespace Island.Art
                     var foot = Surface.At(effect.at, .07f);
                     bool wet = foot.y < Surface.SeaLevel + .07f;
                     if (wet)
-                        foot.y = Surface.SeaLevel + .057f;
+                    {
+                        Splash(foot, effect.cue == Cue.Land ? 1.22f : .78f);
+                        break;
+                    }
                     int count = effect.cue == Cue.Land ? 8 : 4;
                     for (int i = 0; i < count; i++)
                     {
                         var outwards = rng.Circle(1);
-                        Emit(wet ? Kind.Puff : Kind.Dust, foot + outwards * .2f, outwards * rng.Range(.7f, 1.7f) +
-                            Vector3.up * rng.Range(.35f, 1.1f), 2.2f, .32f, rng.Range(.055f, .12f));
+                        Emit(Kind.Dust, foot + outwards * .2f, outwards * rng.Range(.7f, 1.7f) +
+                            Vector3.up * rng.Range(.35f, 1.1f), 2.2f, .32f, rng.Range(.12f, .263f));
                     }
                     break;
             }
@@ -154,12 +171,30 @@ namespace Island.Art
                 return;
             feet[slot] = .149f;
             var baseAt = Surface.At(c.position, .096f) - Surface.Flat(c.facing) * .28f;
-            bool wet = baseAt.y < Surface.SeaLevel + .07f;
+            bool wet = baseAt.y < Surface.SeaLevel + .096f;
             if (wet)
-                baseAt.y = Surface.SeaLevel + .057f;
+            {
+                stepSide[slot] *= -1;
+                Splash(baseAt + Surface.Flat(c.facing.Right) * (.11f * stepSide[slot]), .37f + .14f * speed);
+                return;
+            }
             for (int i = 0; i < 3; i++)
-                Emit(wet ? Kind.Puff : Kind.Dust, baseAt + rng.Circle(.136f), rng.Circle(.22f) +
-                    Vector3.up * rng.Range(.31f, .83f), 1.12f, .31f, rng.Range(.043f, .094f));
+                Emit(Kind.Dust, baseAt + rng.Circle(.136f), rng.Circle(.22f) +
+                    Vector3.up * rng.Range(.31f, .83f), 1.12f, .31f, rng.Range(.087f, .164f));
+        }
+
+        void Splash(Vector3 at, float strength)
+        {
+            at.y = Surface.SeaLevel + .028f;
+            water.Contact(at, strength);
+            int count = Mathf.RoundToInt(15 * strength * strength);
+            for (int i = 0; i < count; i++)
+            {
+                var d = rng.Circle(1);
+                float jump = rng.Range(1.08f, 2.88f) * strength;
+                var velocity = d * rng.Range(.62f, 1.86f) + Vector3.up * jump;
+                Emit(Kind.Spray, at + d * .16f, velocity, 8, jump * .25f, rng.Range(.019f, .067f));
+            }
         }
 
         public void Animate(float dt, Camera view)

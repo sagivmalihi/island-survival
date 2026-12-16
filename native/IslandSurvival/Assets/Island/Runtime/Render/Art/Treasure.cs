@@ -83,11 +83,18 @@ namespace Island.Art
         {
             var b = new Batch();
             var forward = Vector3.forward;
-            b.Rod(-.052f * forward, .052f * forward, .273f, .273f, C(0xc5750c), C(0xffb20a), 28, true);
+            b.Rod(-.042f * forward, .042f * forward, .262f, .262f, C(0xc87709), C(0xf79d06), 36, true);
+            for (int k = 0; k < 40; k++)
+            {
+                float a = k * Batch.Tau / 40;
+                var p = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * .262f;
+                b.Rod(p - forward*.039f, p + forward*.039f, .009f, .009f, C(0xf19e09), C(0xffd344), 4);
+            }
             for (int s = -1; s <= 1; s += 2)
             {
                 var d = s * forward;
-                b.Ring(d * .052f, d, .247f, .026f, C(0xffdf59), 28);
+                b.Ring(d * .042f, d, .247f, .024f, C(0xffdc45), 36);
+                b.Ring(d * .046f, d, .223f, .006f, C(0xffb120), 36, 4);
                 b.Star(d * .056f, .213f, C(0xd77909));
                 b.Star(d * .068f, .188f, C(0xffee82));
             }

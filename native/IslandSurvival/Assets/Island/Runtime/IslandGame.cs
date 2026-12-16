@@ -67,7 +67,8 @@ namespace Island
             Navigate(Page.Home);
             View.Welcome(State, Home.Selected, 0, 0);
 #if ISLAND_REVIEW
-            StartCoroutine(new ReviewRoute(this).Run());
+            if (!IslandPhotography.TryStart(this))
+                StartCoroutine(new ReviewRoute(this).Run());
 #endif
         }
 
@@ -219,6 +220,8 @@ namespace Island
                     break;
             }
         }
+
+        void LateUpdate() => View?.water.Frame();
 
         void Update()
         {
