@@ -27,12 +27,12 @@ namespace Island.Simulation
     public enum Item { None, Life, Hammer, Fox }
     public enum PickupKind { Coin, Teleport, Hammer }
     public enum ObstacleKind { Tree, Stone, Rail, Blossom }
-    public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Jump, Arrive }
+    public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Warp, Arrive, Jump, Land }
 
     public struct Intent
     {
         public Point move;
-        public bool attack;
+        public bool run, jump, attack;
         public Item buy;
         public Gear? equip;
         public Outfit? wear;
@@ -55,10 +55,13 @@ namespace Island.Simulation
         public Point position, facing, slide;
         public int hp, lives, coins, knockouts;
         public int stun, protection, cooldown, respawn, teleportCooldown;
+        public int jumpTick, jumpBuffer;
+        public bool jumpHeld;
         public Gear gear;
         public Outfit outfit;
         public bool hasHammer, hasFox, hasTeleport;
         public bool Alive => hp > 0;
+        public float Elevation => Rules.Elevation(jumpTick);
     }
 
     [Serializable]
@@ -92,7 +95,7 @@ namespace Island.Simulation
     [Serializable]
     public sealed class GameState
     {
-        public int version = 1;
+        public int version = 2;
         public uint rng;
         public int tick;
         public Character[] players;

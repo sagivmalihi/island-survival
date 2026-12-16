@@ -1,6 +1,33 @@
 # Forest trial · Mac review
 
-December 15, 2026 · [Build, play and test](../../native/README.md) · [Original handover](README.md)
+[Build, play and test](../../native/README.md) · [Original handover](README.md)
+
+## December 16, 2026 · Run and jump
+
+| Shift and Space                                                     | Stick at the rim and a tap on the arrow                                       |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| ![The dragon tucks its knees above the trail](mac-dragon-jump.webp) | ![The fox in the air while the orange stick stays engaged](mac-fox-jump.webp) |
+
+Running takes the player from 4.5 to 7.2 m/s. Both costumes reach 1.35 m above the ground and
+cover up to 4.8 m on a clear path in two thirds of a second. A tap just before landing queues
+the next jump. Holding Space gives one jump. F or left click now activates the star.
+
+The local checks covered 7,012 clear approaches to stones, stopping above one, blocked routes at
+trees and rails, a save in midair and teleporting back to ground level. Unity passed 12 EditMode
+and 7 PlayMode tests. Three early batch runs reported a corrupt Unity connection header during
+different tests. Two complete runs after the editor finished starting passed all 19 tests.
+
+The Mac review player passed 85 checks at each of the three sizes below. We reviewed all 123
+captures. An early run stopped during a costume change with the stick centered. Starting a
+second editor at the same time may have affected focus. We separated the costume and movement
+checks and logged focus changes. Two later sweeps passed, with 6.58–6.60 m of movement through
+both taps in the final sweep. Recheck this with real thumbs on the iPad.
+
+The updated Mac ZIP matched the app after extraction and passed a strict local signature check.
+The unsigned iOS export also compiled for arm64 with a minimum target of iOS 16. The screenshots
+use simulated input and a generated badge. Physical iPad testing is still pending.
+
+## December 15, 2026 · Original forest build
 
 This is the first playable forest route on Apple silicon. The browser game still has the full
 world picker and wardrobe. The new project goes from the home screen directly into one forest

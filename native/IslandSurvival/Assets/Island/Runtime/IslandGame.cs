@@ -79,6 +79,8 @@ namespace Island
             Home.ToggleSound = Toggle;
             Home.Preview = () => View.actors[0].React(Cue.Swap, Gear.Sword);
             Hud.Move = v => controls.stick = v;
+            Hud.Sprint = held => controls.stickRun = held;
+            Hud.Jump = controls.Jump;
             Hud.Look = d => controls.look += d;
             Hud.Strike = controls.Attack;
             Hud.Click = controls.Mouse;
@@ -106,7 +108,7 @@ namespace Island
                 if (!Player.hasTeleport || Player.teleportCooldown > 0)
                     return;
                 Navigate(Page.Play);
-                controls.Jump(p);
+                controls.Warp(p);
             };
             Dialogs.Photo = () =>
             {
@@ -230,6 +232,8 @@ namespace Island
                 dt = ReviewDelta;
 #endif
             controls.Read(ScreenPage == Page.Play, Player.gear, Player.outfit, Player.hasFox);
+            if (controls.keyboardUsed)
+                Kit.UseKeyboard();
             if (controls.escape)
                 Back();
             else if (controls.map && (ScreenPage == Page.Play || ScreenPage == Page.Map))

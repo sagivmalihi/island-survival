@@ -27,6 +27,8 @@ namespace Island.UI
         public Action<float, float> Layout;
         public Action Feedback;
 
+        public void UseKeyboard() => TouchUsed = false;
+
         public Kit(GameObject host)
         {
             // Serialized panel settings carry Unity's ICU data into the standalone player.

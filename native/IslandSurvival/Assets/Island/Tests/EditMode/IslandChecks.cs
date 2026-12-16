@@ -69,13 +69,20 @@ namespace Island.Tests
             Intent Read() => c.Take(0, people[0], people[1]);
             c.Attack(true);
             c.Attack(false);
-            Assert.That(Read().attack, Is.True);
-            Assert.That(Read().attack, Is.False);
+            c.Jump(true);
+            c.Jump(false);
+            var tap = Read();
+            Assert.That(tap.attack && tap.jump, Is.True);
+            var next = Read();
+            Assert.That(next.attack || next.jump, Is.False);
             c.Attack(true);
-            c.Jump(new Point(1, 1));
+            c.Jump(true);
+            c.Warp(new Point(1, 1));
+            c.stickRun = true;
             c.Cancel();
             var result = Read();
             Assert.That(result.attack, Is.False);
+            Assert.That(result.jump || result.run || c.stickRun, Is.False);
             Assert.That(result.teleport, Is.Null);
         }
 

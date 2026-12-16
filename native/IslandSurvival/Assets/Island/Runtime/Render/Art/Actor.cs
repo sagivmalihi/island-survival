@@ -54,19 +54,29 @@ namespace Island.Art
         readonly AnimationClipPlayable runClip;
         readonly Material fabric;
         readonly Transform sword, hammer;
-        float stride, clock, flash, pop, swipe;
+        readonly Transform thighL, thighR, shinL, shinR, armL, armR;
+        float stride, clock, flash, pop, swipe, landing;
         public Outfit Costume { get; private set; }
         public float Facing { get; private set; }
         public Vector3 Position => root.position;
+        public float Lift { get; private set; }
+        public float Sprint { get; private set; }
 
         public Actor(Transform parent, Paint paint, Wardrobe wardrobe, string name)
         {
             this.wardrobe = wardrobe;
             root = Group(parent, name);
             blob = Place(root, "Soft shadow", wardrobe.spot, paint.shadow, false);
-            blob.localScale = new Vector3(.65f, 1, .53f);
             model = UnityEngine.Object.Instantiate(wardrobe.rig, root).transform;
             skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
+            var bones = skin.bones;
+            Transform Bone(string joint) => bones.Single(b => b.name == joint);
+            thighL = Bone("ThighL");
+            thighR = Bone("ThighR");
+            shinL = Bone("ShinL");
+            shinR = Bone("ShinR");
+            armL = Bone("ArmL");
+            armR = Bone("ArmR");
             fabric = paint.Track(new Material(paint.pet));
             skin.sharedMaterial = fabric;
             skin.updateWhenOffscreen = false;
@@ -106,6 +116,10 @@ namespace Island.Art
                 flash = .23f;
             if (cue == Cue.Spawn || cue == Cue.Swap || cue == Cue.Arrive)
                 pop = .32f;
+            if (cue == Cue.Land)
+                landing = .16f;
+            if (cue == Cue.Jump || cue == Cue.Arrive || cue == Cue.Spawn)
+                landing = 0;
             if (cue != Cue.Swing)
                 return;
             swipe = .31f;
@@ -119,32 +133,45 @@ namespace Island.Art
             Facing = facing;
             root.position = Surface.At(at);
             root.localRotation = Quaternion.Euler(0, facing, 0);
-            stride = flash = pop = swipe = 0;
+            stride = flash = pop = swipe = landing = Sprint = Lift = 0;
             swing.gameObject.SetActive(false);
         }
 
-        public void Show(Vector3 at, float angle, float speed, bool alive, float dt, int shield = 0)
+        public void Show(Vector3 at, float angle, float speed, bool alive, float dt, int shield = 0, float jumpTick = 0)
         {
+            Lift = Rules.Elevation(jumpTick);
+            float fast = Mathf.InverseLerp(1, Rules.RunSpeed / Rules.Speed, speed);
+            Sprint = Mathf.MoveTowards(Sprint, fast, dt * 5);
             if (root.gameObject.activeSelf != alive)
                 root.gameObject.SetActive(alive);
             if (!alive)
+            {
+                // The camera keeps following this point until respawn.
+                root.position = at;
                 return;
+            }
             clock += dt;
             Facing = Mathf.LerpAngle(Facing, angle, 1 - Mathf.Exp(-dt * 19));
-            root.SetPositionAndRotation(at, Quaternion.Euler(0, Facing, 0));
+            float air = Lift / Rules.JumpApex;
+            root.SetPositionAndRotation(at + Vector3.up * Lift, Quaternion.Euler(0, Facing, 0));
             blob.position = at + Vector3.up * .026f;
+            blob.localScale = new Vector3(.65f, 1, .53f) * (1 - .34f * air);
             blob.rotation = Quaternion.FromToRotation(Vector3.up, Surface.Normal(Surface.Project(at)));
             flash = Mathf.Max(0, flash - dt);
             pop = Mathf.Max(0, pop - dt);
             swipe = Mathf.Max(0, swipe - dt);
-            float jump = Mathf.Sin(Mathf.PI * pop / .32f);
+            landing = Mathf.Max(0, landing - dt);
+            float squash = Mathf.Sin(Mathf.PI * landing / .16f);
+            float bounce = Mathf.Sin(Mathf.PI * pop / .32f);
             float hurt = Mathf.Sin(flash / .23f * Mathf.PI);
             float light = shield > 0 ? .14f + .08f * Mathf.Sin(clock * 14) : 0;
             fabric.SetFloat("_Flash", Mathf.Max(hurt * .86f, light));
-            model.localScale = Vector3.one * (1 + .11f * jump);
-            model.localPosition = Vector3.up * (.12f * jump + .12f * hurt);
+            float stretch = 1 + .06f * squash;
+            model.localScale = new Vector3(stretch, 1 - .11f * squash, stretch) * (1 + .11f * bounce);
+            model.localPosition = Vector3.up * (.12f * bounce + .12f * hurt);
             float swingArc = swipe / .31f;
-            model.localRotation = Quaternion.Euler(-11 * hurt, 22 * Mathf.Sin(swingArc * 2 * Mathf.PI), -8 * hurt);
+            float lean = 7 * Sprint * (1 - air) + (2 * jumpTick / Rules.JumpTicks - 1) * 16 * air;
+            model.localRotation = Quaternion.Euler(lean - 11 * hurt, 22 * Mathf.Sin(swingArc * 2 * Mathf.PI), -8 * hurt);
             swing.gameObject.SetActive(swipe > 0);
             if (swipe > 0)
             {
@@ -156,8 +183,24 @@ namespace Island.Art
             stride = Mathf.MoveTowards(stride, Mathf.Clamp01(speed * 2.5f), dt * 8);
             mixer.SetInputWeight(0, 1 - stride);
             mixer.SetInputWeight(1, stride);
-            runClip.SetSpeed(Mathf.Lerp(.8f, 1.32f, speed));
+            runClip.SetSpeed(Mathf.Lerp(.8f, 1.32f, speed) + .48f * Sprint);
             graph.Evaluate(dt);
+            if (air > 0)
+                Tuck(Mathf.Min(1, air * 1.5f));
+        }
+
+        // Blend from the current stride to bent knees and arms out for balance.
+        // The shared skeleton means a mid-air costume swap keeps the same pose.
+        void Tuck(float weight)
+        {
+            void Bend(Transform bone, float pitch, float roll = 0) =>
+                bone.localRotation = Quaternion.Slerp(bone.localRotation, Quaternion.Euler(pitch, 0, roll), weight);
+            Bend(thighL, -64);
+            Bend(thighR, -39);
+            Bend(shinL, 91);
+            Bend(shinR, 74);
+            Bend(armL, -20, -56);
+            Bend(armR, -20, 56);
         }
 
         public void Dispose()

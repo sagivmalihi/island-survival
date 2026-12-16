@@ -48,6 +48,7 @@ namespace Island
                 File.Delete(Path.Combine(output, "passed.txt"));
             }
             Application.logMessageReceived += OnLog;
+            Application.focusChanged += OnFocus;
             Require(Application.identifier.EndsWith(".review", StringComparison.Ordinal), "dedicated review identity");
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             screen = InputSystem.AddDevice<Touchscreen>();
@@ -61,6 +62,7 @@ namespace Island
                     throw new ArgumentException("Use -islandSoak followed by a duration in seconds");
                 yield return Tap("Start");
                 yield return new Soak(game, output).Run(seconds);
+                Application.focusChanged -= OnFocus;
                 Application.logMessageReceived -= OnLog;
                 Application.Quit(0);
                 yield break;
@@ -120,7 +122,7 @@ namespace Island
             yield return Take("12-teleport");
             yield return Tap("Minimap");
             yield return MapTap(Forest.Start);
-            Require(game.ScreenPage == Page.Map && (Me.position - to).Length < .25f, "cooldown stops a second jump");
+            Require(game.ScreenPage == Page.Map && (Me.position - to).Length < .25f, "cooldown stops a second teleport");
             yield return Take("12b-cooldown");
             yield return Tap("Close");
             yield return Tap("Shop");
@@ -153,6 +155,8 @@ namespace Island
             yield return Finish();
             yield return Desktop();
             yield return RefillHeart();
+            yield return TouchRun();
+            Application.focusChanged -= OnFocus;
             Application.logMessageReceived -= OnLog;
             File.WriteAllText(Path.Combine(output, "passed.txt"), "All checks passed.\n");
             Debug.Log("ISLAND_REVIEW_PASSED");
@@ -207,16 +211,21 @@ namespace Island
             Contact(4, up, TouchPhase.Began);
             for (int i = 0; i < 13; i++)
                 yield return null;
+            Require((Me.position - start).Length > 1, "stick is held before changing costumes");
             yield return Take("20-fox-running");
             yield return Tap("Wardrobe");
-            Require(Me.outfit == Outfit.Dragon && actor.skin.sharedMesh == dragon, "swap to dragon while moving");
+            Require(Me.outfit == Outfit.Dragon, "swap to dragon while moving");
+            Require(actor.skin.sharedMesh == dragon, "dragon mesh follows the swap");
             for (int i = 0; i < 10; i++)
                 yield return null;
             yield return Take("21-dragon-running");
             yield return Tap("Wardrobe");
             for (int i = 0; i < 10; i++)
                 yield return null;
-            Require(Me.outfit == Outfit.Fox && actor.skin.sharedMesh == fox && (Me.position - start).Length > 3, "swap to fox, still moving");
+            Require(Me.outfit == Outfit.Fox, "swap to fox while moving");
+            Require(actor.skin.sharedMesh == fox, "fox mesh follows the swap");
+            float travel = (Me.position - start).Length;
+            Require(travel > 3, $"still moving after both taps, travelled {travel:F2} m");
             var current = actor.skin.bones;
             for (int i = 0; i < current.Length; i++)
                 if (skeleton[i] != current[i])
@@ -389,10 +398,22 @@ namespace Island
             Require(game.ScreenPage == Page.Play, "Escape returns from shop");
             yield return Press(Key.C);
             Require(Me.outfit == Outfit.Dragon, "C changes costume");
+            yield return Press(Key.Escape);
+            Require(game.ScreenPage == Page.Pause && !game.Kit.TouchUsed, "keyboard control hints");
+            yield return Take("28b-keyboard-controls");
+            yield return Press(Key.Escape);
+            Keys(Key.W, Key.LeftShift, Key.Space);
+            yield return Until(() => Me.jumpTick >= Rules.JumpTicks / 2, 20, "Space jumps while sprinting");
+            Require(Me.position.z > Forest.Start.z + 2.2f && Me.cooldown == 0 && game.View.actors[0].Lift > 1.2f,
+                "Shift covers extra ground and the dragon lifts off the trail");
+            yield return Take("28c-sprint-jump");
             Keys(Key.W, Key.Space);
-            yield return Until(() => Me.knockouts == 1, 310, "W and Space win first encounter");
+            yield return Until(() => Me.jumpTick == 0, 20, "holding Space gives one jump");
+            yield return Speed(Rules.Speed, "releasing Shift returns to a walk");
+            Keys(Key.W, Key.F);
+            yield return Until(() => Me.knockouts == 1, 310, "W and F win first encounter");
             Keys(Key.UpArrow);
-            yield return Until(() => Me.hasTeleport, 110, "arrow moves after releasing Space");
+            yield return Until(() => Me.hasTeleport, 110, "arrow moves after releasing F");
             Keys();
             yield return null;
             yield return null;
@@ -442,6 +463,55 @@ namespace Island
             Require(Me.coins == balance - Rules.LifeCost, "debited once for extra heart");
             yield return Take("31-restored");
         }
+
+        IEnumerator Speed(float expected, string label)
+        {
+            // Let the input event traverse UI Toolkit before measuring the stick.
+            yield return null;
+            yield return null;
+            var start = Me.position;
+            int tick = State.tick;
+            for (int i = 0; i < 4; i++)
+                yield return null;
+            float speed = (Me.position - start).Length * Rules.Rate / (State.tick - tick);
+            Require(Mathf.Abs(speed - expected) < .03f, $"{label} at {speed:F2} m/s");
+        }
+
+        IEnumerator TouchRun()
+        {
+            yield return Tap("Pause");
+            yield return Tap("Leave");
+            yield return Tap("Home");
+            yield return Tap("Start");
+            yield return Tap("Wardrobe");
+            Require(Me.outfit == Outfit.Fox, "fox ready to jump");
+            var center = Center("Move");
+            Vector2 Up(float offset) => center + Vector2.up * (Screen.height / Root.layout.height * offset);
+            var jump = Center("Jump");
+            Contact(7, center, TouchPhase.Began);
+            yield return null;
+            Contact(7, Up(93), TouchPhase.Moved);
+            yield return Speed(Rules.RunSpeed, "drag to outer ring");
+            Contact(8, jump, TouchPhase.Began);
+            yield return Until(() => Me.jumpTick >= Rules.JumpTicks / 2, 20, "second thumb jumps while running");
+            Require(game.View.actors[0].Lift > 1.2f && Me.cooldown == 0, "fox lifts off without attacking");
+            yield return Take("32-fox-jump");
+            Contact(8, jump, TouchPhase.Ended);
+            Contact(7, Up(75), TouchPhase.Moved);
+            yield return Speed(Rules.RunSpeed, "sprint survives jump release and a small stick wobble");
+            Contact(7, Up(61), TouchPhase.Moved);
+            yield return Speed(Rules.Speed, "pulling the stick in ends the sprint");
+            Require(Me.Elevation == 0, "land on the trail");
+            Contact(7, Up(93), TouchPhase.Moved);
+            yield return null;
+            Contact(7, Up(93), TouchPhase.Canceled);
+            yield return Speed(0, "cancel clears movement");
+            yield return Tap("Jump");
+            Require(Me.Elevation > 0, "next tap can jump in place");
+        }
+
+        void OnFocus(bool focused) =>
+            Debug.Log($"Window focus {focused} at tick {State.tick} on {game.ScreenPage}");
 
         void OnLog(string message, string trace, LogType type)
         {

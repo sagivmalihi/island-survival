@@ -25,7 +25,9 @@ static class Checks
         foreach (var c in s.players)
         {
             Check(c.position.IsFinite && c.facing.IsFinite, "finite coordinates");
-            Check(Forest.Open(s.obstacles, c.position, Rules.Body - 0.0001f), "inside island and outside trees");
+            Check(Forest.Open(s.obstacles, c.position, Rules.Body - .0001f, c.Elevation), "inside island and outside obstacles");
+            Check(c.jumpTick >= 0 && c.jumpTick <= Rules.JumpTicks && c.jumpBuffer >= 0 && c.jumpBuffer <= Rules.JumpBuffer, "jump clocks");
+            Check(c.Elevation >= 0 && c.Elevation <= Rules.JumpApex + .0001f && (c.Alive || c.jumpTick == 0), "jump height");
             Check(c.hp >= 0 && c.hp <= 100 && c.lives >= 0 && c.lives <= Rules.Lives, "health and lives");
             Check(!c.Alive || (c.respawn == 0 && c.lives > 0), "respawn");
             Check(c.stun >= 0 && c.cooldown >= 0 && c.teleportCooldown >= 0 && c.coins >= 0, "timers and coins");
@@ -118,18 +120,152 @@ static class Checks
             foe.facing = new Point(0, -1);
             c.hp = 25;
             c.protection = foe.protection = foe.cooldown = 0;
-            Run.Step(s, new Intent?[] { new Intent(), new Intent { attack = true } });
+            Run.Step(s, new Intent?[] { new Intent { jump = true }, new Intent { attack = true } });
             Check(c.lives == lives && !c.Alive && foe.knockouts == 3 - lives && foe.hasHammer, "KO and loot");
+            Check(c.jumpTick == 0 && c.jumpBuffer == 0, "knock-out ends a jump");
             for (int t = 0; t < Rules.Respawn; t++)
                 Run.Step(s, Idle);
             Check(c.Alive == (lives > 0), "only respawn with lives");
             if (lives > 0)
-                Check(c.protection == Rules.Protection - 1 && c.hp == 100 && c.coins == 12, "protection and inventory");
+                Check(c.protection == Rules.Protection - 1 && c.hp == 100 && c.coins == 12 && c.Elevation == 0, "grounded with protection and inventory");
         }
         var restart = Rules.Start(c.name, 73, c.hasFox, c.outfit).players[0];
         Check(restart.coins == 0 && restart.knockouts == 0 && !restart.hasHammer && !restart.hasTeleport &&
             restart.lives == 3 && restart.outfit == Outfit.Fox, "clean restart keeps costume");
         Console.WriteLine("Shop · purchases, gear, shared rules, three lives and fresh start");
+    }
+
+    static void RunAndJump()
+    {
+        var s = Fresh();
+        s.obstacles = Array.Empty<Obstacle>();
+        var a = s.players[0];
+        var b = s.players[1];
+        a.position = new Point(-3, 0);
+        b.position = new Point(3, 0);
+        var move = new Point(0, 5); // Both speeds still clamp oversized input.
+        var commands = new Intent?[] { new Intent { move = move, jump = true }, new Intent { move = move, run = true, jump = true } };
+        int jumps = 0, landings = 0;
+        for (int tick = 1; tick <= Rules.Rate; tick++)
+        {
+            foreach (var e in Run.Step(s, commands))
+            {
+                if (e.cue == Cue.Jump) jumps++;
+                if (e.cue == Cue.Land) landings++;
+            }
+            Invariants(s);
+            Check(a.Elevation == b.Elevation, "same arc for both slots and costumes");
+            if (tick == Rules.JumpTicks / 2)
+                Check(Math.Abs(a.Elevation - Rules.JumpApex) < .0001f, "apex");
+            if (tick >= Rules.JumpTicks)
+                Check(a.Elevation == 0, "grounded after landing");
+        }
+        Check(Math.Abs(a.position.z - Rules.Speed) < .0001f && Math.Abs(b.position.z - Rules.RunSpeed) < .0001f &&
+            b.position.z > a.position.z * 1.5f, "run and walk distances over one second");
+        Check(jumps == 2 && landings == 2, "one jump per held input");
+
+        // An early second tap expires. A tap just before touchdown queues a new jump.
+        for (int tick = 0; tick < Rules.JumpTicks; tick++)
+        {
+            bool tap = tick == 1 || tick == 6 || tick == Rules.JumpTicks - Rules.JumpBuffer + 1;
+            commands[0] = new Intent { jump = tap };
+            Run.Step(s, commands);
+            Check(a.jumpTick == tick, "no double jump");
+            if (tick == Rules.JumpTicks - Rules.JumpBuffer)
+                Check(a.jumpBuffer == 0, "stale tap cleared");
+        }
+        Check(a.jumpBuffer > 0, "tap remembered");
+        var saved = JsonSerializer.Deserialize<GameState>(Save(s), Fields);
+        var restored = new Runner();
+        for (int i = 0; i < 2; i++)
+        {
+            Run.Step(s, Idle);
+            restored.Step(saved, Idle);
+        }
+        Check(a.jumpTick == 1 && Save(s) == Save(saved), "buffered jump after JSON reload");
+        a.hasTeleport = true;
+        Run.Step(s, new Intent?[] { new Intent { teleport = Forest.Start }, new Intent() });
+        Check(a.jumpTick == 0 && a.jumpBuffer == 0 && (a.position - Forest.Start).Length == 0, "teleport ends jump");
+        Console.WriteLine("Movement · two speeds, held and buffered jumps, mid-air reload and teleport");
+    }
+
+    static void Hurdles()
+    {
+        var s = Fresh();
+        var c = s.players[0];
+        s.players[1].position = new Point(9, 9);
+        var step = new Intent?[] { default, new Intent() };
+        float Cross(ObstacleKind kind, bool jump, bool stop = false)
+        {
+            c.position = new Point(0, -2.4f);
+            s.obstacles = new[] { new Obstacle(kind, default, kind == ObstacleKind.Rail ? .18f : .93f) };
+            for (int tick = 1; tick <= Rules.JumpTicks; tick++)
+            {
+                var previous = c.position;
+                var direction = stop && tick > Rules.JumpTicks / 2 ? default : new Point(0, 1);
+                step[0] = new Intent { run = true, move = direction, jump = jump && tick == 1 };
+                Run.Step(s, step);
+                Invariants(s);
+                Check((c.position - previous).Length < .32f, "no snap on landing");
+            }
+            Check(c.Elevation == 0 && Forest.Open(s.obstacles, c.position, Rules.Body - .0001f), "lands in an open spot");
+            return c.position.z;
+        }
+        Check(Cross(ObstacleKind.Stone, false) < -1, "stone blocks ordinary running");
+        Check(Cross(ObstacleKind.Stone, true) > 2.3f, "sprint jump clears a stone");
+        Cross(ObstacleKind.Stone, true, true);
+        foreach (var kind in new[] { ObstacleKind.Tree, ObstacleKind.Blossom, ObstacleKind.Rail })
+            Check(Cross(kind, true) < -.6f, "solid during jump " + kind);
+
+        // A knock-out at takeoff also needs a valid ground position for the camera.
+        s.obstacles = new[] { new Obstacle(ObstacleKind.Stone, default, .55f) };
+        c.position = new Point(1.01f, 0);
+        c.hp = 25;
+        c.protection = 0;
+        s.players[1].position = new Point(2, 0);
+        s.players[1].facing = new Point(-1, 0);
+        step[0] = new Intent { move = new Point(-1, 0), run = true, jump = true };
+        step[1] = new Intent { attack = true };
+        Run.Step(s, step);
+        Check(!c.Alive, "knock-out at the edge of a stone");
+        Invariants(s);
+        Console.WriteLine("Obstacles · clear a stone, let go above it, stop at trees and rails");
+    }
+
+    static void IslandStones()
+    {
+        var s = Fresh();
+        var c = s.players[0];
+        s.players = new[] { c };
+        s.pickups = Array.Empty<Pickup>();
+        var commands = new Intent?[1];
+        float half = Rules.RunSpeed * Rules.JumpTicks / (2 * Rules.Rate);
+        int tested = 0;
+        foreach (var stone in s.obstacles.Where(o => o.kind == ObstacleKind.Stone))
+        {
+            var rest = s.obstacles.Where(o => (o.at - stone.at).LengthSquared > 0).ToArray();
+            for (int angle = 0; angle < 360; angle++)
+            {
+                double rad = angle * Math.PI / 180;
+                var direction = new Point((float)Math.Sin(rad), (float)Math.Cos(rad));
+                var start = stone.at - direction * half;
+                var end = stone.at + direction * half;
+                if (!Forest.Open(s.obstacles, start, Rules.Body) || !Forest.Open(s.obstacles, end, Rules.Body) ||
+                    !Forest.Clear(rest, start, end, Rules.Body))
+                    continue;
+                c.position = start;
+                for (int tick = 0; tick < Rules.JumpTicks; tick++)
+                {
+                    commands[0] = new Intent { move = direction, run = true, jump = tick == 0 };
+                    Run.Step(s, commands);
+                    Invariants(s);
+                }
+                Check((end - c.position).Length < .01f && c.Elevation == 0, "clear a forest stone at speed");
+                tested++;
+            }
+        }
+        Check(tested > 0, "at least one clear approach");
+        Console.WriteLine($"Stones · {tested} clear approaches, sampled every degree");
     }
 
     static void Replay()
@@ -142,7 +278,8 @@ static class Checks
         for (int i = 0; i < 36000; i++)
         {
             if (i % 35 == 0)
-                input[0] = new Intent { move = Forest.Sample(ref seed), attack = i % 3 != 0, teleport = Forest.Sample(ref seed) };
+                input[0] = new Intent { move = Forest.Sample(ref seed), run = i % 3 == 0, jump = i % 70 == 0,
+                    attack = i % 3 != 0, teleport = Forest.Sample(ref seed) };
             Run.Step(a, input);
             otherRunner.Step(b, input);
             Invariants(a);
@@ -163,6 +300,9 @@ static class Checks
         SharedJourney();
         Route();
         ShopAndLoss();
+        RunAndJump();
+        Hurdles();
+        IslandStones();
         Replay();
         SharedInputs();
         IdleRuns();

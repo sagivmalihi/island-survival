@@ -12,11 +12,15 @@ namespace Island.UI
     {
         public readonly VisualElement root;
         public readonly IslandMap mini;
-        readonly VisualElement pad, thumb, attack, hitArea, status, shop, pause, gear, wardrobe, warp;
+        readonly VisualElement pad, thumb, attack, jump, hitArea, status, shop, pause, gear, wardrobe, warp;
         readonly VisualElement toast, respawning, impact, help, behind;
         readonly Stamp bearing;
         readonly Kit kit;
-        readonly Action releaseAttack;
+        readonly Action releaseAttack, releaseJump;
+        readonly Stamp fast;
+        static readonly Color PadEdge = new Color(1, .99f, .90f, .73f);
+        static readonly Color ThumbFill = new Color(1, .97f, .83f, .65f);
+        bool sprinting;
         readonly Stamp[] lives = new Stamp[Rules.Lives];
         readonly Stamp gearIcon;
         readonly Label balance, toastText, counter, cooldown, helpText;
@@ -27,7 +31,7 @@ namespace Island.UI
         float toastClock, impactClock;
         Vector2 panOrigin;
         public Action<Vector2> Move, Look;
-        public Action<bool> Strike, Click;
+        public Action<bool> Strike, Click, Sprint, Jump;
         public Action Pause, Shop, Map, Equip, Wear;
 
         public Hud(Kit kit, Texture2D chart)
@@ -64,15 +68,17 @@ namespace Island.UI
             pause = kit.Round(root, "Pause", 0, 0, 66, Icon.Pause, Teal, () => Pause?.Invoke(), .49f);
             shop = kit.Round(root, "Shop", 0, 0, 82, Icon.Shop, Teal, () => Shop?.Invoke(), .75f);
             pad = Box(root, 0, 0, 208, 208, new Color(.08f, .17f, .21f, .265f), 104, "Move");
-            Edge(pad, 5, new Color(1, .99f, .90f, .73f));
+            Edge(pad, 5, PadEdge);
             for (int i = 0; i < 4; i++)
             {
                 float a = i * Mathf.PI * .5f;
                 var marker = IconAt(pad, Icon.Right, 99 + 77 * Mathf.Cos(a), 99 + 77 * Mathf.Sin(a), 19, new Color(1, 1, 1, .59f));
                 Tilt(marker, 90 * i);
             }
-            thumb = Box(pad, 53, 53, 92, 92, new Color(1, .97f, .83f, .65f), 46, "Thumb");
+            thumb = Box(pad, 53, 53, 92, 92, ThumbFill, 46, "Thumb");
             Edge(thumb, 4, new Color(1, 1, .91f, .87f));
+            fast = IconAt(thumb, Icon.Sprint, 42, 42, 51, Pearl);
+            Show(fast, false);
             PadInput();
 
             attack = Plate(root, "Attack", 0, 0, 150, 150, Sun, 75, 6);
@@ -80,6 +86,9 @@ namespace Island.UI
             Edge(rim, 3, C(0xffc853));
             IconAt(attack, Icon.Star, 75, 74, 105, Pearl);
             releaseAttack = Hit(attack, null, () => Strike?.Invoke(true), () => Strike?.Invoke(false));
+            jump = Plate(root, "Jump", 0, 0, 112, 112, Ocean, 56, 5);
+            IconAt(jump, Icon.Jump, 56, 56, 74, Pearl);
+            releaseJump = Hit(jump, null, () => Jump?.Invoke(true), () => Jump?.Invoke(false));
             gear = kit.Round(root, "Gear", 0, 0, 75, Icon.Sword, Teal, () => Equip?.Invoke(), .72f);
             gearIcon = gear.Q<Stamp>();
             wardrobe = kit.Round(root, "Wardrobe", 0, 0, 72, Icon.Shirt, Teal, () => Wear?.Invoke(), .68f);
@@ -102,6 +111,7 @@ namespace Island.UI
             Pos(mini.root, 26, 23, 182, 182);
             Center(pad, 147, h - 145, 208, 208);
             Center(attack, w - 122, h - 126, 150, 150);
+            Center(jump, w - 122, h - 278, 112, 112);
             Center(gear, w - 256, h - 90, 75, 75);
             Center(wardrobe, w - 348, h - 90, 72, 72);
             Pos(status, w - 425, 20, 317, 74);
@@ -194,8 +204,9 @@ namespace Island.UI
                 impactClock -= dt;
             }
             bool near = me.Alive && other.Alive && distance < 6.3f && me.knockouts == 0;
-            Show(help, me.Alive && (near || (state.tick < Rules.Rate * 5 && me.knockouts == 0)) && !me.hasFox && !me.hasHammer);
-            Set(helpText, kit.TouchUsed ? near ? Hebrew.Hold : Hebrew.Touch : Hebrew.Keys);
+            // Players returning with the fox unlocked still need to see the new controls.
+            Show(help, me.Alive && me.knockouts == 0 && !me.hasHammer && (near || state.tick < Rules.Rate * 5));
+            Set(helpText, kit.TouchUsed ? near ? Hebrew.Hold : Hebrew.TouchRun : near ? Hebrew.Fight : Hebrew.Keys);
         }
 
         void PadInput()
@@ -217,15 +228,28 @@ namespace Island.UI
         }
         void UpdatePad(Vector2 local)
         {
-            var delta = Vector2.ClampMagnitude(local - new Vector2(104, 104), 61);
+            var delta = local - new Vector2(104, 104);
+            // Leave a gap between entering and leaving the sprint zone so a
+            // thumb near the edge doesn't alternate speeds while steering.
+            float threshold = sprinting ? 68 : 82;
+            bool run = delta.sqrMagnitude >= threshold * threshold;
+            if (run != sprinting)
+            {
+                sprinting = run;
+                Edge(pad, 5, run ? C(0xffcf50) : PadEdge);
+                thumb.style.backgroundColor = run ? Sun : ThumbFill;
+                Show(fast, run);
+                Sprint?.Invoke(run);
+            }
             // A thumb resting a few points off-centre should still follow a straight trail.
             // Otherwise the camera follows the tiny angle again on every frame.
             if (Mathf.Abs(delta.x) < .14f * Mathf.Abs(delta.y))
                 delta.x = 0;
             if (Mathf.Abs(delta.y) < .14f * Mathf.Abs(delta.x))
                 delta.y = 0;
-            thumb.style.translate = new Translate(delta.x, delta.y, 0);
-            Move?.Invoke(delta.sqrMagnitude < 30 ? default : new Vector2(delta.x, -delta.y) / 61);
+            var offset = Vector2.ClampMagnitude(delta, run ? 77 : 61);
+            thumb.style.translate = new Translate(offset.x, offset.y, 0);
+            Move?.Invoke(delta.sqrMagnitude < 30 ? default : Vector2.ClampMagnitude(new Vector2(delta.x, -delta.y) / 61, 1));
         }
         void ReleaseStick(int id)
         {
@@ -277,6 +301,7 @@ namespace Island.UI
             ReleaseStick(stickId);
             ReleasePan(panId);
             releaseAttack();
+            releaseJump();
             Strike?.Invoke(false);
         }
 

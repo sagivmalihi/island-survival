@@ -35,6 +35,8 @@ namespace Island.Art
             sounds[Cue.Swap] = Bell("Costume", .35f, 659, 880);
             sounds[Cue.Magic] = Bell("Crystal", 1.1f, 587, 740, 880, 1174, 1480);
             sounds[Cue.Arrive] = Bell("Ripple", .7f, 1046, 784, 1174);
+            sounds[Cue.Jump] = Pop("Hop", .20f, 180, 670);
+            sounds[Cue.Land] = Pop("Landing", .12f, 159, 61);
             sounds[Cue.Purchase] = Bell("Shop", .7f, 523, 659, 784, 1046);
             sounds[Cue.Upgrade] = Bell("Found", .53f, 523, 784, 986);
         }
@@ -63,6 +65,8 @@ namespace Island.Art
             float strength = effect.slot == 0 ? 1 : .61f * Mathf.InverseLerp(20, 3, distance);
             if (effect.cue == Cue.Swing)
                 strength *= .34f;
+            if (effect.cue == Cue.Jump || effect.cue == Cue.Land)
+                strength *= .5f;
             if (strength > .01f)
                 cues.PlayOneShot(sound, strength);
         }

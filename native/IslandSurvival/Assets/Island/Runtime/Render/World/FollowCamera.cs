@@ -40,7 +40,7 @@ namespace Island.World
             freeTime = 1.6f;
         }
 
-        public void Follow(Vector3 position, float facing, bool walking, float dt, float proximity)
+        public void Follow(Vector3 position, float lift, float sprint, float facing, bool walking, float dt, float proximity)
         {
             freeTime -= dt;
             if (walking && freeTime <= 0)
@@ -51,11 +51,12 @@ namespace Island.World
                 Yaw = Mathf.MoveTowardsAngle(Yaw, facing, dt * turn);
                 tilt = Mathf.Lerp(tilt, 11, 1 - Mathf.Exp(-dt * 2.2f));
             }
-            // Smooth the ground and shoulder motion without lagging behind a jump across the map.
-            if ((position - focus).sqrMagnitude > 9)
-                focus = position;
-            focus = Vector3.Lerp(focus, position, 1 - Mathf.Exp(-dt * 18));
-            Camera.fieldOfView = 50;
+            // Keep the horizon steady enough to read the jump and its landing.
+            var target = position - Vector3.up * (.8f * lift);
+            if ((target - focus).sqrMagnitude > 9)
+                focus = target;
+            focus = Vector3.Lerp(focus, target, 1 - Mathf.Exp(-dt * 18));
+            Camera.fieldOfView = 50 + 4 * sprint;
             encounter = Mathf.MoveTowards(encounter, Mathf.InverseLerp(5.3f, 1.3f, proximity), 2.7f * dt);
             var rotation = Quaternion.Euler(tilt + 12 * encounter, Yaw, 0);
             Vector3 eye = focus + Vector3.up * 1.43f - rotation * Vector3.forward * (5.35f + .45f * encounter)

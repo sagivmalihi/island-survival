@@ -69,11 +69,13 @@ namespace Island.World
                 Point where = snap ? c.position : previous[i] + delta * alpha;
                 actors[i].Wear(c.outfit);
                 float speed = snap ? 0 : delta.Length * Rules.Rate / Rules.Speed;
-                actors[i].Show(At(where), Yaw(c.facing), speed, c.Alive, dt, c.protection);
+                float jumpTick = c.jumpTick > 0 ? c.jumpTick - 1 + alpha : 0;
+                actors[i].Show(At(where), Yaw(c.facing), speed, c.Alive, dt, c.protection, jumpTick);
                 effects.Step(i, c, speed, dt);
             }
             var player = state.players[0];
-            camera.Follow(actors[0].Position, Yaw(player.facing), (previous[0] - player.position).LengthSquared > .0004f, dt,
+            camera.Follow(actors[0].Position, actors[0].Lift, actors[0].Sprint, Yaw(player.facing),
+                (previous[0] - player.position).LengthSquared > .0004f, dt,
                 state.players[1].Alive ? (state.players[0].position - state.players[1].position).Length : 100);
             cover.ClearView(camera.Camera.transform.position, actors[0].Position);
             treasure.Present(state.pickups, Time, camera.Camera, false);

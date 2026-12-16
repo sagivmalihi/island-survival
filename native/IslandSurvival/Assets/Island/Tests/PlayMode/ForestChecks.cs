@@ -109,6 +109,9 @@ namespace Island.Tests
             for (int i = 0; i < 40 && game.State.tick < 4; i++)
                 yield return null;
             Assert.That(game.Player.position.z, Is.GreaterThan(start.z));
+            // The menu can open between a touch and the next simulation tick.
+            game.Hud.Sprint(true);
+            game.Hud.Jump(true);
             game.Hud.Pause();
             var position = game.Player.position;
             int tick = game.State.tick;
@@ -120,6 +123,36 @@ namespace Island.Tests
                 yield return null;
             Assert.That(game.State.tick, Is.GreaterThan(tick));
             Assert.That(game.Player.position.z, Is.EqualTo(position.z));
+            Assert.That(game.Player.jumpTick, Is.Zero);
+            Assert.That(game.Player.jumpHeld, Is.False);
+            tick = game.State.tick;
+            game.Hud.Move(Vector2.up);
+            for (int i = 0; i < 40 && game.Player.position.z == position.z; i++)
+                yield return null;
+            float speed = (game.Player.position.z - position.z) * Rules.Rate / (game.State.tick - tick);
+            Assert.That(game.Player.position.z, Is.GreaterThan(position.z));
+            Assert.That(speed, Is.EqualTo(Rules.Speed).Within(.01f));
+        }
+
+        [Test]
+        public void TheJumpLiftsBothCostumesAndLeavesTheShadowOnTheTrail()
+        {
+            var actor = game.View.actors[0];
+            var shadow = actor.root.Find("Soft shadow");
+            var knee = actor.skin.bones.Single(b => b.name == "ShinL");
+            foreach (var costume in new[] { Outfit.Dragon, Outfit.Fox })
+            {
+                actor.Wear(costume);
+                for (int tick = 0; tick <= Rules.JumpTicks; tick++)
+                {
+                    actor.Show(Vector3.zero, 0, 0, true, 1f / Rules.Rate, jumpTick: tick);
+                    Assert.That(actor.Position.y, Is.EqualTo(Rules.Elevation(tick)).Within(.001f));
+                    Assert.That(shadow.position.y, Is.EqualTo(.026f).Within(.001f));
+                    if (tick == Rules.JumpTicks / 2)
+                        Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.GreaterThan(70));
+                }
+                Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.LessThan(5), "straighten on landing");
+            }
         }
 
         [Test]

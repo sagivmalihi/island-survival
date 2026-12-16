@@ -10,10 +10,11 @@ namespace Island.Input
     {
         public Vector2 stick;
         public Vector2 look;
+        public bool stickRun;
         Vector2 motion;
-        bool Attacking => button || click || space;
-        bool button, click, space, latched;
-        public bool escape, map, shop, accept;
+        bool button, click, attackKey, latched;
+        bool jumpButton, jumpKey, run;
+        public bool escape, map, shop, accept, keyboardUsed;
         Intent once;
 
         public void Attack(bool pressed)
@@ -28,24 +29,38 @@ namespace Island.Input
             latched |= pressed;
         }
 
+        public void Jump(bool pressed)
+        {
+            jumpButton = pressed;
+            once.jump |= pressed;
+        }
+
         public void Read(bool playing, Gear current, Outfit outfit, bool canChange)
         {
             var keys = Keyboard.current;
+            keyboardUsed = keys != null && keys.anyKey.wasPressedThisFrame;
             escape = keys != null && keys.escapeKey.wasPressedThisFrame;
             map = keys != null && keys.mKey.wasPressedThisFrame;
             shop = keys != null && keys.bKey.wasPressedThisFrame;
             accept = keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame);
             motion = stick;
+            run = stickRun;
+            attackKey = jumpKey = false;
             if (!playing || keys == null)
                 return;
-            space = keys.spaceKey.isPressed;
-            latched |= keys.spaceKey.wasPressedThisFrame;
+            attackKey = keys.fKey.isPressed;
+            latched |= keys.fKey.wasPressedThisFrame;
+            jumpKey = keys.spaceKey.isPressed;
+            once.jump |= keys.spaceKey.wasPressedThisFrame;
             int x = (keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1 : 0) -
                 (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1 : 0);
             int y = (keys.wKey.isPressed || keys.upArrowKey.isPressed ? 1 : 0) -
                 (keys.sKey.isPressed || keys.downArrowKey.isPressed ? 1 : 0);
             if (x != 0 || y != 0)
+            {
                 motion = new Vector2(x, y).normalized;
+                run = keys.shiftKey.isPressed;
+            }
             if (keys.digit1Key.wasPressedThisFrame || keys.numpad1Key.wasPressedThisFrame)
                 Equip(Gear.Sword);
             if (keys.digit2Key.wasPressedThisFrame || keys.numpad2Key.wasPressedThisFrame)
@@ -59,13 +74,15 @@ namespace Island.Input
         public void Buy(Item value) => once.buy = value;
         public void Equip(Gear value) => once.equip = value;
         public void Wear(Outfit value) => once.wear = value;
-        public void Jump(Point at) => once.teleport = at;
+        public void Warp(Point at) => once.teleport = at;
 
         public Intent Take(float yaw, Character self, Character rival)
         {
             var forward = new Point(Mathf.Sin(yaw * Mathf.Deg2Rad), Mathf.Cos(yaw * Mathf.Deg2Rad));
             Intent result = once;
-            result.attack = latched || Attacking;
+            result.attack = latched || button || click || attackKey;
+            result.jump |= jumpButton || jumpKey;
+            result.run = run && motion.sqrMagnitude > 0;
             result.move = forward * motion.y + forward.Right * motion.x;
             // A child can let go of the stick and hold the star to turn to a nearby fox.
             // Use an ordinary short move like the NPC does. Never steer against an escape.
@@ -91,7 +108,8 @@ namespace Island.Input
         public void Cancel()
         {
             stick = motion = look = default;
-            latched = button = click = space = false;
+            latched = button = click = attackKey = false;
+            jumpButton = jumpKey = stickRun = run = false;
             once = default;
         }
     }

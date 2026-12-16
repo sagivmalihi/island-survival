@@ -8,7 +8,7 @@ namespace Island.UI
     {
         Coin, Heart, EmptyHeart, Star, Diamond, Left, Right, Play, Pause, Close,
         Camera, Shop, Fox, Shirt, Speaker, Mute, Person, Robot, Home, Check,
-        Sword, Hammer, Lock, Spark, Keys, Target, Leaf
+        Sword, Hammer, Lock, Spark, Keys, Target, Leaf, Jump, Sprint
     }
 
     // Vector art uses the same 100 by 100 view box for every target.
@@ -160,6 +160,25 @@ namespace Island.UI
                 case Icon.Pause:
                     Block(19, 13, 22, 74, 9, ink);
                     Block(59, 13, 22, 74, 9, ink);
+                    break;
+                case Icon.Jump:
+                    Block(17, 81, 66, 11, 5, gold);
+                    Begin(50, 62);
+                    Line(50, 16);
+                    Stroke(ink, 17);
+                    Begin(18, 45);
+                    Line(50, 13);
+                    Line(82, 45);
+                    Stroke(ink, 16);
+                    break;
+                case Icon.Sprint:
+                    for (int i = 0; i < 2; i++)
+                    {
+                        Begin(18, 43 + 36 * i);
+                        Line(50, 17 + 36 * i);
+                        Line(82, 43 + 36 * i);
+                        Stroke(ink, 16);
+                    }
                     break;
                 case Icon.Close:
                     Begin(22, 22);

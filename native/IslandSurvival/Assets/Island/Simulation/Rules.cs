@@ -6,10 +6,15 @@ namespace Island.Simulation
     public static class Rules
     {
         public const int Rate = 30, FullHp = 100, Lives = 3;
-        public const float Speed = 4.5f, Body = 0.45f, PickupRadius = 0.9f;
+        public const float Speed = 4.5f, RunSpeed = 7.2f, Body = 0.45f, PickupRadius = 0.9f;
+        public const int JumpTicks = 20, JumpBuffer = 4;
+        public const float JumpApex = 1.35f;
         public const int Protection = Rate * 2, Respawn = Rate * 3, Replacement = Rate * 5;
         public const int WarpDelay = Rate * 8, Stun = 6, SwitchDelay = 6, Reward = 5;
         public const int LifeCost = 40, FoxCost = 30, HammerCost = 15;
+
+        // Identical arc for both costumes. Rendering can sample fractional ticks.
+        public static float Elevation(float tick) => 4 * JumpApex * tick * (JumpTicks - tick) / (JumpTicks * JumpTicks);
 
         public static int Cost(Item item) => item switch
         {
@@ -84,7 +89,7 @@ namespace Island.Simulation
             for (int i = 0; i < count; i++)
                 commands[i] = (i < intents.Length ? intents[i] : null) ?? brain.Decide(state, i);
             for (int i = 0; i < count; i++)
-                canAct[i] = Move(state, state.players[i], commands[i]);
+                canAct[i] = Move(state, i, state.players[i], commands[i]);
             Separate(state);
             for (int i = 0; i < count; i++)
             {
@@ -134,8 +139,8 @@ namespace Island.Simulation
                         continue;
                     var normal = delta.LengthSquared < 1e-8f ? a.facing : delta.Unit;
                     Point split = normal * (overlap * 0.5f);
-                    a.position = Forest.Resolve(state.obstacles, a.position - split);
-                    b.position = Forest.Resolve(state.obstacles, b.position + split);
+                    a.position = Forest.Resolve(state.obstacles, a.position - split, elevation: a.Elevation);
+                    b.position = Forest.Resolve(state.obstacles, b.position + split, elevation: b.Elevation);
                 }
         }
 
@@ -165,29 +170,57 @@ namespace Island.Simulation
             Emit(i, c, Cue.Spawn);
         }
 
-        static bool Move(GameState state, Character c, Intent intent)
+        void AdvanceJump(int i, Character c, bool pressed)
         {
+            // One jump per press. Remember an early tap for the last four ticks
+            // of the arc, including the landing tick itself.
+            if (pressed)
+                c.jumpBuffer = Rules.JumpBuffer + 1;
+            if (c.jumpTick > 0 && c.jumpTick < Rules.JumpTicks)
+                c.jumpTick++;
+            else if (c.jumpBuffer > 0 && c.stun == 0)
+            {
+                c.jumpTick = 1;
+                c.jumpBuffer = 0;
+                Emit(i, c, Cue.Jump);
+            }
+            else
+                c.jumpTick = 0;
+            if (c.jumpBuffer > 0)
+                c.jumpBuffer--;
+        }
+
+        bool Move(GameState state, int i, Character c, Intent intent)
+        {
+            bool pressed = intent.jump && !c.jumpHeld;
+            c.jumpHeld = intent.jump;
             if (c.teleportCooldown > 0)
                 c.teleportCooldown--;
             if (!c.Alive)
                 return false;
             if (c.cooldown > 0)
                 c.cooldown--;
-            if (c.stun > 0)
+            AdvanceJump(i, c, pressed);
+            bool active = c.stun == 0;
+            Point step;
+            if (!active)
             {
-                c.position = Forest.Resolve(state.obstacles, c.position + c.slide);
+                step = c.slide;
                 if (--c.stun == 0)
                     c.slide = default;
-                return false;
             }
-            var motion = intent.move.IsFinite ? intent.move.Limit(1) : default;
-            if (motion.LengthSquared > 0)
+            else
             {
+                var motion = intent.move.IsFinite ? intent.move.Limit(1) : default;
                 if (motion.LengthSquared > 0.05f * 0.05f)
                     c.facing = motion.Unit;
-                c.position = Forest.Resolve(state.obstacles, c.position + motion * (Rules.Speed / Rules.Rate));
+                step = motion * ((intent.run ? Rules.RunSpeed : Rules.Speed) / Rules.Rate);
             }
-            return true;
+            if (step.LengthSquared > 0 || c.jumpTick > 0)
+                c.position = Forest.Resolve(state.obstacles, c.position + step, elevation: c.Elevation);
+            if (c.jumpTick == Rules.JumpTicks)
+                Emit(i, c, Cue.Land);
+            return active;
         }
 
         void GainHammer(int i, Character c)
@@ -237,8 +270,9 @@ namespace Island.Simulation
             }
             if (intent.teleport is Point p && p.IsFinite && c.hasTeleport && c.teleportCooldown == 0)
             {
-                Emit(i, c, Cue.Jump);
+                Emit(i, c, Cue.Warp);
                 c.position = Forest.Resolve(state.obstacles, p);
+                c.jumpTick = c.jumpBuffer = 0;
                 c.stun = 0;
                 c.slide = default;
                 c.teleportCooldown = Rules.WarpDelay;
@@ -273,6 +307,9 @@ namespace Island.Simulation
             target.lives--;
             target.respawn = Rules.Respawn + (target.npc && target.lives == 0 ? Rules.Replacement : 0);
             target.stun = target.protection = 0;
+            if (target.Elevation > 0)
+                target.position = Forest.Resolve(state.obstacles, target.position);
+            target.jumpTick = target.jumpBuffer = 0;
             target.slide = default;
             Emit(to, target, Cue.Poof);
             attacker.coins += Rules.Reward;

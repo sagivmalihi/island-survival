@@ -21,23 +21,29 @@ Enter a name, use the little keyboard for Hebrew, or go straight to **מתחיל
 Drag the character to turn it. The arrows show both costumes. Start as the dragon and unlock the fox
 for 30 coins.
 
-| Action           | Mac                                 | Touch                            |
-| ---------------- | ----------------------------------- | -------------------------------- |
-| Start            | Enter or click the orange button    | Tap the orange button            |
-| Move             | Arrow keys or WASD                  | Drag the left stick              |
-| Look around      | Drag with the right mouse button    | Drag outside the buttons         |
-| Attack           | Hold Space or the left mouse button | Hold the star                    |
-| Map              | M, then click a point               | Tap the corner map, then a point |
-| Shop             | B                                   | Tap the shop                     |
-| Change equipment | Q or E, or select with 1 and 2      | Tap the equipment icon           |
-| Change costume   | C                                   | Tap the shirt                    |
-| Pause or go back | Escape                              | Tap pause or close               |
+| Action           | Mac                              | Touch                            |
+| ---------------- | -------------------------------- | -------------------------------- |
+| Start            | Enter or click the orange button | Tap the orange button            |
+| Walk             | Arrow keys or WASD               | Drag the left stick              |
+| Run              | Hold Shift while moving          | Drag to the outer ring           |
+| Jump             | Press Space                      | Tap the blue up arrow            |
+| Look around      | Drag with the right mouse button | Drag outside the buttons         |
+| Attack           | Hold F or the left mouse button  | Hold the star                    |
+| Map              | M, then click a point            | Tap the corner map, then a point |
+| Shop             | B                                | Tap the shop                     |
+| Change equipment | Q or E, or select with 1 and 2   | Tap the equipment icon           |
+| Change costume   | C                                | Tap the shirt                    |
+| Pause or go back | Escape                           | Tap pause or close               |
 
 ### A first run
 
-Follow the gold stars over the bridge. Hold the star as the fox approaches. A knock-out adds five
-coins. Keep going to find the blue crystal. Open the map and choose a place on a trail. After a jump,
-wait eight seconds of play before jumping again. Keep collecting coins. The shop sells a hammer for
+Follow the gold stars over the bridge. Run and jump to clear low rocks. On touch, the stick turns
+orange when you run. Keep one thumb there and tap the blue arrow with the other. Each press gives
+one jump. You can steer in the air and tap again just before landing for another jump.
+
+Hold the star as the fox approaches. A knock-out adds five coins. Keep going to find the blue
+crystal. Open the map and choose a place on a trail. The crystal needs eight seconds of play
+before another teleport. Keep collecting coins. The shop sells a hammer for
 15, the fox for 30 and a replacement heart for 40 when one is missing.
 
 There is no finish line. Lose all three hearts to see the score. Restart with three hearts, the
@@ -141,6 +147,9 @@ the regular player.
 
 The map captures `11b-left.png` and `11c-right.png` use deliberately exaggerated landscape insets.
 Look for a fully shaded background and an unobstructed map moving away from each inset.
+Check `28b-keyboard-controls.png` for readable Hebrew with English key names. In
+`28c-sprint-jump.png` and `32-fox-jump.png`, look for both costumes off the ground with bent
+knees, the badge above the head and the shadow on the trail.
 
 ## Code and art
 

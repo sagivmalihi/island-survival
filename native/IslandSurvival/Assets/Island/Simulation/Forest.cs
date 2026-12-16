@@ -99,17 +99,25 @@ namespace Island.Simulation
             return true;
         }
 
-        public static bool Open(Obstacle[] obstacles, Point point, float radius)
+        // Rounded stones narrow toward the top. Restore clearance gradually on the
+        // way down, even if the player lets go of the stick directly above a rock.
+        static float Gap(Obstacle o, float radius, float elevation) =>
+            o.kind == ObstacleKind.Stone ? Math.Max(0, o.radius + radius - 1.15f * elevation) : o.radius + radius;
+
+        public static bool Open(Obstacle[] obstacles, Point point, float radius, float elevation = 0)
         {
             if (point.LengthSquared > (Radius - radius) * (Radius - radius))
                 return false;
             foreach (var o in obstacles)
-                if ((o.at - point).LengthSquared < (o.radius + radius) * (o.radius + radius))
+            {
+                float gap = Gap(o, radius, elevation);
+                if ((o.at - point).LengthSquared < gap * gap)
                     return false;
+            }
             return true;
         }
 
-        public static Point Resolve(Obstacle[] obstacles, Point point, float radius = Rules.Body)
+        public static Point Resolve(Obstacle[] obstacles, Point point, float radius = Rules.Body, float elevation = 0)
         {
             for (int i = 0; i < 8; i++)
             {
@@ -118,7 +126,7 @@ namespace Island.Simulation
                 foreach (var o in obstacles)
                 {
                     var offset = point - o.at;
-                    float gap = radius + o.radius;
+                    float gap = Gap(o, radius, elevation);
                     if (offset.LengthSquared >= gap * gap)
                         continue;
                     Point away = offset.LengthSquared < 1e-8f ? new Point(1, 0) : offset.Unit;
@@ -133,7 +141,7 @@ namespace Island.Simulation
                 foreach (var direction in Directions)
                 {
                     Point candidate = point + direction * (i * 0.12f);
-                    if (Open(obstacles, candidate, radius))
+                    if (Open(obstacles, candidate, radius, elevation))
                         return candidate;
                 }
             return Start;

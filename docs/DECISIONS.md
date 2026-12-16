@@ -298,3 +298,8 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   Keep controls inside the safe area. Recheck the insets when turning the tablet even if its
   pixel dimensions stay the same. An active camera preview closes on focus loss. A system
   permission prompt can take focus before the preview starts.
+- **2026-12-16 · Running and jumping in the native forest.** Hold Shift or drag the stick to the
+  rim to run at 7.2 m/s. The inner range still reaches 4.5 m/s. Space or the blue arrow jumps,
+  and F, left click or the star attacks. Both costumes can steer through the same 20-tick arc,
+  clear low stones and tap again in the last four ticks to jump on landing. Holding the button
+  gives a single jump. Trees and bridge rails stay solid. Map teleport starts on the ground.

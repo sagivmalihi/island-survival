@@ -114,12 +114,26 @@ namespace Island.Art
                     Stars(at, 8, Kind.Star, .87f);
                     break;
                 case Cue.Arrive:
-                case Cue.Jump:
+                case Cue.Warp:
                 case Cue.Magic:
                 case Cue.Spawn:
                     Stars(at, 16, Kind.Glass, 1.12f);
                     for (int i = 0; i < 3; i++)
                         Emit(Kind.Ring, at - Vector3.up * .56f, Vector3.up * (i + 1) * 1.1f, 0, .61f + i * .075f, 1.06f - i * .19f);
+                    break;
+                case Cue.Jump:
+                case Cue.Land:
+                    var foot = Surface.At(effect.at, .07f);
+                    bool wet = foot.y < Surface.SeaLevel + .07f;
+                    if (wet)
+                        foot.y = Surface.SeaLevel + .057f;
+                    int count = effect.cue == Cue.Land ? 8 : 4;
+                    for (int i = 0; i < count; i++)
+                    {
+                        var outwards = rng.Circle(1);
+                        Emit(wet ? Kind.Puff : Kind.Dust, foot + outwards * .2f, outwards * rng.Range(.7f, 1.7f) +
+                            Vector3.up * rng.Range(.35f, 1.1f), 2.2f, .32f, rng.Range(.055f, .12f));
+                    }
                     break;
             }
         }
@@ -133,7 +147,7 @@ namespace Island.Art
 
         public void Step(int slot, Character c, float speed, float dt)
         {
-            if (!c.Alive || speed < .27f || c.stun > 0)
+            if (!c.Alive || speed < .27f || c.stun > 0 || c.jumpTick > 0)
                 return;
             feet[slot] -= dt * speed;
             if (feet[slot] > 0)

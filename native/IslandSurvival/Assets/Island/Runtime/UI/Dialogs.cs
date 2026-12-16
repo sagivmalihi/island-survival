@@ -109,14 +109,15 @@ namespace Island.UI
 
         void Pause(bool sound)
         {
-            Window(Hebrew.Pause, 585, 510);
+            Window(Hebrew.Pause, 585, 550);
             var audio = kit.Round(window, "Sound", 53, 48, 63, Icon.Speaker, Ocean, () => Mute?.Invoke());
             speaker = audio.Q<Stamp>();
             SetSound(sound);
-            kit.Text(window, kit.TouchUsed ? Hebrew.Touch : Hebrew.Keys, 292, 155, 558, 50, kit.TouchUsed ? 25 : 28, Ink);
-            kit.Text(window, kit.TouchUsed ? Hebrew.Aim : Hebrew.MouseLook, 292, 204, 555, 48, 26, Ink, false);
-            kit.Button(window, "Resume", 292, 298, 398, 82, Hebrew.Resume, Sun, () => Back?.Invoke(), 39, Icon.Play);
-            kit.Button(window, "Leave", 292, 407, 398, 76, Hebrew.Home, Teal, () => Navigate?.Invoke(Page.Confirm), 31, Icon.Home);
+            kit.Text(window, kit.TouchUsed ? Hebrew.TouchRun : Hebrew.Keys, 292, 147, 558, 50, kit.TouchUsed ? 25 : 28, Ink);
+            kit.Text(window, kit.TouchUsed ? Hebrew.Hold : Hebrew.Fight, 292, 194, 555, 48, 26, Ink);
+            kit.Text(window, kit.TouchUsed ? Hebrew.Aim : Hebrew.MouseLook, 292, 241, 555, 48, 26, Ink, false);
+            kit.Button(window, "Resume", 292, 338, 398, 82, Hebrew.Resume, Sun, () => Back?.Invoke(), 39, Icon.Play);
+            kit.Button(window, "Leave", 292, 447, 398, 76, Hebrew.Home, Teal, () => Navigate?.Invoke(Page.Confirm), 31, Icon.Home);
         }
 
         public void SetSound(bool sound) => speaker?.Change(sound ? Icon.Speaker : Icon.Mute);
