@@ -4,6 +4,13 @@ Shader "Island/Hero"
     {
         _Flash("Impact", Range(0,1)) = 0
         _Protection("Protected outline", Range(0,1)) = 0
+        _DyeCoat("Coat", Vector) = (0,0,0,0)
+        _DyeBelly("Markings", Vector) = (0,0,0,0)
+        _DyeTrim("Trim", Vector) = (0,0,0,0)
+        _DyeEyes("Iris", Vector) = (0,0,0,0)
+        _Mark("Pattern color", Vector) = (1,1,1,1)
+        _Pattern("Pattern", Float) = 0
+        _Offset("Origin", Float) = 0
     }
     SubShader
     {
@@ -12,8 +19,10 @@ Shader "Island/Hero"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "IslandLight.hlsl"
+        #include "ReefCaustics.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            half _Flash, _Protection;
+            half4 _DyeCoat, _DyeBelly, _DyeTrim, _DyeEyes, _Mark;
+            half _Flash, _Protection, _Pattern, _Offset;
         CBUFFER_END
 
         struct Attributes
@@ -29,7 +38,7 @@ Shader "Island/Hero"
             float3 world : TEXCOORD0;
             half3 normal : TEXCOORD1;
             half3 dye : COLOR;
-            float3 cloth : TEXCOORD2;
+            float4 cloth : TEXCOORD2;
         };
 
         Varyings Vert(Attributes a)
@@ -40,8 +49,15 @@ Shader "Island/Hero"
             o.normal = TransformObjectToWorldNormal(a.normalOS);
             // The GLBs supply linear color and contact shading. All vertices of
             // a triangle use the same U tile, including along each curved seam.
-            o.dye = a.color;
-            o.cloth = float3((frac(a.uv.x) - .125) / .75, a.uv.y, floor(a.uv.x));
+            float region = floor(a.uv.x / 8);
+            float kind = floor(a.uv.x) - region * 8;
+            half4 dye = region == 1 ? _DyeCoat : region == 2 ? _DyeBelly :
+                        region == 3 ? _DyeTrim : region == 4 ? _DyeEyes : half4(0,0,0,0);
+            // Retain the baked gradients, deep occlusion and light around the iris.
+            half peak = max(a.color.r, max(a.color.g, a.color.b));
+            half shade = saturate(pow(saturate(peak), region == 4 ? .84 : .55) * 1.23);
+            o.dye = lerp(a.color, dye.rgb * shade, dye.a);
+            o.cloth = float4((frac(a.uv.x) - .125) / .75, a.uv.y, kind, region);
             return o;
         }
         ENDHLSL
@@ -87,6 +103,57 @@ Shader "Island/Hero"
                 return 1;
             }
 
+            // The local panel coordinates follow the rig. The pattern cannot
+            // drift through the face as the character turns, blinks or swims.
+            half3 PrintCloth(half3 dye, float2 uv)
+            {
+                float2 q = uv * float2(13, 6);
+                float2 pixel = fwidth(q);
+                float coverage = 1 - smoothstep(.35, 1.1, max(pixel.x, pixel.y));
+                q.x += _Offset + frac(floor(q.y) * .5);
+                float2 cell = frac(q) - .5;
+                float2 id = floor(q);
+                float seed = frac(52.982 * frac(dot(id, float2(.06711, .00584))));
+                float d = length(cell);
+                float edge = .038 + .28 * length(pixel);
+                half3 ink = _Mark.rgb;
+                float shape;
+                if (_Pattern == 1)
+                {
+                    float w = uv.y * 6 + sin(uv.x * TWO_PI * 3 + _Offset) * .33;
+                    shape = abs(frac(w) - .5) - .16;
+                }
+                else if (_Pattern == 2)
+                    shape = d - (.18 + seed * .15);
+                else if (_Pattern == 4)
+                {
+                    cell.x = abs(cell.x);
+                    float heart = length(cell - float2(.147,.087)) - .176;
+                    shape = min(heart, max((cell.x - cell.y) * .707 - .221, cell.y - .075));
+                }
+                else if (_Pattern == 6)
+                    shape = d - .36 + .102 * cos(atan2(cell.y, cell.x + .0001) * 5);
+                else if (_Pattern == 7)
+                    shape = abs(cell.y - .37 + .76 * cell.x * cell.x) - .043;
+                else
+                {
+                    float angle = atan2(cell.x, cell.y + .0001) * (5 / TWO_PI);
+                    float sector = abs(frac(angle + .5) - .5) * (TWO_PI / 5);
+                    shape = d * (cos(sector) + 2.06 * sin(sector)) - .36;
+                }
+                if (_Pattern == 5 || _Pattern == 6)
+                {
+                    float angle = uv.y * 5 + .43 * sin(TWO_PI * uv.x + _Offset);
+                    half3 tone = .5 + .5 * cos(angle + float3(0, 4.18879, 2.0944));
+                    if (_Pattern == 5)
+                        return (.063 + tone * tone * .93) * (.43 + .66 * max(dye.b,max(dye.r,dye.g)));
+                    dye = lerp(half3(.008,.013,.092), half3(.42,.073,.72), tone.b * tone.b);
+                    shape += .25 * seed;
+                }
+                return lerp(dye, ink * (.56 + .44 * max(dye.b, max(dye.r,dye.g))),
+                    .91 * coverage * (1 - smoothstep(-edge, edge, shape)));
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 delta = _WorldSpaceCameraPos - i.world;
@@ -96,7 +163,10 @@ Shader "Island/Hero"
                 half3 l = sun.direction;
                 half shaft = sun.shadowAttenuation;
                 float kind = round(i.cloth.z);
-                half3 pigment = i.dye * Grain(i.cloth.xy, kind);
+                half3 pigment = i.dye;
+                if (_Pattern > .5 && round(i.cloth.w) == 1)
+                    pigment = PrintCloth(pigment, i.cloth.xy);
+                pigment *= Grain(i.cloth.xy, kind);
                 half facing = saturate(dot(n, v));
                 half sky = saturate(.5 + .5 * n.y);
                 half glow = pow(1 - facing, 2.75);
@@ -150,6 +220,11 @@ Shader "Island/Hero"
                 half shimmer = saturate(.048 + glow * .92 + .126 * (1-facing));
                 lit += _Protection * shimmer * half3(1,.816,.306);
                 lit = lerp(lit, half3(1,.914,.69), _Flash);
+                if (_IslandWorld == 1)
+                {
+                    half beams = ReefCaustic(i.world);
+                    lit *= half3(.87,.98,1.08) + beams * shaft * light * half3(.32,.61,.67);
+                }
                 return half4(IslandFog(lit, i.world),1);
             }
             ENDHLSL

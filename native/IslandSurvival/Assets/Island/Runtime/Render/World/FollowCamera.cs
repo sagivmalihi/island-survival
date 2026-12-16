@@ -7,15 +7,17 @@ namespace Island.World
     public sealed class FollowCamera
     {
         readonly Camera camera;
+        readonly Landscape floor;
         Vector3 focus;
         float tilt = 11;
         float freeTime, encounter;
         public float Yaw { get; private set; }
         public Camera Camera => camera;
 
-        public FollowCamera(Camera camera)
+        public FollowCamera(Camera camera, Landscape floor)
         {
             this.camera = camera;
+            this.floor = floor;
             camera.nearClipPlane = .07f;
             camera.farClipPlane = 130;
             camera.clearFlags = CameraClearFlags.Skybox;
@@ -26,7 +28,7 @@ namespace Island.World
         public void Reset(Character c)
         {
             Yaw = Surface.Yaw(c.facing);
-            focus = At(c.position);
+            focus = floor.At(c.position);
             tilt = 11;
             freeTime = encounter = 0;
         }
@@ -36,7 +38,7 @@ namespace Island.World
             if (delta.sqrMagnitude <= 0)
                 return;
             Yaw = Mathf.Repeat(Yaw + delta.x, 360);
-            tilt = Mathf.Clamp(tilt + delta.y, 2, 42);
+            tilt = Mathf.Clamp(tilt + delta.y, floor.realm == Realm.Forest ? 2 : -12, 42);
             freeTime = 1.6f;
         }
 
@@ -61,17 +63,19 @@ namespace Island.World
             var rotation = Quaternion.Euler(tilt + 12 * encounter, Yaw, 0);
             Vector3 eye = focus + Vector3.up * 1.43f - rotation * Vector3.forward * (5.35f + .45f * encounter)
                 - rotation * Vector3.right * (.98f + .94f * encounter);
-            eye.y = Mathf.Max(eye.y, Ground(Project(eye)) + 1.14f);
+            eye.y = Mathf.Max(eye.y, floor.Ground(Project(eye)) + 1.14f);
             Pose(eye, rotation * Quaternion.Euler(0, 7.1f + 7.8f * encounter, 0), position + Vector3.up * .81f);
         }
 
-        public void Welcome(Vector3 actor, float t)
+        public void Welcome(Vector3 actor, float t, float height, bool studio)
         {
             Camera.fieldOfView = 39;
             var rot = Quaternion.Euler(6.4f, -13 + 1.5f * Mathf.Sin(t * .28f), 0);
-            float shift = .45f * Camera.aspect;
-            Vector3 eye = actor + Vector3.up * .82f + rot * new Vector3(shift, 0, -3.36f);
-            Pose(eye, rot, actor + Vector3.up * .82f);
+            float fit = Mathf.Max(1, height / 1.65f);
+            Vector3 look = actor + Vector3.up * ((studio ? .69f : .82f) * fit);
+            float shift = (studio ? .59f : .45f) * Camera.aspect;
+            Vector3 eye = look + rot * new Vector3(shift, 0, -3.36f) * fit;
+            Pose(eye, rot, look);
         }
 
         public void Pose(Vector3 eye, Quaternion rotation, Vector3 target)

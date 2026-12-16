@@ -22,11 +22,12 @@ namespace Island.Simulation
         public bool IsFinite => !(float.IsNaN(x) || float.IsNaN(z) || float.IsInfinity(x) || float.IsInfinity(z));
     }
 
-    public enum Outfit { Dragon, Fox }
+    public enum Outfit { Dragon, Fox, Cat, Unicorn, Wolf, Axolotl, Robot, Bunny, Panda, Explorer, Capybara, Penguin, Custom }
+    public enum Realm { Forest, Reef, City }
     public enum Gear { Sword, Hammer }
     public enum Item { None, Life, Hammer, Fox }
     public enum PickupKind { Coin, Teleport, Hammer }
-    public enum ObstacleKind { Tree, Stone, Rail, Blossom }
+    public enum ObstacleKind { Tree, Stone, Rail, Blossom, Coral, Building, Pillar }
     public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Warp, Arrive, Jump, Land }
 
     public struct Intent
@@ -59,6 +60,7 @@ namespace Island.Simulation
         public bool jumpHeld;
         public Gear gear;
         public Outfit outfit;
+        public Design design;
         public bool hasHammer, hasFox, hasTeleport;
         public bool Alive => hp > 0;
         public float Elevation => Rules.Elevation(jumpTick);
@@ -95,7 +97,8 @@ namespace Island.Simulation
     [Serializable]
     public sealed class GameState
     {
-        public int version = 2;
+        public int version = 3;
+        public Realm realm;
         public uint rng;
         public int tick;
         public Character[] players;

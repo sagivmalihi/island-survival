@@ -1,3 +1,4 @@
+using System.Collections;
 using Island.Art;
 using Island.Input;
 using Island.Simulation;
@@ -25,10 +26,11 @@ namespace Island
         bool review;
         bool photoFailed;
 
-        public ForestView View { get; private set; }
+        public IslandView View { get; private set; }
         public GameState State { get; private set; }
         public Kit Kit { get; private set; }
         public Welcome Home { get; private set; }
+        public Studio Studio { get; private set; }
         public Hud Hud { get; private set; }
         public Dialogs Dialogs { get; private set; }
         public Page ScreenPage { get; private set; }
@@ -49,36 +51,70 @@ namespace Island
 #endif
             profile = new LocalProfile(review);
             portrait = new BadgeCamera(this, review);
-            State = Rules.Start(Hebrew.DefaultName, 72, profile.Fox, profile.Look);
-            View = new ForestView(transform, GetComponentInChildren<Camera>(), State);
+            State = Rules.Start(Hebrew.DefaultName, 72, profile.Fox, profile.Look, design: profile.Latest);
+            View = new IslandView(transform, GetComponentInChildren<Camera>(), State);
             chart = IslandMap.Chart(State);
             Kit = new Kit(gameObject);
             Home = new Welcome(Kit);
+            Studio = new Studio(Kit, DesignPrompt.MaxLength);
             Hud = new Hud(Kit, chart);
             Dialogs = new Dialogs(Kit, chart);
-            Kit.Layout = (w, h) => { Home.Layout(w, h); Hud.Layout(w, h); Dialogs.Layout(w, h); };
+            Kit.Layout = (w, h) => { Home.Layout(w, h); Studio.Layout(w, h); Hud.Layout(w, h); Dialogs.Layout(w, h); };
             sound = new Soundscape(gameObject, review);
             sound.Enabled(profile.Sound);
             Kit.Feedback = sound.Tap;
             Wire();
-            Home.Profile(profile.Name, profile.Look, profile.Fox);
+            Home.Profile(profile.Name, profile.Look, profile.Fox, profile.Latest.Valid);
             Home.SetSound(profile.Sound);
             ApplyPhoto();
             Navigate(Page.Home);
-            View.Welcome(State, Home.Selected, 0, 0);
+            View.Welcome(State, Home.Selected, 0, 0, profile.Latest);
 #if ISLAND_REVIEW
-            if (!IslandPhotography.TryStart(this))
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-islandFree") < 0 &&
+                !IslandPhotography.TryStart(this))
                 StartCoroutine(new ReviewRoute(this).Run());
 #endif
         }
 
         void Wire()
         {
-            Home.Begin = Play;
+            Home.Begin = () => Navigate(Page.Worlds);
+            Home.Browse = () => Navigate(Page.Cast);
+            Home.Create = () => Navigate(Page.Studio);
+            Studio.Back = Back;
+            Studio.Keyboard = () => Navigate(Page.PromptKeys);
+            Studio.Describe = (line, variant) =>
+            {
+                Outfit body = Home.Selected == Outfit.Custom ? profile.Latest.body : Home.Wearable;
+                DesignPrompt.TryCreate(line, body, variant, out var draft, out bool named, Studio.Original);
+                if (draft.Valid && !Studio.Preview.Equals(draft))
+                    View.actors[0].React(Cue.Swap, Gear.Sword);
+                Studio.Present(draft, named);
+            };
+            Studio.Keep = d =>
+            {
+                profile.Keep(d);
+                profile.Store(Home.field.value, Outfit.Custom, profile.Fox);
+                Home.Profile(profile.Name, profile.Look, profile.Fox, true);
+                State = Rules.Start(Home.PlayerName, 72, profile.Fox, profile.Look, State.realm, profile.Latest);
+                Navigate(Page.Home);
+            };
+            Dialogs.SetPrompt = line =>
+            {
+                Navigate(Page.Studio);
+                Studio.Propose(line, fromKeyboard: true);
+            };
+            Dialogs.Dress = outfit =>
+            {
+                Home.Select(outfit);
+                Navigate(Page.Home);
+            };
+            Dialogs.Travel = Travel;
             Home.Camera = () => Navigate(Page.Photo);
             Home.Keyboard = () => Navigate(Page.Keyboard);
             Home.ToggleSound = Toggle;
             Home.Preview = () => View.actors[0].React(Cue.Swap, Gear.Sword);
+            Hud.TouchStart = Controls.TouchStart;
             Hud.Move = v => controls.stick = v;
             Hud.Sprint = held => controls.stickRun = held;
             Hud.Jump = controls.Jump;
@@ -89,10 +125,10 @@ namespace Island
             Hud.Pause = () => Navigate(Page.Pause);
             Hud.Map = () => Navigate(Page.Map);
             Hud.Equip = () => controls.Equip(Player.gear == Gear.Sword ? Gear.Hammer : Gear.Sword);
-            Hud.Wear = () => controls.Wear(Player.outfit == Outfit.Fox ? Outfit.Dragon : Outfit.Fox);
+            Hud.Wear = () => controls.Wear(Outfits.Next(Player.outfit, Player.hasFox, Player.design.Valid));
             Dialogs.Navigate = Navigate;
             Dialogs.Back = Back;
-            Dialogs.Again = Play;
+            Dialogs.Again = () => Play(State.realm);
             Dialogs.Mute = Toggle;
             Dialogs.SetName = text =>
             {
@@ -151,16 +187,46 @@ namespace Island
             Dialogs.SetSound(profile.Sound);
         }
 
-        void Play()
+        void Travel(Realm realm)
+        {
+            if (ScreenPage != Page.Worlds) return;
+            profile.Store(Home.field.value, Home.Wearable, profile.Fox);
+            if (realm == State.realm)
+                Play(realm);
+            else
+                StartCoroutine(ChangeWorld(realm));
+        }
+
+        IEnumerator ChangeWorld(Realm realm)
+        {
+            // Show the destination change before generating the new terrain.
+            // At most one set of landscape meshes is retained between visits.
+            Navigate(Page.Loading);
+            yield return null;
+            yield return null;
+            Play(realm);
+        }
+
+        void Play(Realm realm)
         {
             pacing.Reset();
             Application.targetFrameRate = pacing.Target;
-            if (ScreenPage == Page.Home)
-                profile.Store(Home.field.value, Home.Wearable, profile.Fox);
-            State = Rules.Start(Home.PlayerName, (uint)(72 + number++), profile.Fox, profile.Look);
+            State = Rules.Start(Home.PlayerName, (uint)(72 + number++), profile.Fox, profile.Look, realm, profile.Latest);
             for (int i = 0; i < from.Length; i++)
                 from[i] = State.players[i].position;
-            View.Reset(State);
+            if (View.Realm == realm)
+                View.Reset(State);
+            else
+            {
+                var lens = View.camera.Camera;
+                View.Dispose();
+                View = new IslandView(transform, lens, State);
+                Destroy(chart);
+                chart = IslandMap.Chart(State);
+                Hud.mini.SetChart(chart);
+                Dialogs.Map.SetChart(chart);
+            }
+            sound.In(realm);
             View.Show(State, from, 1, 0);
             firstShop = false;
             Hud.Reset();
@@ -175,17 +241,26 @@ namespace Island
                 portrait.Close();
             if (page == Page.Home && (ScreenPage == Page.Confirm || ScreenPage == Page.End))
             {
-                Home.Profile(profile.Name, profile.Look, profile.Fox);
-                State = Rules.Start(Home.PlayerName, 72, profile.Fox, profile.Look);
+                Home.Profile(profile.Name, profile.Look, profile.Fox, profile.Latest.Valid);
+                State = Rules.Start(Home.PlayerName, 72, profile.Fox, profile.Look, State.realm, profile.Latest);
                 View.Reset(State);
+                View.actors[0].ResetPose(Forest.Start, 153 + Home.Spin, Home.Selected, profile.Latest);
             }
+            if (page == Page.Worlds || page == Page.Cast)
+                foreach (var actor in View.actors)
+                    actor.root.gameObject.SetActive(false);
+            if (page == Page.Studio && ScreenPage != Page.PromptKeys)
+                Studio.Open(profile.Designs, View.portraits.Album(profile.Designs));
+            if (page == Page.Home && ScreenPage == Page.Studio)
+                Studio.Clear();
             ScreenPage = page;
             Hud.CancelTouches();
             controls.Cancel();
             accumulator = 0;
             Kit.Show(Home.root, page == Page.Home);
+            Kit.Show(Studio.root, page == Page.Studio);
             Kit.Show(Hud.root, page == Page.Play);
-            Dialogs.Display(page, State, Home.field.value, profile.Sound, profile.Photo != null);
+            Dialogs.Display(page, State, page == Page.PromptKeys ? Studio.field.value : Home.field.value, profile.Sound, profile.Photo != null);
             if (page == Page.Photo)
             {
                 photoFailed = false;
@@ -210,6 +285,12 @@ namespace Island
                 case Page.Play:
                     Navigate(Page.Pause);
                     break;
+                case Page.PromptKeys:
+                    Navigate(Page.Studio);
+                    break;
+                case Page.Cast:
+                case Page.Studio:
+                case Page.Worlds:
                 case Page.End:
                 case Page.Keyboard:
                 case Page.Photo:
@@ -221,7 +302,7 @@ namespace Island
             }
         }
 
-        void LateUpdate() => View?.water.Frame();
+        void LateUpdate() => View?.water?.Frame();
 
         void Update()
         {
@@ -234,7 +315,7 @@ namespace Island
             if (ReviewDelta > 0)
                 dt = ReviewDelta;
 #endif
-            controls.Read(ScreenPage == Page.Play, Player.gear, Player.outfit, Player.hasFox);
+            controls.Read(ScreenPage == Page.Play, Player.gear, Player.outfit, Player.hasFox, Player.design.Valid);
             if (controls.keyboardUsed)
                 Kit.UseKeyboard();
             if (controls.escape)
@@ -244,7 +325,9 @@ namespace Island
             else if (controls.shop && (ScreenPage == Page.Play || ScreenPage == Page.Shop))
                 Navigate(ScreenPage == Page.Play ? Page.Shop : Page.Play);
             else if (controls.accept && ScreenPage == Page.Home && !Home.Editing)
-                Play();
+                Home.Begin();
+            else if (ScreenPage == Page.Worlds && (controls.accept || controls.world.HasValue))
+                Travel(controls.world ?? Realm.Forest);
 
             if (ScreenPage == Page.Photo && !photoFailed)
             {
@@ -260,7 +343,13 @@ namespace Island
                 Dialogs.Preview(portrait.Texture, status);
             }
             if (ScreenPage == Page.Home || ScreenPage == Page.Photo || ScreenPage == Page.Keyboard)
-                View.Welcome(State, Home.Selected, Home.Spin, dt);
+                View.Welcome(State, Home.Selected, Home.Spin, dt, profile.Latest);
+            else if (ScreenPage == Page.Studio || ScreenPage == Page.PromptKeys)
+            {
+                var d = Studio.Preview;
+                View.Welcome(State, d.Valid ? Outfit.Custom : Home.Wearable,
+                    Studio.Spin, dt, d.Valid ? d : profile.Latest, true);
+            }
             if (ScreenPage != Page.Play)
                 return;
 
@@ -278,7 +367,7 @@ namespace Island
                 return;
             View.Show(State, from, accumulator / StepTime, dt);
             Vector3 Anchor(int slot) => Kit.BadgeAnchor(
-                View.camera.Camera.WorldToViewportPoint(View.actors[slot].Position + Vector3.up * 1.56f));
+                View.camera.Camera.WorldToViewportPoint(View.actors[slot].Position + Vector3.up * View.actors[slot].Height));
             Hud.Refresh(State, Anchor(0), Anchor(1), Surface.Direction(View.camera.Yaw), dt);
         }
 

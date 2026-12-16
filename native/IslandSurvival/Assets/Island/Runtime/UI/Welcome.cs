@@ -16,10 +16,11 @@ namespace Island.UI
         readonly Label outfitLabel;
         readonly Stamp soundSymbol;
         readonly VisualElement photo;
-        public Action Begin, Camera, ToggleSound, Keyboard, Preview;
+        public Action Begin, Camera, ToggleSound, Keyboard, Preview, Browse, Create;
         public Outfit Selected { get; private set; }
         public bool HasFox { get; private set; }
-        public Outfit Wearable => HasFox ? Selected : Outfit.Dragon;
+        public bool HasCustom { get; private set; }
+        public Outfit Wearable => Outfits.CanWear(Selected, HasFox, HasCustom) ? Selected : Outfit.Dragon;
         public float Spin { get; private set; }
         public bool Editing { get; private set; }
         public string PlayerName => string.IsNullOrWhiteSpace(field.value) ? Hebrew.DefaultName : field.value.Trim();
@@ -31,35 +32,7 @@ namespace Island.UI
             Fill(root);
             var rotate = Make(root, "Spin costume");
             Pos(rotate, 0, 0, 558, 672);
-            rotate.pickingMode = PickingMode.Position;
-            int active = -1;
-            rotate.RegisterCallback<PointerDownEvent>(e =>
-            {
-                if (active != -1)
-                    return;
-                active = e.pointerId;
-                rotate.CapturePointer(active);
-            });
-            rotate.RegisterCallback<PointerMoveEvent>(e =>
-            {
-                if (e.pointerId == active)
-                    Spin -= e.deltaPosition.x * .54f;
-            });
-            rotate.RegisterCallback<PointerUpEvent>(e =>
-            {
-                if (e.pointerId != active)
-                    return;
-                rotate.ReleasePointer(active);
-                active = -1;
-            });
-            rotate.RegisterCallback<PointerCaptureOutEvent>(_ => active = -1);
-            rotate.RegisterCallback<PointerCancelEvent>(e =>
-            {
-                if (e.pointerId != active)
-                    return;
-                rotate.ReleasePointer(active);
-                active = -1;
-            });
+            Turntable(rotate, delta => Spin += delta);
 
             title = Make(root, "Title");
             Pos(title, 0, 0, 510, 282);
@@ -82,27 +55,7 @@ namespace Island.UI
             var keyboardHit = Make(input, "Hebrew keyboard");
             Pos(keyboardHit, 0, 2, 80, 75);
             kit.Tap(keyboardHit, () => Keyboard?.Invoke());
-            field = new TextField { name = "Name input", maxLength = 14, multiline = false };
-            input.Add(field);
-            field.style.position = Position.Absolute;
-            Pos(field, 80, 8, 220, 62);
-            field.textEdition.placeholder = Hebrew.Name;
-            field.textEdition.autoCorrection = false;
-            field.textEdition.hidePlaceholderOnFocus = false;
-            field.textEdition.hideSoftKeyboard = false;
-            var inner = field.Q("unity-text-input");
-            if (inner == null)
-                inner = field.Q(className: "unity-base-field__input");
-            foreach (var element in new VisualElement[] { field, inner, field.Q<TextElement>() })
-            {
-                if (element == null)
-                    continue;
-                kit.Letters(element, 33, Ink);
-                element.style.backgroundColor = Color.clear;
-                element.style.backgroundImage = StyleKeyword.None;
-                Edge(element, 0, Color.clear);
-                element.style.unityTextAlign = TextAnchor.MiddleRight;
-            }
+            field = kit.Entry(input, "Name input", Hebrew.Name, 14, 80, 8, 220, 62, 33);
             field.RegisterCallback<FocusInEvent>(_ => Editing = true);
             field.RegisterCallback<FocusOutEvent>(_ => Editing = false);
             field.RegisterCallback<KeyDownEvent>(e =>
@@ -117,17 +70,21 @@ namespace Island.UI
                 field.Blur();
                 Begin?.Invoke();
             }, 53, Icon.Play);
+            kit.Button(actions, "Create", 237, 274, 353, 76, Hebrew.Create, C(0x8053cb),
+                () => Create?.Invoke(), 34, Icon.Wand);
             note = Make(actions, "Locked note");
-            Pos(note, 19, 217, 426, 50);
+            Pos(note, 19, 317, 426, 50);
             var help = kit.Text(note, Hebrew.Locked, 213, 25, 421, 50, 25, Pearl);
             Outline(help, 2.5f, Ink);
 
             selector = Make(root, "Costumes");
             Pos(selector, 0, 0, 368, 75);
             var name = Plate(selector, "Costume", 184, 36, 221, 65, Cream, 32, 3);
-            outfitLabel = kit.Text(name, Hebrew.Dragon, 110, 32, 205, 63, 33, Ink);
-            kit.Round(selector, "Previous", 36, 36, 66, Icon.Left, Teal, Swap, .5f);
-            kit.Round(selector, "Next", 332, 36, 66, Icon.Right, Teal, Swap, .5f);
+            IconAt(name, Icon.Grid, 35, 32, 32, Teal);
+            outfitLabel = kit.Text(name, Hebrew.Dragon, 130, 32, 164, 63, 30, Ink);
+            kit.Tap(name, () => Browse?.Invoke());
+            kit.Round(selector, "Previous", 36, 36, 66, Icon.Left, Teal, () => Swap(-1), .5f);
+            kit.Round(selector, "Next", 332, 36, 66, Icon.Right, Teal, () => Swap(1), .5f);
             locked = Box(name, 47, -45, 126, 45, Ink, 22);
             IconAt(locked, Icon.Lock, 104, 22, 23, Cream);
             kit.Text(locked, Rules.FoxCost.ToString(), 63, 22, 50, 42, 27, Cream, true, false);
@@ -150,7 +107,7 @@ namespace Island.UI
         public void Layout(float width, float height)
         {
             float x = width * .731f;
-            float y = height * .49f;
+            float y = height * .424f;
             Center(title, x + 9, y - 130, 510, 282);
             Center(actions, x - 13, y + 163, 442, 244);
             Center(selector, width * .262f, height * .899f, 368, 75);
@@ -166,18 +123,21 @@ namespace Island.UI
             Show(photo, image != null);
         }
 
-        public void Profile(string value, Outfit outfit, bool hasFox)
+        public void Profile(string value, Outfit outfit, bool hasFox, bool hasCustom = false)
         {
             field.SetValueWithoutNotify(value);
             Selected = outfit;
             HasFox = hasFox;
+            HasCustom = hasCustom;
             Spin = 0;
             UpdateSelection();
         }
 
-        void Swap()
+        void Swap(int direction) => Select(Outfits.Next(Selected, true, HasCustom, direction));
+
+        public void Select(Outfit choice)
         {
-            Selected = Selected == Outfit.Dragon ? Outfit.Fox : Outfit.Dragon;
+            Selected = choice;
             Spin = 0;
             UpdateSelection();
             Preview?.Invoke();

@@ -14,7 +14,7 @@ namespace Island
 {
     // Compiled only into the dedicated test player (and into the editor for compile checks).
     // Smoke-test the real input module, HUD, animation and renderer without external drivers.
-    internal sealed class ReviewRoute
+    internal sealed partial class ReviewRoute
     {
         readonly IslandGame game;
         readonly string output;
@@ -65,10 +65,28 @@ namespace Island
             {
                 if (flag + 1 >= args.Length || !int.TryParse(args[flag + 1], out int seconds) || seconds < 10)
                     throw new ArgumentException("Use -islandSoak followed by a duration in seconds");
+                int at = Array.IndexOf(args, "-islandRealm");
+                Realm realm = Realm.Forest;
+                if (at >= 0 && (at + 1 >= args.Length || !Enum.TryParse(args[at + 1], true, out realm) || !Enum.IsDefined(typeof(Realm), realm)))
+                    throw new ArgumentException("Specify Forest, Reef or City after -islandRealm");
                 yield return Tap("Start");
+                yield return Tap("World " + realm);
+                yield return Until(() => game.ScreenPage == Page.Play, 30, "enter " + realm);
                 yield return new Soak(game, output).Run(seconds);
                 Application.focusChanged -= OnFocus;
                 Application.logMessageReceived -= OnLog;
+                Application.Quit(0);
+                yield break;
+            }
+            if (Array.IndexOf(args, "-islandJourney") >= 0 || Array.IndexOf(args, "-islandDouble") >= 0)
+            {
+                if (Array.IndexOf(args, "-islandDouble") >= 0)
+                    yield return DoubleTouch();
+                else
+                    yield return Journeys();
+                Application.focusChanged -= OnFocus;
+                Application.logMessageReceived -= OnLog;
+                Debug.Log("ISLAND_JOURNEY_PASSED");
                 Application.Quit(0);
                 yield break;
             }
@@ -88,6 +106,9 @@ namespace Island
             yield return Take("04-fake-camera");
             yield return Tap("Shutter");
             yield return Tap("Start");
+            Require(game.ScreenPage == Page.Worlds, "start opens the world picker");
+            yield return Take("04b-worlds");
+            yield return Tap("World Forest");
             Require(game.ScreenPage == Page.Play && Me.name == "אלה 72!" && Me.lives == 3, "start with local badge");
             yield return Take("05-spawn");
 
@@ -161,6 +182,8 @@ namespace Island
             yield return Desktop();
             yield return RefillHeart();
             yield return TouchRun();
+            yield return DoubleTouch();
+            yield return Journeys();
             Application.focusChanged -= OnFocus;
             Application.logMessageReceived -= OnLog;
             File.WriteAllText(Path.Combine(output, "passed.txt"), "All checks passed.\n");
@@ -218,7 +241,12 @@ namespace Island
                 yield return null;
             Require((Me.position - start).Length > 1, "stick is held before changing costumes");
             yield return Take("20-fox-running");
-            yield return Tap("Wardrobe");
+            // Cycle the full wardrobe from the fox back to the dragon.
+            for (int i = 0; i < (int)Outfit.Custom - 1; i++)
+            {
+                yield return Tap("Wardrobe");
+                Require(Me.outfit == (Outfit)((i + 2) % (int)Outfit.Custom), "cycle while moving " + i);
+            }
             Require(Me.outfit == Outfit.Dragon, "swap to dragon while moving");
             Require(actor.skin.sharedMesh == dragon, "dragon mesh follows the swap");
             for (int i = 0; i < 10; i++)
@@ -390,6 +418,8 @@ namespace Island
             }
 
             yield return Press(Key.Enter);
+            Require(game.ScreenPage == Page.Worlds, "keyboard opens destination picker");
+            yield return Press(Key.Enter);
             Require(game.ScreenPage == Page.Play, "keyboard starts a run");
             yield return Press(Key.M);
             Require(game.ScreenPage == Page.Map, "M opens map");
@@ -402,6 +432,9 @@ namespace Island
             yield return Press(Key.Escape);
             Require(game.ScreenPage == Page.Play, "Escape returns from shop");
             yield return Press(Key.C);
+            Require(Me.outfit == Outfit.Cat, "C advances from fox to cat");
+            for (int i = 0; i < (int)Outfit.Custom - 2; i++)
+                yield return Press(Key.C);
             Require(Me.outfit == Outfit.Dragon, "C changes costume");
             yield return Press(Key.Escape);
             Require(game.ScreenPage == Page.Pause && !game.Kit.TouchUsed, "keyboard control hints");
@@ -488,6 +521,7 @@ namespace Island
             yield return Tap("Leave");
             yield return Tap("Home");
             yield return Tap("Start");
+            yield return Tap("World Forest");
             yield return Tap("Wardrobe");
             Require(Me.outfit == Outfit.Fox, "fox ready to jump");
             var center = Center("Move");
@@ -549,10 +583,11 @@ namespace Island
 
         Vector2 Center(string name)
         {
-            var target = Root.Q<VisualElement>(name);
-            if (target == null || target.worldBound.width <= 0)
-                throw new InvalidOperationException("Missing target " + name);
-            return Device(target.worldBound.center);
+            // A hidden screen can still own a decorative stamp named like a button.
+            foreach (var target in Root.Query<VisualElement>(name).ToList())
+                if (target is not Stamp && target.worldBound.width > 0 && target.worldBound.height > 0)
+                    return Device(target.worldBound.center);
+            throw new InvalidOperationException("Missing target " + name);
         }
 
         void Contact(int finger, Vector2 at, TouchPhase phase)

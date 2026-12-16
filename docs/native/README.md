@@ -1,5 +1,9 @@
 # Island Survival on iPad · Mac handover
 
+**Update on 2026-12-16.** The [new worlds and character studio](WORLDS.md) are playable
+in the Mac app. Open the [Unity project guide](../../native/README.md) for the controls,
+build instructions and checks.
+
 **Update on 2026-12-15.** Sagiv approved phase one on macOS with a $100 tool budget.
 Testing on an actual iPad comes at the end. See the [Unity project](../../native/README.md)
 for the playable route, local builds and checks. The [forest art review](FOREST-ART.md) shows

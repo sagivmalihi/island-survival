@@ -15,7 +15,17 @@ namespace Island.Input
         bool button, click, attackKey, latched;
         bool jumpButton, jumpKey, run;
         public bool escape, map, shop, accept, keyboardUsed;
+        public Realm? world;
         Intent once;
+
+        // UI Toolkit can report the other finger's last position when a
+        // second finger repeatedly lands at the exact same coordinates.
+        public static Vector2? TouchStart(int index)
+        {
+            var screen = Touchscreen.current;
+            if (screen == null || (uint)index >= screen.touches.Count) return null;
+            return screen.touches[index].startPosition.ReadValue();
+        }
 
         public void Attack(bool pressed)
         {
@@ -35,7 +45,7 @@ namespace Island.Input
             once.jump |= pressed;
         }
 
-        public void Read(bool playing, Gear current, Outfit outfit, bool canChange)
+        public void Read(bool playing, Gear current, Outfit outfit, bool hasFox, bool custom = false)
         {
             var keys = Keyboard.current;
             keyboardUsed = keys != null && keys.anyKey.wasPressedThisFrame;
@@ -43,6 +53,13 @@ namespace Island.Input
             map = keys != null && keys.mKey.wasPressedThisFrame;
             shop = keys != null && keys.bKey.wasPressedThisFrame;
             accept = keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame);
+            world = null;
+            if (keys != null && !playing)
+            {
+                if (keys.digit1Key.wasPressedThisFrame || keys.numpad1Key.wasPressedThisFrame) world = Realm.Forest;
+                if (keys.digit2Key.wasPressedThisFrame || keys.numpad2Key.wasPressedThisFrame) world = Realm.Reef;
+                if (keys.digit3Key.wasPressedThisFrame || keys.numpad3Key.wasPressedThisFrame) world = Realm.City;
+            }
             motion = stick;
             run = stickRun;
             attackKey = jumpKey = false;
@@ -67,8 +84,8 @@ namespace Island.Input
                 Equip(Gear.Hammer);
             if (keys.qKey.wasPressedThisFrame || keys.eKey.wasPressedThisFrame)
                 Equip(current == Gear.Sword ? Gear.Hammer : Gear.Sword);
-            if (canChange && keys.cKey.wasPressedThisFrame)
-                Wear(outfit == Outfit.Fox ? Outfit.Dragon : Outfit.Fox);
+            if (keys.cKey.wasPressedThisFrame)
+                Wear(Outfits.Next(outfit, hasFox, custom));
         }
 
         public void Buy(Item value) => once.buy = value;

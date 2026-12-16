@@ -1,11 +1,12 @@
-# לשרוד באי · Mac forest build
+# לשרוד באי · Mac game
 
 A playable Unity trial for Arielle and Sagiv. This folder is separate from the [browser game](../BRIEF.md).
-See the [current forest](../docs/native/FOREST-ART.md) for the characters, water, trees and
-ground in the player. The [first Mac review](../docs/native/MAC-REVIEW.md) and
+See [the worlds and character studio](../docs/native/WORLDS.md) for the new destinations and how to make a character.
+The [forest tour](../docs/native/FOREST-ART.md) covers the river, trees and trails.
+The [first Mac review](../docs/native/MAC-REVIEW.md) and
 [water experiment](../docs/native/GRAPHICS.md) document the earlier builds.
 
-![The dragon crossing the cedar bridge](../docs/native/grove/bridge.webp)
+![Choosing the forest, reef or city](../docs/native/worlds/choose.webp)
 
 ## Play on this Mac
 
@@ -20,12 +21,25 @@ the build instructions below. Open **Island Survival**, the regular player. **To
 itself through a test run and quits.
 
 Enter a name, use the little keyboard for Hebrew, or go straight to **מתחילים**. A photo is optional.
-Drag the character to turn it. The arrows show both costumes. Start as the dragon and unlock the fox
-for 30 coins.
+Drag the character to turn it. Click the name below it to open the grid, or step through the
+twelve characters with the arrows. Eleven are free and the original fox costs 30 coins in the shop.
+
+Click **יוצרים דמות** to make a character. Try **חתולה סגולה עם כתר זהב וכנפי פרפר** or
+**blue wolf in a gold crown**. Try **קפיברה** to balance a mandarin on a capybara’s head. The
+preview follows the words. Try another version with **עוד גרסה**.
+Choose **זו הדמות שלי!** to save it. The studio remembers six designs on this device. Tap a saved
+portrait and type a change like **red cape** or **בלי כתר**. Save the new version or tap the old one to start over. Descriptions
+stay in the editor while you work and are discarded when you leave. Only the design choices are saved.
+The offline creator matches familiar Hebrew and English words to bodies, colors, markings and
+accessories. Use the suggested ideas for examples of combinations it understands.
+
+Choose **מתחילים** and pick a picture. From right to left, the choices are the forest, the reef and the
+abandoned city. Enter chooses the forest. From a run, pause and return home to change worlds.
 
 | Action           | Mac                              | Touch                            |
 | ---------------- | -------------------------------- | -------------------------------- |
 | Start            | Enter or click the orange button | Tap the orange button            |
+| Choose a world   | 1 forest, 2 reef, 3 city         | Tap a picture                    |
 | Walk             | Arrow keys or WASD               | Drag the left stick              |
 | Run              | Hold Shift while moving          | Drag to the outer ring           |
 | Jump             | Press Space                      | Tap the blue up arrow            |
@@ -39,11 +53,11 @@ for 30 coins.
 
 ### A first run
 
-Follow the gold stars over the bridge. Run and jump to clear low rocks. On touch, the stick turns
+Follow the gold stars over the bridge, through the reef arch or along the tram line. Run and jump to clear low rocks. On touch, the stick turns
 orange when you run. Keep one thumb there and tap the blue arrow with the other. Each press gives
 one jump. You can steer in the air and tap again just before landing for another jump.
 
-Hold the star as the fox approaches. A knock-out adds five coins. Keep going to find the blue
+Hold the star as the other player approaches. A knock-out adds five coins. Keep going to find the blue
 crystal. Open the map and choose a place on a trail. The crystal needs eight seconds of play
 before another teleport. Keep collecting coins. The shop sells a hammer for
 15, the fox for 30 and a replacement heart for 40 when one is missing.
@@ -72,7 +86,8 @@ or signing identity is required to play locally on Mac.
 
 With the Mac build platform selected, use **Island → Build Mac player**. **Island → Build touch review
 player** builds the separate test player. Both commands write under `native/Builds/`. Use **Island →
-Render dragon icon** after changing the dragon model. The icon comes from an isolated preview scene.
+Render wardrobe portraits** after changing a character model. Use **Island → Render dragon icon**
+if the app icon also needs an update. Both commands render in an isolated preview scene.
 
 For a command-line build with the editor closed, use the same menu entry points. Run the following
 commands at the repository root.
@@ -112,7 +127,7 @@ safe area, real keyboard, camera permission and interruption, two thumbs and sus
 
 From the root, use the same Node 22 environment and npm dependencies as the web project. The first
 command uses the .NET SDK bundled with this Unity editor on Mac, or a .NET 10 SDK on PATH. It
-regenerates both models in a temporary directory and runs the pure C# checks. The browser suite
+regenerates all twelve models in a temporary directory and runs the pure C# checks. The browser suite
 includes the same [recorded journey](Tests/journey.json).
 
 ```sh
@@ -133,6 +148,7 @@ After building the touch review player, run these separately on Mac.
 
 ```sh
 native/Tools/review.sh
+native/Tools/review.sh --worlds
 native/Tools/review.sh --soak
 ```
 
@@ -140,11 +156,15 @@ The first exercises the real Unity input and rendering path at 1152 × 864, 1280
 It sends synthetic touch contacts and keyboard events. The longer coin route uses a scripted stick
 and advances up to three fixed ticks per drawn frame. Check the screenshots in
 `native/Reports/<width>x<height>/` as well as the test log. A checkerboard in the player badge is
-intentional. The second command runs for 15 minutes at normal speed, following the forest trails.
+intentional. The journey includes the grid, English and Hebrew input, an album, returning to a design,
+repeat jumps while moving and collecting treasure in each world. The second command runs the reef
+and city for 65 seconds each, then photographs the destinations and the character studio. The
+[world guide](../docs/native/WORLDS.md) explains the measurements and where to find the stills.
+The third command runs for 15 minutes at normal speed, following the forest trails.
 It records frame intervals, memory and game progress in `native/Reports/1280x960/performance.csv`.
 Keep the game visible. A stall of two seconds or more fails the continuous-play check and remains
 in the report. The review build also samples CPU and GPU timings and reports the median and 95th
-percentile in `soak.log` when the platform supplies them. Both test modes are compiled out of
+percentile in `soak.log` when the platform supplies them. These review tools are compiled out of
 the regular player.
 
 The map captures `11b-left.png` and `11c-right.png` use deliberately exaggerated landscape insets.
@@ -162,15 +182,16 @@ enforce the main dependencies.
   characters, pickups and obstacles. `Runner.Step` is the only way a run advances. Missing intents
   invoke the same deterministic brain for any slot. Navigation caches a route grid derived from
   obstacle geometry and the target cell. Restoring a snapshot needs only the state.
-- **Island.Input** translates devices into intents and owns the local camera. **Island.UI** has the
+- **Island.Input** translates devices into intents, matches descriptions to costume parts and owns the local camera. **Island.UI** has the
   Hebrew strings, RTL screens, controls, name badges and map. Both map sizes use the same projection.
-- **Island.Render** reads snapshots and draws the forest, skinned characters, effects and camera.
+- **Island.Render** reads snapshots and draws all three landscapes, skinned characters, effects and camera.
   Decoration has its own seed. **Island.Shared** contains color and transform helpers.
 - **Island.Game** wires the layers, interpolates 30 Hz simulation ticks and keeps the local profile.
   The editor build commands live in **Island.Editor**.
-- The [generator](../docs/native/dragon.js) writes the dragon, or the fox with `--fox`. Run it in
-  an empty directory using Node 22 and the repository's Three.js dependency. The editable fox
-  details live in [fox.js](../docs/native/fox.js) and both use [skin.js](../docs/native/skin.js).
+- The [generator](../docs/native/dragon.js) writes every character with `--all`. Run it in
+  an empty directory using Node 22 and the repository's Three.js dependency. The original fox
+  lives in [fox.js](../docs/native/fox.js). The [ten new characters](../docs/native/characters.js)
+  use the same [mesh builder](../docs/native/skin.js).
   The GLBs in `Resources/Models` share the same bind pose and clips. The player keeps one rig
   and changes the skinned mesh. Leave the archival study in `docs/native` intact.
 - The checked-in art includes six [CC0 surface scans](../docs/ASSET-COSTS.md) from Poly Haven.

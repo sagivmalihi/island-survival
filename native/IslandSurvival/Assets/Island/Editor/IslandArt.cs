@@ -21,7 +21,7 @@ namespace Island.Editor
             Save("Waves", 256, Spectrum(256), true);
             var noise = Clouds(512);
             Save("CloudNoise", 512, noise, true);
-            Save("Cumulus", Cumulus.Width, Cumulus.Bake(noise, ForestView.SunAngle * Vector3.back),
+            Save("Cumulus", Cumulus.Width, Cumulus.Bake(noise, IslandView.SunAngle * Vector3.back),
                 true, height: Cumulus.Height);
             Save("Shallows", 1024, Soundings(1024), false);
             var atlas = BranchAtlas.Bake();

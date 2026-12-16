@@ -14,7 +14,10 @@ namespace Island.Art
     {
         public readonly GameObject rig;
         public readonly AnimationClip idle, run;
-        public readonly Mesh dragon, fox, spot;
+        public readonly Mesh spot;
+        readonly Mesh[] skins = new Mesh[(int)Outfit.Custom];
+        readonly Transform[] joints;
+        readonly Matrix4x4[] bind;
         public readonly float closedEyes;
 
         public Wardrobe(Paint paint)
@@ -22,31 +25,42 @@ namespace Island.Art
             const string source = "Models/IslandDragon";
             rig = Resources.Load<GameObject>(source);
             var baseSkin = rig.GetComponentInChildren<SkinnedMeshRenderer>();
-            var foxSkin = Resources.Load<GameObject>("Models/IslandFox").GetComponentInChildren<SkinnedMeshRenderer>();
             var clips = Resources.LoadAll<AnimationClip>(source);
             idle = clips.Single(c => c.name == "Idle");
             run = clips.Single(c => c.name == "Scamper");
-            dragon = baseSkin.sharedMesh;
-            fox = foxSkin.sharedMesh;
-            // The animation curves address the dragon hierarchy, so never replace the rig.
-            if (baseSkin.bones.Length != 15 || foxSkin.bones.Length != baseSkin.bones.Length)
-                throw new InvalidOperationException("The island costumes need the same 15 joints");
-            var bind = dragon.bindposes;
-            var other = fox.bindposes;
-            for (int i = 0; i < baseSkin.bones.Length; i++)
-                if (baseSkin.bones[i].name != foxSkin.bones[i].name || bind[i] != other[i])
-                    throw new InvalidOperationException("Costume bind mismatch at " + baseSkin.bones[i].name);
-            // glTFast imports the Blink shape with a full weight of 1. Other
-            // Unity importers use 100. Read it once from the shared assets.
-            if (dragon.blendShapeCount != 1 || fox.blendShapeCount != 1 ||
-                dragon.GetBlendShapeFrameWeight(0, 0) != fox.GetBlendShapeFrameWeight(0, 0))
-                throw new InvalidOperationException("Both costumes need the same Blink shape weight");
-            closedEyes = dragon.GetBlendShapeFrameWeight(0, 0);
+            skins[(int)Outfit.Dragon] = baseSkin.sharedMesh;
+            joints = baseSkin.bones;
+            bind = baseSkin.sharedMesh.bindposes;
+            // glTFast imports Blink with a full weight of 1. Some importers use 100.
+            closedEyes = baseSkin.sharedMesh.GetBlendShapeFrameWeight(0, 0);
 
             var blob = new Batch();
             blob.Face(new Vector3(-1, 0, -1), new Vector3(-1, 0, 1), new Vector3(1, 0, 1), new Vector3(1, 0, -1),
                 new Color(.22f, .12f, .24f, .46f));
             spot = blob.Bake(paint, "Contact shadow");
+        }
+
+        // Load each body once, on first use. The animation curves always address
+        // the same joints. No new Animator or graph is needed for a new design.
+        public Mesh Skin(Outfit outfit)
+        {
+            ref var mesh = ref skins[(int)outfit];
+            if (mesh)
+                return mesh;
+            var asset = Load<GameObject>("Models/Island" + outfit);
+            var renderer = asset.GetComponentInChildren<SkinnedMeshRenderer>();
+            var skeleton = renderer.bones;
+            var poses = renderer.sharedMesh.bindposes;
+            if (joints.Length != 15 || skeleton.Length != joints.Length || poses.Length != bind.Length)
+                throw new InvalidOperationException("Missing island costume joints on " + outfit);
+            for (int i = 0; i < joints.Length; i++)
+                if (joints[i].name != skeleton[i].name || bind[i] != poses[i])
+                    throw new InvalidOperationException("Costume bind mismatch at " + joints[i].name);
+            if (renderer.sharedMesh.blendShapeCount != 1 ||
+                renderer.sharedMesh.GetBlendShapeFrameWeight(0, 0) != closedEyes)
+                throw new InvalidOperationException("Unexpected Blink shape on " + outfit);
+            mesh = renderer.sharedMesh;
+            return mesh;
         }
     }
 
@@ -56,6 +70,9 @@ namespace Island.Art
         public readonly SkinnedMeshRenderer skin;
         readonly Transform blob, model, swing;
         readonly Wardrobe wardrobe;
+        readonly Landscape floor;
+        readonly Tailoring tailoring;
+        Design design;
         readonly PlayableGraph graph;
         readonly AnimationMixerPlayable mixer;
         readonly AnimationClipPlayable runClip;
@@ -67,13 +84,15 @@ namespace Island.Art
         static readonly int RightFoot = Shader.PropertyToID("_RightFoot");
         float stride, clock, flash, pop, swipe, landing, blink;
         public Outfit Costume { get; private set; }
+        public float Height { get; private set; } = 1.56f;
         public float Facing { get; private set; }
         public Vector3 Position => root.position;
         public float Lift { get; private set; }
         public float Sprint { get; private set; }
 
-        public Actor(Transform parent, Paint paint, Wardrobe wardrobe, string name)
+        public Actor(Transform parent, Paint paint, Wardrobe wardrobe, string name, Landscape floor)
         {
+            this.floor = floor;
             this.wardrobe = wardrobe;
             root = Group(parent, name);
             contact = paint.Track(new Material(paint.shadow));
@@ -95,6 +114,7 @@ namespace Island.Art
             blinkPhase = name == "Player" ? 0 : 1.37f;
             fabric = paint.Track(new Material(paint.pet));
             skin.sharedMaterial = fabric;
+            tailoring = new Tailoring(paint, fabric, Bone("Hood"), Bone("Chest"), wingL, wingR, root);
             skin.updateWhenOffscreen = false;
             skin.localBounds = new Bounds(new Vector3(0, .79f, -.1f), Vector3.one * 2.5f);
             var animator = model.GetComponent<Animator>();
@@ -118,11 +138,16 @@ namespace Island.Art
             swing.gameObject.SetActive(false);
         }
 
-        public void Wear(Outfit outfit)
+        public void Wear(Outfit outfit, Design custom = default)
         {
-            if (Costume == outfit)
+            if (Costume == outfit && (outfit != Outfit.Custom || design.Equals(custom)))
                 return;
-            skin.sharedMesh = outfit == Outfit.Fox ? wardrobe.fox : wardrobe.dragon;
+            if (outfit == Outfit.Custom && !custom.Valid)
+                throw new ArgumentException("A custom outfit needs a valid design");
+            design = outfit == Outfit.Custom ? custom : default;
+            Outfit body = outfit == Outfit.Custom ? custom.body : outfit;
+            skin.sharedMesh = wardrobe.Skin(body);
+            Height = tailoring.Fit(body, design);
             Costume = outfit;
             blink = -1;
         }
@@ -144,11 +169,11 @@ namespace Island.Art
             hammer.gameObject.SetActive(gear == Gear.Hammer);
         }
 
-        public void ResetPose(Point at, float facing, Outfit costume)
+        public void ResetPose(Point at, float facing, Outfit costume, Design custom = default)
         {
-            Wear(costume);
+            Wear(costume, custom);
             Facing = facing;
-            root.position = Surface.At(at);
+            root.position = floor.At(at);
             root.localRotation = Quaternion.Euler(0, facing, 0);
             stride = flash = pop = swipe = landing = Sprint = Lift = 0;
             swing.gameObject.SetActive(false);
@@ -170,7 +195,8 @@ namespace Island.Art
             clock += dt;
             Facing = Mathf.LerpAngle(Facing, angle, 1 - Mathf.Exp(-dt * 19));
             float air = Lift / Rules.JumpApex;
-            root.SetPositionAndRotation(at + Vector3.up * Lift, Quaternion.Euler(0, Facing, 0));
+            float swim = floor.Submerged ? Mathf.Lerp(.18f, .25f, stride) + .061f * Mathf.Sin(clock * 3.4f + blinkPhase) : 0;
+            root.SetPositionAndRotation(at + Vector3.up * (Lift + swim), Quaternion.Euler(0, Facing, 0));
             flash = Mathf.Max(0, flash - dt);
             pop = Mathf.Max(0, pop - dt);
             swipe = Mathf.Max(0, swipe - dt);
@@ -186,6 +212,8 @@ namespace Island.Art
             model.localPosition = Vector3.up * (.12f * bounce + .12f * hurt);
             float swingArc = swipe / .31f;
             float lean = 7 * Sprint * (1 - air) + (2 * jumpTick / Rules.JumpTicks - 1) * 16 * air;
+            if (floor.Submerged)
+                lean += 5 + 21 * stride + 3 * Mathf.Sin(clock * 4);
             model.localRotation = Quaternion.Euler(lean - 11 * hurt, 22 * Mathf.Sin(swingArc * 2 * Mathf.PI), -8 * hurt);
             swing.gameObject.SetActive(swipe > 0);
             if (swipe > 0)
@@ -208,16 +236,37 @@ namespace Island.Art
                 thighR.localRotation = shinR.localRotation = footR.localRotation = Quaternion.identity;
             }
             Expression(hurt);
+            if (floor.Submerged)
+                Paddle();
             if (air > 0)
                 Tuck(Mathf.Min(1, air * 1.5f));
             GroundContact(at, air);
+            if (Costume == Outfit.Custom)
+                tailoring.Animate(clock, stride);
+        }
+
+        // Swim along the reef contour. The two sides alternate recovery and
+        // extension, then blend back into the shared jump pose for a kick up.
+        void Paddle()
+        {
+            float phase = (float)runClip.GetTime() * (Batch.Tau / wardrobe.run.length);
+            float swing = 29 * stride * Mathf.Sin(phase);
+            float wave = 7 * Mathf.Sin(clock * 3);
+            thighL.localRotation = Quaternion.Euler(15 + swing + wave, 0, 7);
+            thighR.localRotation = Quaternion.Euler(15 - swing - wave, 0, -7);
+            shinL.localRotation = Quaternion.Euler(36 - .7f * swing, 0, 0);
+            shinR.localRotation = Quaternion.Euler(36 + .7f * swing, 0, 0);
+            footL.localRotation = footR.localRotation = Quaternion.Euler(27, 0, 0);
+            float rise = 32 * stride * Mathf.Cos(phase * .5f);
+            armL.localRotation = Quaternion.Euler(-9 - rise, 0, -51 + wave);
+            armR.localRotation = Quaternion.Euler(-9 + rise, 0, 51 - wave);
         }
 
         // Project the soles into the same sloping ground plane as the body
         // shadow. Each contact fades separately as its leg lifts in a stride.
         void GroundContact(Vector3 at, float air)
         {
-            var slope = Quaternion.FromToRotation(Vector3.up, Surface.Normal(Surface.Project(at)));
+            var slope = Quaternion.FromToRotation(Vector3.up, floor.Normal(Surface.Project(at)));
             blob.SetPositionAndRotation(at + Vector3.up * .026f, slope * root.rotation);
             blob.localScale = new Vector3(.83f, 1, .78f) * (1 - .2f * air);
             Vector4 Sole(Transform foot)
@@ -268,6 +317,7 @@ namespace Island.Art
 
         public void Dispose()
         {
+            tailoring.Dispose();
             if (graph.IsValid())
                 graph.Destroy();
         }

@@ -9,7 +9,7 @@ namespace Island.Art
     // A bounded pool keeps puffs and sparks allocation-free during a run.
     public sealed class Effects
     {
-        enum Kind { Puff, Dust, Star, Glass, Ring, Petal, Spray }
+        enum Kind { Puff, Dust, Star, Glass, Ring, Petal, Spray, Bubble }
         struct Particle
         {
             public Transform node;
@@ -20,16 +20,18 @@ namespace Island.Art
 
         readonly Particle[] pool = new Particle[90];
         readonly Transform parent;
-        readonly Mesh[] shapes = new Mesh[7];
-        readonly Material[] colors = new Material[7];
+        readonly Mesh[] shapes = new Mesh[8];
+        readonly Material[] colors = new Material[8];
         readonly Scatter rng = new Scatter(229);
         readonly float[] feet = new float[2];
         readonly Lagoon water;
+        readonly Landscape floor;
         readonly float[] stepSide = { 1, -1 };
         int next;
         float petals;
-        public Effects(Transform parent, Paint paint, Lagoon water)
+        public Effects(Transform parent, Paint paint, Lagoon water, Landscape floor)
         {
+            this.floor = floor;
             this.water = water;
             this.parent = Group(parent, "Puffs and stars");
             void Shape(Kind kind, Color tint, Material mat)
@@ -37,6 +39,10 @@ namespace Island.Art
                 var b = new Batch();
                 switch (kind)
                 {
+                    case Kind.Bubble:
+                        b.Ring(Vector3.zero, Vector3.forward, .91f, .055f, tint, 14, 4);
+                        b.Puff(new Vector3(-.38f, .5f, -.2f), new Vector3(.2f, .13f, .08f), Color.white, 6, 4);
+                        break;
                     case Kind.Ring:
                         b.Ring(Vector3.zero, Vector3.up, 1, .032f, tint, 20);
                         break;
@@ -65,7 +71,9 @@ namespace Island.Art
             Shape(Kind.Star, C(0xffc01b), paint.gold);
             Shape(Kind.Glass, C(0x61e7ff), paint.magic);
             Shape(Kind.Ring, C(0x56eeff), paint.magic);
-            Shape(Kind.Petal, C(0xffac91), paint.unlit);
+            Shape(Kind.Petal, C(floor.realm == Realm.City ? 0xffc457 : 0xffac91), paint.unlit);
+            if (floor.Submerged)
+                Shape(Kind.Bubble, C(0x95eafb), paint.magic);
         }
 
         public void Reset()
@@ -107,7 +115,7 @@ namespace Island.Art
 
         public void Burst(Effect effect)
         {
-            var at = Surface.At(effect.at, .77f);
+            var at = floor.At(effect.at, .77f);
             switch (effect.cue)
             {
                 case Cue.Poof:
@@ -137,8 +145,13 @@ namespace Island.Art
                     break;
                 case Cue.Jump:
                 case Cue.Land:
-                    var foot = Surface.At(effect.at, .07f);
-                    bool wet = foot.y < Surface.SeaLevel + .07f;
+                    var foot = floor.At(effect.at, .07f);
+                    if (floor.Submerged)
+                    {
+                        Bubbles(foot, effect.cue == Cue.Land ? 6 : 10);
+                        break;
+                    }
+                    bool wet = water != null && foot.y < Surface.SeaLevel + .07f;
                     if (wet)
                     {
                         Splash(foot, effect.cue == Cue.Land ? 1.22f : .78f);
@@ -164,14 +177,24 @@ namespace Island.Art
 
         public void Step(int slot, Character c, float speed, float dt)
         {
+            if (floor.Submerged && c.Alive)
+            {
+                feet[slot] -= dt * (1 + speed * 2.6f);
+                if (feet[slot] <= 0)
+                {
+                    feet[slot] = rng.Range(.39f, .77f);
+                    Bubbles(floor.At(c.position, .99f + c.Elevation) + Surface.Flat(c.facing) * .39f, 2);
+                }
+                return;
+            }
             if (!c.Alive || speed < .27f || c.stun > 0 || c.jumpTick > 0)
                 return;
             feet[slot] -= dt * speed;
             if (feet[slot] > 0)
                 return;
             feet[slot] = .149f;
-            var baseAt = Surface.At(c.position, .096f) - Surface.Flat(c.facing) * .28f;
-            bool wet = baseAt.y < Surface.SeaLevel + .096f;
+            var baseAt = floor.At(c.position, .096f) - Surface.Flat(c.facing) * .28f;
+            bool wet = water != null && baseAt.y < Surface.SeaLevel + .096f;
             if (wet)
             {
                 stepSide[slot] *= -1;
@@ -181,6 +204,13 @@ namespace Island.Art
             for (int i = 0; i < 3; i++)
                 Emit(Kind.Dust, baseAt + rng.Circle(.136f), rng.Circle(.22f) +
                     Vector3.up * rng.Range(.31f, .83f), 1.12f, .31f, rng.Range(.087f, .164f));
+        }
+
+        void Bubbles(Vector3 at, int count)
+        {
+            for (int i = 0; i < count; i++)
+                Emit(Kind.Bubble, at + rng.Circle(rng.Range(.11f, .38f)), rng.Circle(.23f) +
+                    Vector3.up * rng.Range(.7f, 1.4f), -.68f, rng.Range(.8f, 1.8f), rng.Range(.029f, .079f));
         }
 
         void Splash(Vector3 at, float strength)
@@ -200,7 +230,7 @@ namespace Island.Art
         public void Animate(float dt, Camera view)
         {
             petals -= dt;
-            if (petals < 0)
+            if (petals < 0 && !floor.Submerged)
             {
                 petals = .31f;
                 var position = view.transform.position + view.transform.forward * rng.Range(5, 19) + rng.Circle(5) + Vector3.up * 3;
@@ -223,6 +253,8 @@ namespace Island.Art
                 float factor = Mathf.Sin(Mathf.Pow(t, .68f) * Mathf.PI);
                 if (p.kind == Kind.Ring)
                     factor = Mathf.Min(1, t * 3f) * Mathf.Pow(1 - t, .19f);
+                if (p.kind == Kind.Bubble)
+                    where.x += .14f * Mathf.Sin(t * 7 + p.turn);
                 if (p.kind == Kind.Petal)
                 {
                     where.x += Mathf.Sin(t * 10) * .54f;

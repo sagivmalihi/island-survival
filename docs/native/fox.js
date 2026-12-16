@@ -1,6 +1,6 @@
 // The fox costume keeps the dragon's skeleton. Tufts, ear lining and the
 // brush move with the head and tail. The two wing bones carry scarf ends.
-import { C, V, tau, clamp, finish, puff, horn, patch } from './skin.js';
+import { C, V, tau, clamp, finish, main, accent, trim, puff, horn, patch } from './skin.js';
 
 const fur = ['#e44515', '#ff7925', '#ffa43e'];
 const flax = ['#f7b16f', '#ffe5b1', '#fff6d9'];
@@ -46,7 +46,7 @@ export function foxFace(head) {
           [(0.251 + span) * s, y + drift, z - 0.117, 0],
         ],
         14,
-        finish.fur,
+        accent.fur,
         [0, 1, 0],
       );
     }
@@ -70,7 +70,7 @@ export function foxFace(head) {
         [0.357 * s, 1.603, -0.085, 0],
       ],
       20,
-      finish.fur,
+      main.fur,
     );
     horn(
       head,
@@ -101,7 +101,7 @@ export function foxFace(head) {
           [(x + 0.041) * s, 1.326 + h, 0.117, 0],
         ],
         10,
-        finish.fur,
+        accent.fur,
       );
     }
 
@@ -121,11 +121,11 @@ export function foxFace(head) {
           [(0.264 + width) * s, y + h, -0.24, 0],
         ],
         14,
-        finish.fur,
+        main.fur,
         [0, 1, 0],
       );
     }
-    puff(head, flax, [s * 0.068, 0.954, 0.342], [0.123, 0.087, 0.098], [], 20, -0.039, finish.fur);
+    puff(head, flax, [s * 0.068, 0.954, 0.342], [0.123, 0.087, 0.098], [], 20, -0.039, accent.fur);
     // A subtle double crescent smile, following the round pads of the muzzle.
     patch(
       head,
@@ -169,7 +169,7 @@ export function foxFace(head) {
         [x + 0.112, 1.505 - h, -0.034, 0],
       ],
       13,
-      finish.fur,
+      main.fur,
     );
   }
 }
@@ -213,7 +213,7 @@ export function foxTail(bind, sides) {
       const t = v < 0.5 ? v * 2.08 * edge : 1 - (1 - v) * 2.08 * (1 - edge);
       return brush(t, u);
     },
-    finish.fur,
+    (v) => (v < 0.5 ? main.fur : accent.fur),
   );
   for (const { s, wing } of sides) {
     const end = s > 0 ? 0.038 : 0;
@@ -237,7 +237,7 @@ export function foxTail(bind, sides) {
         [0.299 * s, 0.38 + end, -0.353, 0],
       ],
       12,
-      finish.weave,
+      trim.weave,
     );
   }
 }

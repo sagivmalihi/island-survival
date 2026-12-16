@@ -36,6 +36,9 @@ namespace Island.Editor
                 PlayerSettings.enableFrameTimingStats = timing;
                 PlayerSettings.productName = product;
                 PlayerSettings.SetApplicationIdentifier(target, identifier);
+                // A failed batch build can quit before Unity writes the
+                // restored identity. Do not leave a review suffix for Mac.
+                if (Application.isBatchMode) AssetDatabase.SaveAssets();
             }
         }
 

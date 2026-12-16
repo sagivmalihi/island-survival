@@ -67,6 +67,97 @@ namespace Island.Tests
         }
 
         [Test]
+        public void WardrobeAdditionsPreservePreviousSelections()
+        {
+            Assert.That(LocalProfile.ReadLook("", 10), Is.EqualTo(Outfit.Custom));
+            Assert.That(LocalProfile.ReadLook("", 1), Is.EqualTo(Outfit.Fox));
+            Assert.That(LocalProfile.ReadLook("", 9), Is.EqualTo(Outfit.Explorer));
+            Assert.That(LocalProfile.ReadLook("Capybara", 10), Is.EqualTo(Outfit.Capybara));
+            Assert.That(LocalProfile.ReadLook("Penguin", 1), Is.EqualTo(Outfit.Penguin));
+            Assert.That(LocalProfile.ReadLook("Custom", 0), Is.EqualTo(Outfit.Custom));
+            Assert.That(LocalProfile.ReadLook("420", 1), Is.EqualTo(Outfit.Dragon));
+        }
+
+        [Test]
+        public void LocalAlbumRetainsSixValidatedDesignsWithoutFreeText()
+        {
+            using var local = new LocalProfile(true);
+            var styles = Cast.Select((body, index) => new Design
+            {
+                version = 1, body = body, coat = 0x3388ff, pattern = Pattern.Hearts,
+                garment = Garment.Skirt, variation = index
+            }).ToArray();
+            foreach (var style in styles) local.Keep(style);
+            local.Keep(styles[7]);
+            local.Keep(default);
+            local.Store("never copied", Outfit.Custom, false);
+            var json = local.EncodeDesigns();
+            StringAssert.DoesNotContain("never copied", json);
+            using var restored = new LocalProfile(true);
+            restored.RestoreDesigns(json);
+            Assert.That(restored.Designs.Count, Is.EqualTo(6));
+            CollectionAssert.AreEqual(new[] { 7, 11, 10, 9, 8, 6 }, restored.Designs.Select(d => d.variation));
+            Assert.That(restored.Latest.Equals(styles[7]), Is.True);
+            restored.RestoreDesigns("broken");
+            Assert.That(restored.Latest.Equals(styles[7]), Is.True);
+            restored.RestoreDesigns("{\"items\":[{\"version\":1,\"body\":420}]}");
+            Assert.That(restored.Designs, Is.Empty);
+            restored.Store("", Outfit.Custom, false);
+            Assert.That(restored.Look, Is.EqualTo(Outfit.Dragon));
+        }
+
+        [UnityTest]
+        public IEnumerator ChangingDesignReleasesPiecesAndRestoresTheStockColors()
+        {
+            var actor = game.View.actors[0];
+            var body = actor.skin.sharedMaterial;
+            game.Home.Create();
+            game.Studio.Propose("נסיכה בשמלה ורודה ושיער סגול עם כנפי פרפר");
+            yield return null;
+            var style = game.Studio.Preview;
+            Assert.That(style.garment, Is.EqualTo(Garment.Dress));
+            Assert.That(style.back, Is.EqualTo(Back.Butterfly));
+            Assert.That(actor.Costume, Is.EqualTo(Outfit.Custom));
+            Assert.That(body.GetVector("_DyeCoat").w, Is.EqualTo(1));
+            var pieces = actor.root.GetComponentsInChildren<MeshFilter>().Where(f =>
+                f.name == "Pleats" || f.name == "Headpiece" || f.name == "Butterfly").ToArray();
+            Assert.That(pieces.Length, Is.EqualTo(4));
+            var meshes = pieces.Select(m => m.sharedMesh).ToArray();
+            game.Studio.Back();
+            yield return null;
+            yield return null;
+            Assert.That(actor.Costume, Is.EqualTo(Outfit.Dragon));
+            Assert.That(body.GetVector("_DyeCoat"), Is.EqualTo(Vector4.zero));
+            Assert.That(pieces.All(part => !part) && meshes.All(mesh => !mesh), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator ANewWorldChangesMusicAndReleasesThePreviousLandscape()
+        {
+            var music = game.GetComponents<AudioSource>().Single(source => source.loop);
+            foreach (var realm in new[] { Realm.Reef, Realm.City, Realm.Forest })
+            {
+                var scene = game.View.scene;
+                var melody = music.clip;
+                game.Home.Begin();
+                game.Dialogs.Travel(realm);
+                Assert.That(game.ScreenPage, Is.EqualTo(Page.Loading));
+                for (int frame = 0; frame < 12 && game.ScreenPage == Page.Loading; frame++)
+                    yield return null;
+                yield return null;
+                Assert.That(scene == null, Is.True);
+                Assert.That(game.View.Realm, Is.EqualTo(realm));
+                Assert.That(game.State.realm, Is.EqualTo(realm));
+                Assert.That(game.View.water != null, Is.EqualTo(realm == Realm.Forest));
+                Assert.That(music.clip, Is.Not.EqualTo(melody));
+                Assert.That(music.mute, Is.True);
+                game.Hud.Pause();
+                game.Dialogs.Navigate(Page.Confirm);
+                game.Dialogs.Navigate(Page.Home);
+            }
+        }
+
+        [Test]
         public void CacheLoadsAndDeletesOnlyTheSyntheticImage()
         {
             string file = Path.Combine(Application.temporaryCachePath, System.Guid.NewGuid().ToString("N") + ".png");
@@ -104,6 +195,7 @@ namespace Island.Tests
         public IEnumerator PauseDrainsTheStickAndBlocksSimTicks()
         {
             game.Home.Begin();
+            game.Dialogs.Travel(Island.Simulation.Realm.Forest);
             var start = game.Player.position;
             game.Hud.Move(Vector2.up);
             for (int i = 0; i < 40 && game.State.tick < 4; i++)
@@ -134,15 +226,17 @@ namespace Island.Tests
             Assert.That(speed, Is.EqualTo(Rules.Speed).Within(.01f));
         }
 
+        static readonly Outfit[] Cast = Enumerable.Range(0, (int)Outfit.Custom).Select(i => (Outfit)i).ToArray();
+
         [Test]
-        public void TheJumpLiftsBothCostumesAndLeavesTheShadowOnTheTrail()
+        public void TheJumpLiftsEveryCostumeAndLeavesTheShadowOnTheTrail()
         {
             var actor = game.View.actors[0];
             var shadow = actor.root.Find("Soft shadow");
             var knee = actor.skin.bones.Single(b => b.name == "ShinL");
             var wing = actor.skin.bones.Single(b => b.name == "WingR");
             var contact = shadow.GetComponent<MeshRenderer>().sharedMaterial;
-            foreach (var costume in new[] { Outfit.Dragon, Outfit.Fox })
+            foreach (var costume in Cast)
             {
                 actor.Wear(costume);
                 for (int tick = 0; tick <= Rules.JumpTicks; tick++)
@@ -224,10 +318,10 @@ namespace Island.Tests
         }
 
         [Test]
-        public void BothCostumesBlinkAndReopenTheirEyes()
+        public void EveryCostumeBlinksAndReopensItsEyes()
         {
             var actor = game.View.actors[0];
-            foreach (var costume in new[] { Outfit.Dragon, Outfit.Fox })
+            foreach (var costume in Cast)
             {
                 actor.Wear(costume);
                 var mesh = actor.skin.sharedMesh;
@@ -248,7 +342,7 @@ namespace Island.Tests
         }
 
         [Test]
-        public void BothCostumesAnimateOnTheSameFeetAndTail()
+        public void AllCostumesAnimateOnTheSameFeetAndTail()
         {
             var actor = game.View.actors[0];
             var joints = actor.skin.bones;
@@ -258,7 +352,7 @@ namespace Island.Tests
             var snapshot = new Mesh();
             try
             {
-                foreach (var costume in new[] { Outfit.Dragon, Outfit.Fox, Outfit.Dragon })
+                foreach (var costume in Cast.Append(Outfit.Dragon))
                 {
                     actor.Wear(costume);
                     CollectionAssert.AreEqual(joints, actor.skin.bones);

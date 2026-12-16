@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using Island.Simulation;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -10,6 +11,11 @@ namespace Island
     public sealed class LocalProfile : IDisposable
     {
         const string NameKey = "forest.name", FoxKey = "forest.fox", OutfitKey = "forest.outfit", SoundKey = "forest.audio";
+        const string LibraryKey = "island.designs", LookKey = "island.look";
+        const int Capacity = 6;
+        readonly List<Design> designs = new List<Design>(Capacity);
+        public IReadOnlyList<Design> Designs => designs;
+        public Design Latest => designs.Count == 0 ? default : designs[0];
         readonly string photoPath;
         readonly bool temporary;
         public string Name { get; private set; }
@@ -30,7 +36,13 @@ namespace Island
             this.photoPath = photoPath;
             Name = temporary ? "" : PlayerPrefs.GetString(NameKey, "");
             Fox = !temporary && PlayerPrefs.GetInt(FoxKey, 0) == 1;
-            Look = Fox && PlayerPrefs.GetInt(OutfitKey) == 1 ? Outfit.Fox : Outfit.Dragon;
+            if (!temporary)
+            {
+                RestoreDesigns(PlayerPrefs.GetString(LibraryKey, ""));
+                var saved = ReadLook(PlayerPrefs.GetString(LookKey, ""), PlayerPrefs.GetInt(OutfitKey));
+                if (Outfits.CanWear(saved, Fox, Latest.Valid))
+                    Look = saved;
+            }
             Sound = temporary || PlayerPrefs.GetInt(SoundKey, 1) == 1;
             if (photoPath == null)
                 return;
@@ -50,6 +62,56 @@ namespace Island
             catch (UnauthorizedAccessException) { }
         }
 
+        // The first studio build serialized Custom as slot 10. Named choices
+        // keep the album selected even when a new animal is added to the grid.
+        public static Outfit ReadLook(string stored, int oldSlot)
+        {
+            if (string.IsNullOrEmpty(stored))
+                return oldSlot == 10 ? Outfit.Custom :
+                    oldSlot >= 0 && oldSlot < 10 ? (Outfit)oldSlot : Outfit.Dragon;
+            return Enum.TryParse(stored, out Outfit value) && value.ToString() == stored &&
+                Enum.IsDefined(typeof(Outfit), value) ? value : Outfit.Dragon;
+        }
+
+        [Serializable]
+        sealed class Album
+        {
+            public Design[] items;
+        }
+
+        public void RestoreDesigns(string json)
+        {
+            if (string.IsNullOrEmpty(json) || json.Length > 10000) return;
+            try
+            {
+                var data = JsonUtility.FromJson<Album>(json);
+                if (data?.items == null) return;
+                designs.Clear();
+                foreach (var item in data.items)
+                    if (item.Valid && designs.Count < Capacity && !designs.Contains(item))
+                        designs.Add(item);
+            }
+            catch (ArgumentException) { }
+        }
+
+        public string EncodeDesigns() => JsonUtility.ToJson(new Album { items = designs.ToArray() });
+
+        // Keep the six most recent creations. Selecting a saved design moves it
+        // to the front. A new game or a change of world never consumes a slot.
+        public void Keep(Design design)
+        {
+            if (!design.Valid) return;
+            designs.Remove(design);
+            designs.Insert(0, design);
+            if (designs.Count > Capacity)
+                designs.RemoveAt(Capacity);
+            if (!temporary)
+            {
+                PlayerPrefs.SetString(LibraryKey, EncodeDesigns());
+                PlayerPrefs.Save();
+            }
+        }
+
         public void Store(string name, Outfit outfit, bool fox)
         {
             name = name?.Trim() ?? "";
@@ -57,12 +119,12 @@ namespace Island
                 return;
             Name = name;
             Fox = fox;
-            Look = fox ? outfit : Outfit.Dragon;
+            Look = Outfits.CanWear(outfit, fox, Latest.Valid) ? outfit : Outfit.Dragon;
             if (temporary)
                 return;
             PlayerPrefs.SetString(NameKey, Name);
             PlayerPrefs.SetInt(FoxKey, Fox ? 1 : 0);
-            PlayerPrefs.SetInt(OutfitKey, Look == Outfit.Fox ? 1 : 0);
+            PlayerPrefs.SetString(LookKey, Look.ToString());
             PlayerPrefs.Save();
         }
 

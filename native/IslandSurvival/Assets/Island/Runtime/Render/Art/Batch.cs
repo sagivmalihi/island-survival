@@ -158,9 +158,12 @@ namespace Island.Art
             }
         }
 
-        public Mesh Bake(Paint palette, string name)
+        public Mesh Bake(Paint palette, string name) => palette.Track(Bake(name));
+
+        // Short-lived preview meshes have a different owner from the landscape.
+        internal Mesh Bake(string name)
         {
-            var mesh = palette.Track(new Mesh { name = name });
+            var mesh = new Mesh { name = name };
             if (Count > 65534)
                 mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(vertices);

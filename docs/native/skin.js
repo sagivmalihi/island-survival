@@ -1,5 +1,5 @@
-// Shared offline sculpting tools. The island's two outfits each use one indexed,
-// skinned surface and a single draw. Only the GLBs are needed by the player.
+// Offline sculpting tools. Each character is one indexed, skinned surface
+// with one material. Only the generated GLBs are needed by the player.
 import * as T from 'three';
 
 export const tau = 2 * Math.PI;
@@ -11,6 +11,17 @@ export const clamp = (n) => Math.min(1, Math.max(0, n));
 // uses the integral part for the response and the local UV for grain on the skin.
 export const finish = { plain: 0, scales: 1, fur: 2, weave: 3, gold: 4, glint: 5, glass: 6, sail: 7 };
 
+// Each of the five independently tintable regions has a full set of surface
+// finishes. Keep a margin at either end of the tile for half-precision UVs.
+function region(id) {
+  return Object.fromEntries(Object.entries(finish).map(([key, surface]) => [key, 8 * id + surface]));
+}
+export const main = region(1),
+  accent = region(2),
+  trim = region(3),
+  iris = region(4);
+export const line = (count, sample) => Array.from({ length: count + 1 }, (_, i) => sample(i / count));
+
 const pos = [],
   idx = [],
   col = [],
@@ -18,9 +29,10 @@ const pos = [],
   binds = [],
   weights = [],
   blink = [];
+const joins = new Map();
 
-function dye(paint, t, point, u) {
-  if (typeof paint === 'function') return paint(t, point, u);
+export function dye(paint, t, point, u, tile) {
+  if (typeof paint === 'function') return paint(t, point, u, tile);
   if (!Array.isArray(paint)) return C(paint);
   const f = clamp(t) * (paint.length - 1);
   const index = Math.min(paint.length - 2, Math.floor(f));
@@ -37,23 +49,35 @@ function add(p, bone, color, u, v, textile) {
   blink.push(0, 0, 0);
 }
 
-// Parametric patches, including separate vertices across UV seams. Cull the
-// zero-area triangles at the poles before computing normals and baking light.
+// A surface can have several color bands. At a boundary, give each band its
+// own UV tile but keep the same underlying position, normal and weave phase.
 export function patch(bone, paint, nx, ny, map, textile = finish.plain, reverse = false) {
-  const first = pos.length / 3;
-  for (let j = 0; j <= ny; ++j) {
+  const band = typeof textile === 'function' ? (j) => textile((j + 0.5) / ny) : () => textile;
+  function ring(j, tile, seam = false) {
+    const first = pos.length / 3;
+    const v = j / ny;
     for (let i = 0; i <= nx; ++i) {
       const u = i / nx,
-        v = j / ny;
-      const p = map(u, v);
-      add(p, bone, dye(paint, v, p, u), u, v, textile);
-      if (!i || !j) continue;
-      const d = first + j * (nx + 1) + i;
-      const a = d - nx - 2,
-        b = a + 1,
+        p = map(u, v);
+      add(p, bone, dye(paint, v, p, u, tile), u, v, tile);
+      const d = first + i,
+        b = d - nx - 1;
+      if (seam) joins.set(d, b);
+      if (!i || !j || seam) continue;
+      const a = b - 1,
         c = d - 1;
       if (reverse) idx.push(a, c, b, b, c, d);
       else idx.push(a, b, c, b, d, c);
+    }
+  }
+  let tile = band(0);
+  ring(0, tile);
+  for (let j = 1; j <= ny; ++j) {
+    ring(j, tile);
+    if (j < ny) {
+      const next = band(j);
+      if (tile !== next) ring(j, next, true);
+      tile = next;
     }
   }
 }
@@ -95,20 +119,14 @@ export function horn(bone, paint, knots, n = 10, textile = finish.plain, startAx
     const [, , , r, q = r] = knots[i];
     return { center, side: axis.clone().multiplyScalar(r), across: across.multiplyScalar(q) };
   });
-  patch(
-    bone,
-    paint,
-    n,
-    knots.length - 1,
-    (u, v) => {
-      const { center, side, across } = frames[Math.round(v * (knots.length - 1))];
-      return center
-        .clone()
-        .addScaledVector(side, Math.cos(u * tau))
-        .addScaledVector(across, Math.sin(u * tau));
-    },
-    textile,
-  );
+  const surface = (u, v) => {
+    const { center, side, across } = frames[Math.round(v * (knots.length - 1))];
+    return center
+      .clone()
+      .addScaledVector(side, Math.cos(u * tau))
+      .addScaledVector(across, Math.sin(u * tau));
+  };
+  patch(bone, paint, n, knots.length - 1, surface, textile);
 }
 
 // Attach a hand-modelled facial expression to any set of pieces in the shared
@@ -220,7 +238,7 @@ function bakeOcclusion(g) {
     }
   }
   for (let i = 0; i < n; i++) {
-    const finishId = Math.floor(uv[i * 2]);
+    const finishId = Math.floor(uv[i * 2]) % 8;
     const amount = finishId === finish.glint || finishId === finish.glass ? 0 : 0.86;
     const occlusion = amount * (1 - visibility[i] / Math.max(0.0001, weight[i]));
     color.setXYZ(
@@ -255,8 +273,13 @@ export function sculpt() {
     c.fromArray(pos, idx[i + 2] * 3);
     if (b.sub(a).cross(c.sub(a)).lengthSq() > 1e-18) tris.push(idx[i], idx[i + 1], idx[i + 2]);
   }
-  g.setIndex(tris);
+  // Accumulate area-weighted lighting normals using the continuous surface.
+  // Then restore the split triangles for the shader. The seam vertices inherit
+  // the combined normal in the shared-position pass below.
+  g.setIndex(tris.map((i) => joins.get(i) ?? i));
   g.computeVertexNormals();
+  joins.clear();
+  g.setIndex(tris);
   const normals = g.attributes.normal;
   const groups = new Map();
   for (let i = 0; i < normals.count; i++) {
@@ -279,5 +302,8 @@ export function sculpt() {
   g.morphTargetsRelative = true;
   g.morphAttributes.position = [eyes];
   bakeOcclusion(g);
+  // Buffer attributes own copies by this point. Clear the workspace between
+  // costumes when generating the entire collection in one process.
+  for (const values of [pos, idx, col, uv, binds, weights, blink]) values.length = 0;
   return g;
 }

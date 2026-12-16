@@ -30,7 +30,27 @@ namespace Island
         public Soak(IslandGame game, string output)
         {
             this.game = game;
-            path = Path.Combine(output, "performance.csv");
+            var realm = game.State.realm;
+            path = Path.Combine(output, (realm == Realm.Forest ? "" : realm + "-") + "performance.csv");
+            if (realm == Realm.Reef)
+            {
+                // Swim out through the first arch, cross under the west arch
+                // and follow the shoals around the edge to the third one.
+                route.AddRange(new[] { Forest.Rival, new Point(0, 1.4f), new Point(-5, 6), new Point(-11, 9),
+                    new Point(-11, 17), new Point(-5, 22), new Point(4, 21), new Point(11, 16),
+                    new Point(17, 11), new Point(22, 5), new Point(22, -5), new Point(16, -14),
+                    new Point(9, -20), Forest.Start });
+                return;
+            }
+            if (realm == Realm.City)
+            {
+                // Enter the station, visit the square and return via the shops.
+                route.AddRange(new[] { Forest.Rival, new Point(0, 1.2f), new Point(0, 7.4f),
+                    new Point(0, 12.75f), new Point(-7, 12.75f), new Point(-16, 12.75f),
+                    new Point(-16, 1.8f), new Point(-16.2f, -9.55f), new Point(-11, -10.2f),
+                    new Point(-5.7f, -10.6f), new Point(0, -10.6f), Forest.Start });
+                return;
+            }
             // From spawn, circle the grove and come back by the east shore.
             var trail = Forest.TrailPoints;
             for (int i = 2; i < trail.Count; i++)

@@ -36,3 +36,12 @@ The Mac and iPad project now includes the six CC0 material pairs listed above, u
 to regenerate the two costumes, icon, leaf and grass textures, wave field, clouds, depth
 chart and reflection maps. These assets and the comparison captures were made locally.
 No new services, tools or keys were needed. Native spend remains **$0 of $100**.
+
+### New worlds and character studio · December 16, 2026
+
+The [two destinations and ten additional models](native/WORLDS.md) were built locally.
+The project generates the wildlife, ruins, character meshes, wearable parts, portraits and
+three music loops. The new landscapes reuse the existing surface scans above. Unity produced
+the destination cards and gameplay captures. Character descriptions are interpreted on the
+device. No external generation service, API key, purchase or new installation was used.
+Native spend remains **$0 of $100**.

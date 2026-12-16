@@ -10,6 +10,41 @@ namespace Island.UI
         public static string Missing(int n) => n == 1 ? "חסר מטבע אחד" : "חסרים עוד " + Number(n);
         public const string Title = "לשרוד", Island = "באי", Start = "מתחילים";
         public const string Name = "השם שלי", DefaultName = "שחקנית", Fox = "שועל", Dragon = "דרקון";
+        public const string PickWorld = "לאן יוצאים?", Cast = "בוחרים דמות", Mine = "הדמות שלי";
+        public const string Forest = "היער", Reef = "מתחת לים", City = "העיר הנטושה";
+        public const string Create = "יוצרים דמות", Describe = "איך הדמות תיראה?", Prompt = "למשל, חתול סגול עם כתר";
+        public const string NoMatch = "נסו חיה, צבע או כובע", More = "עוד רעיונות", Choose = "זו הדמות שלי!";
+        public const string Recent = "היצירות האחרונות שלי", TryOne = "אפשר גם לנסות";
+        public const string Change = "מה נשנה בדמות?", ChangeHint = "למשל, גלימה אדומה";
+        public const string Saved = "מהאלבום שלי • ";
+        public const string Other = "עוד גרסה", DefaultLook = "ננסה את זה על ";
+        public const string Loading = "כבר מגיעים...";
+        public static readonly string[] Ideas = {
+            "חתולה סגולה עם כתר זהב וכנפי פרפר",
+            "רובוט תכלת עם אוזניות וברקים",
+            "חד קרן בצבעי קשת עם נצנצים",
+            "פנדה פיראטית עם גלימה אדומה",
+            "דרקון קרח עם כוכבים וכנפיים",
+            "ארנבת ורודה עם זר פרחים ולבבות",
+            "זאב שחור עם פסים כחולים וקרניים",
+            "ילדה אסטרונאוטית עם עיניים ירוקות",
+            "אקסולוטל כתום עם משקפיים ובועות",
+            "דרקונית עם כובע מכשפה סגול וגלימה",
+            "ארנב עם שריון של צב ועלה ירוק",
+            "ילדה אבירה עם גלימה סגולה וכוכבים",
+            "נסיכה בשמלה ורודה ושיער סגול",
+            "חתול עם כובע צילינדר ומשקפי שמש",
+            "פנדה בלרינה עם כנפיים בצבע תכלת",
+            "קפיברה עם קלמנטינה על הראש",
+            "פינגווין עם גלימה סגולה ולבבות",
+            "קפיברה עם משקפי שמש ושריון צב"
+        };
+        public static string WorldName(Realm realm) => realm switch
+        {
+            Realm.Reef => Reef,
+            Realm.City => City,
+            _ => Forest
+        };
         public const string PlayDragon = "משחקים עם הדרקון";
         public const string Shop = "חנות", Pause = "הפסקה", Resume = "ממשיכים", Home = "חזרה הביתה";
         public const string Hammer = "פטיש", Life = "עוד חיים", Owned = "שלי";
@@ -39,6 +74,21 @@ namespace Island.UI
         public static string Number(int value) => "\u2066" + value + "\u2069";
         public static string Delay(int seconds) => seconds == 1 ? "אפשר להשתגר שוב בעוד שנייה" : "אפשר להשתגר שוב בעוד " + Number(seconds) + " שניות";
         public static string Reward(string rival) => "ניצחת את " + rival + "!  \u2066+" + Rules.Reward + "\u2069";
-        public static string OutfitName(Outfit outfit) => outfit == Outfit.Fox ? Fox : Dragon;
+        public static string OutfitName(Outfit outfit) => outfit switch
+        {
+            Outfit.Fox => Fox,
+            Outfit.Cat => "חתול",
+            Outfit.Unicorn => "חד קרן",
+            Outfit.Wolf => "זאב",
+            Outfit.Axolotl => "אקסולוטל",
+            Outfit.Robot => "רובוט",
+            Outfit.Bunny => "ארנב",
+            Outfit.Panda => "פנדה",
+            Outfit.Explorer => "הרפתקנית",
+            Outfit.Capybara => "קפיברה",
+            Outfit.Penguin => "פינגווין",
+            Outfit.Custom => Mine,
+            _ => Dragon
+        };
     }
 }

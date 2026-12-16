@@ -8,9 +8,9 @@ using static Island.UI.Kit;
 
 namespace Island.UI
 {
-    public enum Page { Home, Play, Map, Shop, Pause, Confirm, Keyboard, Photo, End }
+    public enum Page { Home, Play, Map, Shop, Pause, Confirm, Keyboard, Photo, End, Worlds, Cast, Studio, PromptKeys, Loading }
 
-    public sealed class Dialogs
+    public sealed partial class Dialogs
     {
         readonly Kit kit;
         readonly VisualElement root, curtain;
@@ -21,7 +21,9 @@ namespace Island.UI
         public Action Back, Again, Mute;
         public Action<Point> Warp;
         public Action<Item> Purchase;
-        public Action<string> SetName;
+        public Action<string> SetName, SetPrompt;
+        public Action<Realm> Travel;
+        public Action<Outfit> Dress;
         public Action Photo, Forget;
         Label photoStatus;
         VisualElement feed, shutter;
@@ -56,6 +58,8 @@ namespace Island.UI
 
         public void Display(Page page, GameState state, string draft, bool sound, bool photo)
         {
+            // A dismissed keyboard must not retain the last description.
+            Draft = string.Empty;
             window = null;
             feed = null;
             shutter = null;
@@ -64,11 +68,23 @@ namespace Island.UI
             if (map.root.parent != null)
                 map.root.RemoveFromHierarchy();
             root.Clear();
-            bool visible = page != Page.Play && page != Page.Home;
+            bool visible = page != Page.Play && page != Page.Home && page != Page.Studio;
             Show(curtain, visible);
             Show(root, visible);
             switch (page)
             {
+                case Page.Cast:
+                    Gallery(state.players[0]);
+                    break;
+                case Page.Worlds:
+                    Worlds();
+                    break;
+                case Page.Loading:
+                    Loading();
+                    break;
+                case Page.PromptKeys:
+                    NamePad(draft, true);
+                    break;
                 case Page.Shop:
                     Store(state.players[0]);
                     break;
@@ -145,7 +161,7 @@ namespace Island.UI
 
         void BigMap(GameState state)
         {
-            Window(Hebrew.Map, 724, 749);
+            Window(state.realm == Realm.Forest ? Hebrew.Map : Hebrew.WorldName(state.realm), 724, 749);
             window.Add(map.root);
             Center(map.root, 362, 382, 538, 538);
             map.Refresh(state);
@@ -194,16 +210,21 @@ namespace Island.UI
                 kit.Tap(buy, () => Purchase?.Invoke(item));
         }
 
-        void NamePad(string value)
+        void NamePad(string value, bool prompt = false)
         {
             Draft = value;
-            Window(Hebrew.Name, 940, 681);
+            Window(prompt ? Hebrew.Create : Hebrew.Name, 940, 681);
             var input = Box(window, 87, 109, 766, 73, Pearl, 27);
             Edge(input, 3, C(0xe8c389));
-            var text = kit.Text(input, Draft, 383, 32, 709, 65, 35, Ink);
+            var text = kit.Text(input, Draft, 383, 32, 709, 65, prompt ? 24 : 35, Ink);
+            if (prompt)
+            {
+                text.style.whiteSpace = WhiteSpace.Normal;
+                text.style.overflow = Overflow.Hidden;
+            }
             void Add(string key)
             {
-                if (Draft.Length + key.Length <= 14)
+                if (Draft.Length + key.Length <= (prompt ? 100 : 14))
                     Draft += key;
                 Set(text, Draft);
             }
@@ -229,7 +250,7 @@ namespace Island.UI
             }
             kit.Button(window, "Erase", 178, 600, 202, 70, Hebrew.Erase, Red, Remove, 28);
             kit.Button(window, "Space", 456, 600, 306, 70, Hebrew.Space, Ocean, () => Add(" "), 29);
-            kit.Button(window, "Done", 748, 600, 229, 72, Hebrew.Done, Teal, () => SetName?.Invoke(Draft), 32, Icon.Check);
+            kit.Button(window, "Done", 748, 600, 229, 72, Hebrew.Done, Teal, () => (prompt ? SetPrompt : SetName)?.Invoke(Draft), 32, Icon.Check);
         }
 
         void Portrait(bool existing)

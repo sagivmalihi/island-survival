@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using Island.Simulation;
 
-static class Checks
+static partial class Checks
 {
     static readonly JsonSerializerOptions Fields = new JsonSerializerOptions { IncludeFields = true, IgnoreReadOnlyProperties = true };
     static readonly Intent?[] Idle = { new Intent(), new Intent() };
@@ -296,6 +296,8 @@ static class Checks
 
     static void Main()
     {
+        Designs();
+        NewWorlds();
         MapAndSeed();
         SharedJourney();
         Route();

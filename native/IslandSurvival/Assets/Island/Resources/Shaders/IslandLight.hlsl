@@ -4,6 +4,13 @@
 float3 _IslandEye;
 float3 _IslandTarget;
 float _IslandTime;
+float _IslandWorld;
+
+half3 ReefFogColor(float3 ray)
+{
+    half surface = smoothstep(-.24, .41, ray.y);
+    return lerp(half3(.012, .19, .34), half3(.035, .43, .51), surface);
+}
 
 // A soft, height-dependent veil separates foreground leaves from the far islands.
 // Scattering warms toward the sun while the shadow side stays cool.
@@ -12,9 +19,20 @@ half3 IslandFog(half3 lit, float3 world)
     float3 eye = _WorldSpaceCameraPos - world;
     float d2 = dot(eye, eye);
     half haze = pow(saturate(dot(-eye * rsqrt(max(.001, d2)), GetMainLight().direction)), 4);
+    if (_IslandWorld == 1)
+    {
+        float3 ray = -eye * rsqrt(max(.001, d2));
+        half silt = 1 - exp2(-max(0, d2 - 24) * .00245);
+        return lerp(lit, ReefFogColor(ray), silt);
+    }
     half low = saturate(.99 - world.y * .069);
     half fog = 1 - exp2(-max(0, d2 - 28) * (.000181 + .000118 * low));
     half3 air = lerp(half3(.415, .69, .888), half3(1, .826, .59), haze);
+    if (_IslandWorld == 2)
+    {
+        half sunset = saturate(.85 * haze + .45 * low);
+        air = lerp(half3(.413,.546,.723), half3(1,.72,.456), sunset);
+    }
     lit = lerp(lit, air, min(.894h, fog));
     return lit + half3(.11, .081, .048) * haze * smoothstep(16, 980, d2);
 }

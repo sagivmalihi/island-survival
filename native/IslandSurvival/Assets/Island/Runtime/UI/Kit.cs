@@ -270,6 +270,67 @@ namespace Island.UI
             return e;
         }
 
+
+        public static void Turntable(VisualElement rotate, Action<float> turn)
+        {
+            rotate.pickingMode = PickingMode.Position;
+            int active = -1;
+            rotate.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (active != -1)
+                    return;
+                active = e.pointerId;
+                rotate.CapturePointer(active);
+            });
+            rotate.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (e.pointerId == active)
+                    turn(-e.deltaPosition.x * .54f);
+            });
+            rotate.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (e.pointerId != active)
+                    return;
+                rotate.ReleasePointer(active);
+                active = -1;
+            });
+            rotate.RegisterCallback<PointerCaptureOutEvent>(_ => active = -1);
+            rotate.RegisterCallback<PointerCancelEvent>(e =>
+            {
+                if (e.pointerId != active)
+                    return;
+                rotate.ReleasePointer(active);
+                active = -1;
+            });
+        }
+
+        public TextField Entry(VisualElement parent, string name, string placeholder, int limit,
+            float x, float y, float w, float h, float size)
+        {
+            var field = new TextField { name = name, maxLength = limit, multiline = false };
+            parent.Add(field);
+            field.style.position = Position.Absolute;
+            Pos(field, x, y, w, h);
+            field.textEdition.placeholder = placeholder;
+            field.textEdition.autoCorrection = false;
+            field.textEdition.hidePlaceholderOnFocus = false;
+            field.textEdition.hideSoftKeyboard = false;
+            var inner = field.Q("unity-text-input");
+            if (inner == null)
+                inner = field.Q(className: "unity-base-field__input");
+            foreach (var element in new VisualElement[] { field, inner, field.Q<UnityEngine.UIElements.TextElement>() })
+            {
+                if (element == null)
+                    continue;
+                Letters(element, size, Ink);
+                element.style.backgroundColor = Color.clear;
+                element.style.backgroundImage = StyleKeyword.None;
+                Edge(element, 0, Color.clear);
+                element.style.unityTextAlign = TextAnchor.MiddleRight;
+            }
+            return field;
+        }
+
         public void Dispose()
         {
             if (doc)

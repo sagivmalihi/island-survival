@@ -13,6 +13,7 @@ namespace Island.Art
         readonly AudioSource music, cues;
         readonly Dictionary<Cue, AudioClip> sounds = new Dictionary<Cue, AudioClip>();
         readonly AudioClip tap, ending;
+        readonly AudioClip[] songs = new AudioClip[3];
         readonly bool quiet;
 
         public Soundscape(GameObject host, bool quiet)
@@ -24,7 +25,7 @@ namespace Island.Art
             music.loop = true;
             music.volume = .18f;
             cues.volume = .43f;
-            music.clip = Song();
+            music.clip = songs[(int)Realm.Forest] = Song();
             tap = Bell("Button", .18f, 638, 851);
             ending = Bell("See you again", 1.35f, 659, 587, 493, 392, 262);
             sounds[Cue.Coin] = Bell("Gold", .38f, 983, 1318);
@@ -39,6 +40,16 @@ namespace Island.Art
             sounds[Cue.Land] = Pop("Landing", .12f, 159, 61);
             sounds[Cue.Purchase] = Bell("Shop", .7f, 523, 659, 784, 1046);
             sounds[Cue.Upgrade] = Bell("Found", .53f, 523, 784, 986);
+        }
+
+        public void In(Realm realm)
+        {
+            if (!songs[(int)realm])
+                songs[(int)realm] = TravelSong(realm == Realm.Reef);
+            if (music.clip == songs[(int)realm]) return;
+            music.Stop();
+            music.clip = songs[(int)realm];
+            if (!music.mute) music.Play();
         }
 
         public void Enabled(bool on)
@@ -149,12 +160,46 @@ namespace Island.Art
             return Audio("On the way to the lagoon", samples);
         }
 
+        static AudioClip TravelSong(bool reef)
+        {
+            // Six beats per phrase. In the reef the long notes overlap like
+            // bells through water. The station answers a ticking two-note bass
+            // with shorter, slightly swung notes on an old electric piano.
+            float beat = reef ? .548f : .383f;
+            var samples = new float[(int)(Hz * beat * 48)];
+            int[] roots = reef ? new[] { 50, 48, 46, 45, 43, 46, 48, 45 } :
+                new[] { 48, 45, 41, 43, 48, 45, 50, 43 };
+            int[] melody = reef ? new[] { 74, 77, 81, 84, 81, 79, 76, 72, 70, 69, 72, 77, 76, 69, 72, 76 } :
+                new[] { 76, 74, 72, 67, 69, 72, 76, 79, 77, 76, 72, 69, 71, 72, 74, 79 };
+            double Note(int midi) => 440 * Math.Pow(2, (midi - 69) / 12.0);
+            for (int bar = 0; bar < 8; bar++)
+            {
+                float t = 6 * bar * beat;
+                int root = roots[bar];
+                Pluck(samples, t, reef ? 2.81f : 1.48f, Note(root), .24);
+                Pluck(samples, t + beat * 3, reef ? 1.97f : 1.22f, Note(root + 7), .16);
+                for (int k = 0; k < 4; k++)
+                {
+                    if (bar == 7 && k > 1) continue;
+                    int high = melody[(bar % 4) * 4 + k] + (bar >= 4 && k == 1 ? 12 : 0);
+                    float when = t + beat * (reef ? k * 1.43f : k * 1.5f + (k % 2) * .23f);
+                    Pluck(samples, when, reef ? 2.26f : .84f, Note(high), reef ? .125 : .162);
+                    Pluck(samples, when + beat * .68f, .91f, Note(high), reef ? .054 : .027);
+                    if (reef && k % 2 == 0)
+                        Pluck(samples, when + beat * 1.21f, .72f, Note(high + 12), .036);
+                    if (!reef && k % 2 == 1)
+                        Pluck(samples, when, .73f, Note(root + 19), .068);
+                }
+            }
+            return Audio(reef ? "Below the blue arch" : "Last tram home", samples);
+        }
+
         public void Dispose()
         {
             foreach (var pair in sounds)
                 Object.Destroy(pair.Value);
-            if (music)
-                Object.Destroy(music.clip);
+            foreach (var song in songs)
+                if (song) Object.Destroy(song);
             Object.Destroy(tap);
             Object.Destroy(ending);
         }

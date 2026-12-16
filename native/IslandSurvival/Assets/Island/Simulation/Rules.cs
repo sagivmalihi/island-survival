@@ -13,7 +13,7 @@ namespace Island.Simulation
         public const int WarpDelay = Rate * 8, Stun = 6, SwitchDelay = 6, Reward = 5;
         public const int LifeCost = 40, FoxCost = 30, HammerCost = 15;
 
-        // Identical arc for both costumes. Rendering can sample fractional ticks.
+        // Identical arc for every costume. Rendering can sample fractional ticks.
         public static float Elevation(float tick) => 4 * JumpApex * tick * (JumpTicks - tick) / (JumpTicks * JumpTicks);
 
         public static int Cost(Item item) => item switch
@@ -32,18 +32,21 @@ namespace Island.Simulation
             _ => false
         };
 
-        public static GameState Start(string name, uint seed, bool hasFox = false, Outfit outfit = Outfit.Dragon)
+        public static GameState Start(string name, uint seed, bool hasFox = false, Outfit outfit = Outfit.Dragon,
+            Realm realm = Realm.Forest, Design design = default)
         {
             var player = Create(name, Forest.Start, false);
             player.hasFox = hasFox;
-            if (hasFox && outfit == Outfit.Fox)
+            player.design = design.Valid ? design : default;
+            if (Outfits.CanWear(outfit, hasFox, player.design.Valid))
                 player.outfit = outfit;
             return new GameState
             {
                 rng = Rng.Seed(seed),
-                players = new[] { player, Create("שוקו", Forest.Rival, true) },
-                obstacles = Forest.Layout(),
-                pickups = Forest.Pickups()
+                realm = realm,
+                players = new[] { player, Worlds.Rival(realm, Forest.Rival, 0) },
+                obstacles = Worlds.Layout(realm),
+                pickups = Worlds.Pickups(realm)
             };
         }
 
@@ -154,7 +157,7 @@ namespace Island.Simulation
                 if (!c.npc)
                     return;
                 var at = Forest.Spawn(state, 25);
-                c = state.players[i] = Rules.Create("שוקו", at, true);
+                c = state.players[i] = Worlds.Rival(state.realm, at, state.tick);
                 if (Rng.Next(ref state.rng) < 0.4)
                     GainHammer(i, c);
             }
@@ -263,7 +266,7 @@ namespace Island.Simulation
                 Emit(i, c, Cue.Swap);
             }
             if (intent.wear is Outfit outfit && outfit != c.outfit &&
-                (outfit == Outfit.Dragon || (outfit == Outfit.Fox && c.hasFox)))
+                Outfits.CanWear(outfit, c.hasFox, c.design.Valid))
             {
                 c.outfit = outfit;
                 Emit(i, c, Cue.Swap);
@@ -359,7 +362,8 @@ namespace Island.Simulation
                 for (int tries = 0; tries < 40; tries++)
                 {
                     Point at = Forest.Sample(ref state.rng);
-                    if (!Forest.Open(state.obstacles, at, 0.85f) || Forest.StreamDistance(at) < 3)
+                    if (!Forest.Open(state.obstacles, at, 0.85f) ||
+                        (state.realm == Realm.Forest && Forest.StreamDistance(at) < 3))
                         continue;
                     bool free = true;
                     foreach (var c in state.players)

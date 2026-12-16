@@ -9,11 +9,13 @@ namespace Island.Art
     public sealed class Treasure
     {
         readonly Transform[] gems, shadows;
+        readonly Landscape floor;
         readonly Transform[] flares;
         readonly Vector3[] anchors;
 
-        public Treasure(Transform parent, Paint palette, Wardrobe wardrobe, Pickup[] locations)
+        public Treasure(Transform parent, Paint palette, Wardrobe wardrobe, Pickup[] locations, Landscape floor)
         {
+            this.floor = floor;
             var token = Token(palette);
             var magic = Gem(palette);
             var gear = GearShape(palette, Gear.Hammer);
@@ -37,7 +39,7 @@ namespace Island.Art
             }
         }
 
-        public void Present(Pickup[] items, float time, Camera view, bool welcome)
+        public void Present(Pickup[] items, float time, Camera view, bool welcome, bool hide = false)
         {
             var camera = view.transform;
             var rotation = camera.rotation;
@@ -52,13 +54,14 @@ namespace Island.Art
                 var at = anchors[i];
                 if (item.at.x != at.x || item.at.z != at.z)
                 {
-                    at = Surface.At(item.at);
-                    at.y = Mathf.Max(at.y, Surface.SeaLevel + .033f);
+                    at = floor.At(item.at);
+                    if (floor.realm == Realm.Forest)
+                        at.y = Mathf.Max(at.y, Surface.SeaLevel + .033f);
                     anchors[i] = at;
                     shadows[i].SetPositionAndRotation(at + Vector3.up * .024f,
-                        Quaternion.FromToRotation(Vector3.up, Surface.Normal(item.at)));
+                        Quaternion.FromToRotation(Vector3.up, floor.Normal(item.at)));
                 }
-                bool active = item.active && (!welcome || item.at.z > -14) && Vector3.Dot(forward, at - eye) > -1.5f;
+                bool active = !hide && item.active && (!welcome || item.at.z > -14) && Vector3.Dot(forward, at - eye) > -1.5f;
                 if (gems[i].gameObject.activeSelf != active)
                 {
                     gems[i].gameObject.SetActive(active);

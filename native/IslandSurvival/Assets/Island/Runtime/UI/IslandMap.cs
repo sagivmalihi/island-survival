@@ -13,7 +13,7 @@ namespace Island.UI
         const float Extent = Forest.Radius + 3.35f;
         readonly float radius;
         public readonly VisualElement root;
-        readonly VisualElement finds;
+        readonly VisualElement finds, ink;
         readonly Stamp player, rival;
         readonly bool large;
         GameState current;
@@ -25,7 +25,7 @@ namespace Island.UI
             this.large = large;
             radius = size / 2;
             root = Plate(parent, large ? "Map" : "Minimap", radius, radius, size, size, C(0x39b9d9), radius, 5);
-            var ink = Box(root, 5, 5, size - 10, size - 10, Color.clear, radius);
+            ink = Box(root, 5, 5, size - 10, size - 10, Color.clear, radius);
             ink.style.backgroundImage = chart;
             ink.style.overflow = Overflow.Hidden;
             finds = Make(root, "Pickups");
@@ -66,6 +66,14 @@ namespace Island.UI
                     Pick?.Invoke(where);
                 e.StopPropagation();
             });
+        }
+
+        public void SetChart(Texture2D chart)
+        {
+            current = null;
+            lastTick = -1;
+            ink.style.backgroundImage = chart;
+            finds.MarkDirtyRepaint();
         }
 
         public Vector2 Pixel(Point p) =>
@@ -138,9 +146,30 @@ namespace Island.UI
                 {
                     Point p = new Point((x - size / 2) / scale, (y - size / 2) / scale);
                     float r = p.Length;
-                    float stream = Forest.StreamDistance(p);
-                    float shore = Mathf.Min(Forest.Radius - r, stream - 2.11f);
                     float n = Mathf.PerlinNoise(8 + p.x * .24f, 51 + p.z * .24f);
+                    if (state.realm != Realm.Forest)
+                    {
+                        float trail = Worlds.TrailDistance(state.realm, p);
+                        bool reef = state.realm == Realm.Reef;
+                        Color fill = reef ? Color.Lerp(C(0x0d88ae), C(0x65e8cf), n)
+                            : Color.Lerp(C(0x438567), C(0x99b45e), n);
+                        if (reef)
+                        {
+                            float coast = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3.2f, .8f, trail + .65f * n));
+                            fill = Color.Lerp(fill, Color.Lerp(C(0xe7c58c), C(0xfff5ca), n), coast);
+                        }
+                        else if (trail < 2.46f)
+                        {
+                            fill = trail > 2 ? C(0xc4aa91) : Color.Lerp(C(0xffe6b5), C(0xe5bc91), n);
+                            if (trail < .10f && (x + y) % 13 < 7)
+                                fill = Pearl;
+                        }
+                        if (r > Forest.Radius)
+                            fill = Color.Lerp(fill, reef ? C(0x1354a0) : C(0x405663), Mathf.Clamp01(r - Forest.Radius));
+                        pixels[y * size + x] = fill;
+                        continue;
+                    }
+                    float shore = Mathf.Min(Forest.Radius - r, Forest.StreamDistance(p) - 2.11f);
                     Color c = Color.Lerp(C(0x449e4d), C(0xbbd246), n);
                     if (Forest.TrailDistance(p) < 1.56f)
                         c = Color.Lerp(C(0xeec576), C(0xffedaf), n);
@@ -164,15 +193,64 @@ namespace Island.UI
                         pixels[(cy + j) * size + cx + i] = color;
                     }
             }
+            // Streets and roofs use the plan's block boundaries, not the
+            // overlapping circles that make each building solid in play.
+            if (state.realm == Realm.City)
+            {
+                void RectAt(Point p, float hx, float hz, int color)
+                {
+                    int cx = (int)(size / 2 + p.x * scale), cy = (int)(size / 2 + p.z * scale);
+                    int w = (int)(hx * scale), h = (int)(hz * scale);
+                    for (int j = cy - h; j <= cy + h; j++)
+                        for (int i = cx - w; i <= cx + w; i++)
+                            if (i >= 0 && j >= 0 && i < size && j < size)
+                                pixels[i + j * size] = C(color);
+                }
+                void Roof(Point p, float w, float h, int color)
+                {
+                    RectAt(p + new Point(.16f, -.29f), w + .12f, h + .16f, 0x424755);
+                    RectAt(p, w, h, 0xffdfa3);
+                    RectAt(p, w - .21f, h - .21f, color);
+                    RectAt(p + new Point(0, h * .58f), w - .23f, h * .17f, 0xf4bb7f);
+                }
+                int block = 0;
+                foreach (var b in City.Blocks)
+                    Roof(b.at, b.half, b.half, ++block % 3 == 0 ? 0x847389 : 0x966850);
+                Roof(City.Tram, 1, 3.03f, 0xc14336);
+                Roof(City.Van, .89f, 2, 0x568698);
+                Roof(City.Cab, 1.9f, .84f, 0xce932e);
+            }
             foreach (var o in state.obstacles)
             {
-                if (o.kind == ObstacleKind.Rail)
+                if (o.kind == ObstacleKind.Rail || o.kind == ObstacleKind.Building)
                     continue;
                 bool stone = o.kind == ObstacleKind.Stone;
                 bool pink = o.kind == ObstacleKind.Blossom;
                 int x = (int)(size / 2 + o.at.x * scale);
                 int y = (int)(size / 2 + o.at.z * scale);
-                int r = (int)(scale * o.radius * (stone ? 1.28f : 2.88f));
+                if (state.realm == Realm.Reef)
+                {
+                    bool coral = o.kind == ObstacleKind.Coral;
+                    int radius = (int)(scale * o.radius * (stone ? 1.24f : 1.46f));
+                    Disc(x + 1, y - 3, radius + 2, C(0x075776));
+                    Disc(x, y, radius, C(coral ? 0xb64072 : stone ? 0x446695 : 0x6444ac));
+                    for (int k = 0; k < 5; k++)
+                    {
+                        int dx = (int)(Mathf.Cos(k * 1.26f) * radius * .64f);
+                        int dy = (int)(Mathf.Sin(k * 1.26f) * radius * .64f);
+                        Disc(x + dx, y + dy, (int)(radius * .45f), C(coral ? 0xf96771 : stone ? 0x749aa1 : 0xa575c5));
+                    }
+                    Disc(x, y, radius / 2, C(coral ? 0xffde82 : 0xe8bbef));
+                    continue;
+                }
+                if (o.kind == ObstacleKind.Pillar)
+                {
+                    int radius = Mathf.Max(3, (int)(scale * o.radius));
+                    Disc(x, y, radius + 2, C(0x49324c));
+                    Disc(x, y, radius, C(radius > 9 ? 0x39c7de : 0x9b665c));
+                    continue;
+                }
+                int r = (int)(scale * o.radius * (stone ? 1.28f : state.realm == Realm.City ? 1.87f : 2.88f));
                 Disc(x - 1, y - 3, r + 1, C(0x29643c));
                 Disc(x, y, r, stone ? C(0x716560) : pink ? C(0xcf556e) : C(0x226f3c));
                 Disc(x - r / 4, y + r / 7, (int)(r * .74f), stone ? C(0xb3abb3) : pink ? C(0xff8487) : C(0x55a735));

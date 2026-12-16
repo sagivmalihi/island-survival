@@ -190,7 +190,9 @@ namespace Island.Simulation
             for (int i = 0; i < 120; i++)
             {
                 Point p = Sample(ref state.rng);
-                if (!Open(state.obstacles, p, 1.2f) || StreamDistance(p) < 3.5f || TrailDistance(p) > 2)
+                if (!Open(state.obstacles, p, 1.2f) ||
+                    (state.realm == Realm.Forest && StreamDistance(p) < 3.5f) ||
+                    Worlds.TrailDistance(state.realm, p) > 2)
                     continue;
                 float distance = Radius * 2;
                 foreach (var c in state.players)

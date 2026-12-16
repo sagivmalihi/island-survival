@@ -7,5 +7,6 @@
   <ItemGroup>
     <None Update="journey.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../IslandSurvival/Assets/Island/Simulation/**/*.cs" />
+    <Compile Include="../IslandSurvival/Assets/Island/Runtime/Input/DesignPrompt.cs" />
   </ItemGroup>
 </Project>

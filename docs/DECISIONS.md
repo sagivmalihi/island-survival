@@ -308,3 +308,12 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   use the same shore depths, foam and ripples. The denser scenery has no simulation colliders.
   The dragon and fox keep the same joints, moves and reach. The new models live in the game
   project and the original dragon study stays in the handover.
+- **2026-12-16 · Native destinations.** After Start, offer the forest, the reef and the
+  abandoned city. Each run uses one map, obstacle layout, music loop and set of finds.
+  Restart keeps the destination. Return home to pick another. Swimming follows the reef
+  floor and the jump button kicks up. All three worlds share the same movement rules.
+- **2026-12-16 · Native character studio.** Ten new characters join the dragon and fox.
+  Keep the original fox at 30 coins. All twelve share a rig and the same abilities. A local
+  Hebrew and English vocabulary selects the body, colors, markings and 3D accessories.
+  The last six distinct designs are kept as choices on this device. The app discards the
+  description when the editor closes. The camera and badge stay separate from the studio.

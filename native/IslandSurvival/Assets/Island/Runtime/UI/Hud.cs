@@ -30,6 +30,7 @@ namespace Island.UI
         int cachedCoins = -1, cachedLives = -1;
         float toastClock, impactClock;
         Vector2 panOrigin;
+        public Func<int, Vector2?> TouchStart;
         public Action<Vector2> Move, Look;
         public Action<bool> Strike, Click, Sprint, Jump;
         public Action Pause, Shop, Map, Equip, Wear;
@@ -39,6 +40,7 @@ namespace Island.UI
             this.kit = kit;
             root = Make(kit.safe, "Play");
             Fill(root);
+            root.RegisterCallback<PointerDownEvent>(CheckFinger, TrickleDown.TrickleDown);
             impact = kit.Backdrop("Impact", new Color(1, .3f, .15f, .23f));
             hitArea = Make(root, "Orbit");
             Fill(hitArea);
@@ -159,7 +161,6 @@ namespace Island.UI
             if (me.hasTeleport)
                 Set(cooldown, me.teleportCooldown > 0 ? Mathf.CeilToInt(me.teleportCooldown / (float)Rules.Rate).ToString() : "");
             Show(gear, me.hasHammer);
-            Show(wardrobe, me.hasFox);
             gearIcon.Change(me.gear == Gear.Hammer ? Icon.Hammer : Icon.Sword);
             Show(respawning, !me.Alive && me.lives > 0);
             if (!me.Alive)
@@ -207,6 +208,27 @@ namespace Island.UI
             // Players returning with the fox unlocked still need to see the new controls.
             Show(help, me.Alive && me.knockouts == 0 && !me.hasHammer && (near || state.tick < Rules.Rate * 5));
             Set(helpText, kit.TouchUsed ? near ? Hebrew.Hold : Hebrew.TouchRun : near ? Hebrew.Fight : Hebrew.Keys);
+        }
+
+        // The input provider caches a position per touchscreen. When a tap
+        // repeats in a stationary slot, its press may arrive at the moving
+        // thumb instead. Route that press to its own start coordinate once.
+        void CheckFinger(PointerDownEvent e)
+        {
+            if (e.pointerType != PointerType.touch) return;
+            int slot = e.pointerId - PointerId.touchPointerIdBase;
+            var start = TouchStart?.Invoke(slot);
+            if (!start.HasValue) return;
+            var point = start.Value;
+            point.y = Screen.height - point.y;
+            point = RuntimePanelUtils.ScreenToPanel(root.panel, point);
+            if ((point - (Vector2)e.position).sqrMagnitude < 4) return;
+            var target = root.panel.Pick(point);
+            if (target == null || target == e.target || !root.Contains(target)) return;
+            e.StopImmediatePropagation();
+            var touch = new Touch { fingerId = slot, position = point, phase = TouchPhase.Began, pressure = 1, maximumPossiblePressure = 1 };
+            using var down = PointerDownEvent.GetPooled(touch, e.modifiers);
+            target.SendEvent(down);
         }
 
         void PadInput()

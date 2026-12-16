@@ -20,7 +20,7 @@ namespace Island
         readonly IslandGame game;
         readonly string dir;
         readonly Camera camera;
-        readonly ForestView view;
+        readonly IslandView view;
         readonly WaitForEndOfFrame end = new WaitForEndOfFrame();
 
         IslandPhotography(IslandGame game, string folder)
@@ -41,6 +41,24 @@ namespace Island
 
         public static bool TryStart(IslandGame game)
         {
+            string tour = Option("-islandTour");
+            if (tour != null)
+            {
+                game.StartCoroutine(new WorldPhotography(game, tour).Tour());
+                return true;
+            }
+            string wardrobe = Option("-islandCast");
+            if (wardrobe != null)
+            {
+                game.StartCoroutine(new WorldPhotography(game, wardrobe).Wardrobe());
+                return true;
+            }
+            string survey = Option("-islandWorlds");
+            if (survey != null)
+            {
+                game.StartCoroutine(new WorldPhotography(game, survey).Run());
+                return true;
+            }
             string folder = Option("-islandArt");
             if (folder == null) return false;
             var shots = new IslandPhotography(game, folder);
@@ -208,6 +226,7 @@ namespace Island
                     game.ReviewDelta = dt;
                     view.scene.Find("Finds").gameObject.SetActive(true);
                     game.Home.Begin();
+                    game.Dialogs.Travel(Island.Simulation.Realm.Forest);
                 }
                 else
                 {

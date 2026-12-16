@@ -12,7 +12,7 @@ namespace Island.Art
     {
         readonly List<Object> assets = new List<Object>();
         public readonly Material land, cord, wood, water, sky, gold, cloud, pet, magic, unlit;
-        public readonly Material shadow;
+        public readonly Material shadow, silk;
         readonly Material previousSky;
 
         public Paint()
@@ -23,6 +23,9 @@ namespace Island.Art
             water = Material("Lagoon");
             land = Material("Trail");
             cord = Surface("Hemp and bronze", cut: .58f, gloss: .19f);
+            // Unlike rope on the bridge, costume pieces must stay opaque
+            // when the camera follows close behind the player.
+            silk = Surface("Costume fabric", gloss: .29f, glow: .21f);
             wood = Material("Stone");
             wood.EnableKeyword("_TIMBER");
             cloud = Surface("Clouds", glow: 0.21f);
@@ -88,8 +91,7 @@ namespace Island.Art
 
         public void Dispose()
         {
-            if (RenderSettings.skybox == sky)
-                RenderSettings.skybox = previousSky;
+            RenderSettings.skybox = previousSky;
             foreach (var obj in assets)
                 if (obj)
                     Object.Destroy(obj);
