@@ -73,10 +73,19 @@ struct Pad: Equatable {
         else { return nil }
         id = udid
         name = state["name"] as? String ?? hw["marketingName"] as? String ?? "iPad"
-        os = software["osVersionNumber"] as? String ?? ""
+        // Newer devicectl output nests the OS version and uses a tagged
+        // object for Developer Mode. Older versions report strings.
+        let version = software["osVersionNumber"]
+        os = version as? String ?? (version as? Object)?["stringValue"] as? String
+            ?? legacy["osVersionNumber"] as? String ?? ""
         paired = conn["pairingState"] as? String == "paired"
-        developerMode = state["developerModeStatus"] as? String
-            ?? legacy["developerModeStatus"] as? String ?? "unknown"
+        let status = state["developerModeStatus"]
+        if let tagged = status as? Object, tagged.count == 1,
+           let tag = tagged.keys.first, tag == "enabled" || tag == "disabled" {
+            developerMode = tag
+        } else {
+            developerMode = status as? String ?? legacy["developerModeStatus"] as? String ?? "unknown"
+        }
     }
 
     var label: String { os.isEmpty ? name : "\(name)  ·  iPadOS \(os)" }
@@ -86,6 +95,13 @@ struct Pad: Equatable {
 enum Step: Int { case connect, sign, install, launch, done }
 
 struct Notice {
+    static let developerMode = Notice(
+        .connect, "Turn on Developer Mode  ·  מצב פיתוח",
+        "Settings → Privacy & Security  ·  \u{2067}הגדרות ← פרטיות ואבטחה\u{2069}\n" +
+        "Missing? Select the iPad in Xcode’s Device Hub and reopen Settings.\n" +
+        "Restart the iPad, unlock it and tap Enable (הפעלה)."
+    )
+
     let step: Step
     let title: String
     let detail: String
@@ -143,7 +159,7 @@ struct DeviceLink {
                         _ = try call(["manage", "pair", "--device", pad.id], seconds: 75)
                     }
                 } else if pad.developerMode == "disabled" {
-                    show(Notice(.connect, "Turn on Developer Mode", "On the iPad, open Settings → Privacy & Security → Developer Mode. Restart, unlock and confirm. Leave the cable connected."))
+                    show(.developerMode)
                 } else {
                     let lock = try call(["device", "info", "lockState", "--device", pad.id])
                     if let lock, lock["passcodeRequired"] as? Bool == false,

@@ -164,7 +164,13 @@ for distribution.
 
 On first use, tap **Trust** on the iPad. In **Settings → Privacy & Security → Developer Mode**,
 enable [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device),
-restart and confirm after unlocking. If the setting is missing, start pairing in Xcode’s Device Hub.
+restart and confirm after unlocking. If the setting is missing, select the physical iPad in Xcode’s
+Device Hub, pair it if prompted, then close and reopen Settings on the iPad.
+
+On a Hebrew iPad open **הגדרות**, tap **פרטיות ואבטחה** and scroll to the bottom of the left
+pane. Under **אבטחה**, turn on **מצב פיתוח**. Restart, unlock and tap **הפעלה**. Enter the
+passcode on the iPad if asked.
+
 The installer waits up to 15 minutes for the same iPad. The game needs Developer Mode enabled
 while you use this build. Reinstall when the development signature needs renewing.
 

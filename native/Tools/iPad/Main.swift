@@ -101,14 +101,14 @@ struct IslandPad {
         try write("connect")
         guard let sample = Pad(["properties": [
             "hardware": ["deviceType": "iPad", "udid": "11111111-1111111111111111"],
-            "state": ["name": "Family iPad", "developerModeStatus": "disabled"],
-            "software": ["osVersionNumber": "26.5"], "connection": ["transportType": "wired"]
+            "state": ["name": "Family iPad", "developerModeStatus": ["disabled": [:]]],
+            "software": ["osVersionNumber": ["stringValue": "26.6"]], "connection": ["transportType": "wired"]
         ]]) else { throw SetupIssue("Invalid test device.") }
         model.pad = sample
         model.notice = InstallModel.ready(sample)
         try write("ready")
         model.busy = true
-        model.notice = Notice(.connect, "Turn on Developer Mode", "On the iPad, open Settings → Privacy & Security → Developer Mode. Restart, unlock and confirm. Leave the cable connected.")
+        model.notice = .developerMode
         try write("trust")
         model.busy = false
         model.notice = Notice(.done, "Ready to play", "Island Survival opened on the iPad. You can unplug the cable. Keep Developer Mode on to play.")

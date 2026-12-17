@@ -15,6 +15,16 @@ private func row(_ udid: String = id, _ mode: String = "enabled", paired: Bool =
     ]]
 }
 
+private func taggedRow(enabled: Bool, os: String = "26.6") -> Object {
+    let status: Object = enabled ? ["enabled": ["mode": 1]] : ["disabled": [:]]
+    return ["properties": [
+        "hardware": ["udid": id, "deviceType": "iPad"],
+        "connection": ["pairingState": "paired", "transportType": "wired"],
+        "state": ["name": "Test", "developerModeStatus": status],
+        "software": ["osVersionNumber": ["stringValue": os]]
+    ]]
+}
+
 private func profile(_ devices: [String] = [id]) -> Object {
     ["TeamIdentifier": [team], "ExpirationDate": Date.distantFuture, "Platform": ["iOS"],
      "Entitlements": ["get-task-allow": true, "application-identifier": team + ".*"],
@@ -124,6 +134,17 @@ struct Checks {
                               "deviceProperties": ["developerModeStatus": "enabled"],
                               "connectionProperties": ["transportType": "wired", "pairingState": "paired"]]
         precondition(Pad(legacy)?.id == id && Pad(legacy)?.developerMode == "enabled")
+        let disabled = taggedRow(enabled: false)
+        let enabled = taggedRow(enabled: true)
+        precondition(Pad(disabled)?.developerMode == "disabled")
+        precondition(Pad(enabled)?.developerMode == "enabled")
+        precondition(Pad(enabled)?.label == "Test  ·  iPadOS 26.6")
+        precondition(Pad(taggedRow(enabled: true, os: "15.6"))?.tooOld == true)
+        let reboot = Fake()
+        reboot.scans = [[disabled], [], [enabled], [enabled]]
+        let rebootSteps = try reboot.install(setup, target: disabled)
+        precondition(rebootSteps == [.connect, .connect, .sign, .install, .launch, .done])
+        precondition(reboot.lockReads == 2)
         var expired = profile()
         expired["ExpirationDate"] = Date.distantPast
         precondition(!Installer.matches(expired, team: team, id: id))
