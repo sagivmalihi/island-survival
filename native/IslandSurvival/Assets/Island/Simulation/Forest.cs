@@ -6,7 +6,7 @@ namespace Island.Simulation
     // The trail, streams, trees, collision circles and map share one set of coordinates.
     public static class Forest
     {
-        public const float Radius = 31;
+        public const float Radius = 68;
         public const float BridgeZ = -8;
         public const float BridgeHalfWidth = 2.15f;
         public const float BridgeHalfLength = 4;
@@ -31,7 +31,7 @@ namespace Island.Simulation
         public static bool OnBridge(Point p) => Math.Abs(p.x) <= BridgeHalfWidth && Math.Abs(p.z - BridgeZ) <= BridgeHalfLength;
 
         public static float TrailDistance(Point p) =>
-            Math.Min(DistanceToLine(p, Trail), DistanceToLine(p, Shore) + 0.4f);
+            Math.Min(Outskirts.Paths(p), Math.Min(DistanceToLine(p, Trail), DistanceToLine(p, Shore) + 0.4f));
 
         static float DistanceToLine(Point p, Point[] line)
         {
@@ -68,17 +68,18 @@ namespace Island.Simulation
             uint seed = Rng.Seed(72);
             for (int i = 0; i < 430; i++)
             {
-                var p = Sample(ref seed);
+                var p = Sample(ref seed, 31);
                 bool stone = i % 3 == 0;
                 float r = 0.38f + (float)Rng.Next(ref seed) * (stone ? 0.55f : 0.42f);
                 if (StreamDistance(p) < 3.8f || TrailDistance(p) < r + 2.45f ||
-                    p.Length + r > Radius - 0.75f || (p - Grove).Length < 6 ||
+                    p.Length + r > 31 - 0.75f || (p - Grove).Length < 6 ||
                     (p.z < 5 && Math.Abs(p.x) < 5.4f))
                     continue;
                 if (list.Exists(o => (o.at - p).Length < r + o.radius + (stone ? 1.4f : 3)))
                     continue;
                 list.Add(new Obstacle(stone ? ObstacleKind.Stone : ObstacleKind.Tree, p, r));
             }
+            Outskirts.Grow(list, true);
             return list.ToArray();
         }
 
@@ -88,8 +89,11 @@ namespace Island.Simulation
             float squared = line.LengthSquared;
             if (squared < 1e-8f)
                 return Open(obstacles, from, radius);
+            float midX = (from.x + to.x) * .5f, midZ = (from.z + to.z) * .5f;
+            float halfX = Math.Abs(line.x) * .5f + radius, halfZ = Math.Abs(line.z) * .5f + radius;
             foreach (var o in obstacles)
             {
+                if (Math.Abs(o.at.x - midX) > halfX + o.radius || Math.Abs(o.at.z - midZ) > halfZ + o.radius) continue;
                 Point offset = o.at - from;
                 float along = Math.Max(0, Math.Min(1, offset.Dot(line) / squared));
                 float gap = o.radius + radius;
@@ -180,8 +184,8 @@ namespace Island.Simulation
             return list.ToArray();
         }
 
-        internal static Point Sample(ref uint seed) =>
-            new Point((float)(Rng.Next(ref seed) * 2 - 1) * Radius, (float)(Rng.Next(ref seed) * 2 - 1) * Radius);
+        internal static Point Sample(ref uint seed, float range = Radius) =>
+            new Point((float)(Rng.Next(ref seed) * 2 - 1) * range, (float)(Rng.Next(ref seed) * 2 - 1) * range);
 
         internal static Point Spawn(GameState state, float clearance)
         {

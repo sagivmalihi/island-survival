@@ -14,7 +14,10 @@ namespace Island.Art
     {
         readonly Material fabric;
         readonly Paint paint;
-        readonly Transform head, chest, wingL, wingR, root;
+        readonly Transform head, chest, wingL, wingR, root, tail;
+        Anatomy antennae, plumes;
+        float hatHeight;
+        Design current;
         readonly List<Transform> pieces = new List<Transform>();
         readonly List<Mesh> meshes = new List<Mesh>();
         Transform halo, coat, left, right, skirt;
@@ -22,7 +25,7 @@ namespace Island.Art
         float flutter;
 
         public Tailoring(Paint paint, Material fabric, Transform head, Transform chest,
-            Transform wingL, Transform wingR, Transform root)
+            Transform wingL, Transform wingR, Transform root, Transform tail)
         {
             this.paint = paint;
             this.fabric = fabric;
@@ -31,6 +34,7 @@ namespace Island.Art
             this.wingL = wingL;
             this.wingR = wingR;
             this.root = root;
+            this.tail = tail;
         }
 
         Transform Mount(Batch b, string name, Material mat, Transform socket, Vector3 offset)
@@ -45,7 +49,21 @@ namespace Island.Art
 
         public float Fit(Outfit body, Design d)
         {
+            // During a stroke only the centerline changes. Keep unrelated
+            // costume meshes, the tube and its buffers alive.
+            if (antennae != null && d.HasAntennae)
+            {
+                var next = current;
+                next.antennae = d.antennae;
+                if (next.Equals(d))
+                {
+                    current = d;
+                    antennae.Trace(d.antennae);
+                    return Max(hatHeight, antennae.Height);
+                }
+            }
             Dispose();
+            current = d;
             float height = body switch
             {
                 Outfit.Unicorn => 1.84f,
@@ -65,21 +83,21 @@ namespace Island.Art
                 return height;
 
             var accent = C(d.trim != 0 ? d.trim : 0xffcf48);
+            float crown = body switch
+            {
+                Outfit.Explorer => .703f,
+                Outfit.Robot => .595f,
+                Outfit.Unicorn => .654f,
+                Outfit.Cat => .59f,
+                Outfit.Wolf => .658f,
+                Outfit.Axolotl => .53f,
+                Outfit.Bunny or Outfit.Panda or Outfit.Capybara => .603f,
+                Outfit.Penguin => .633f,
+                _ => .576f
+            };
             if (d.hat != Hat.None || d.glasses != Eyewear.None)
             {
                 var headdress = new Batch();
-                float crown = body switch
-                {
-                    Outfit.Explorer => .703f,
-                    Outfit.Robot => .595f,
-                    Outfit.Unicorn => .654f,
-                    Outfit.Cat => .59f,
-                    Outfit.Wolf => .658f,
-                    Outfit.Axolotl => .53f,
-                    Outfit.Bunny or Outfit.Panda or Outfit.Capybara => .603f,
-                    Outfit.Penguin => .633f,
-                    _ => .576f
-                };
                 if (d.hat != Hat.None)
                 {
                     var extra = Millinery.HatMesh(headdress, d, accent, crown, body);
@@ -130,11 +148,26 @@ namespace Island.Art
                 Cloaks.Swirls(b, d);
                 halo = Mount(b, d.aura.ToString(), paint.magic, root, Vector3.zero);
             }
+            hatHeight = height;
+            if (d.HasAntennae)
+            {
+                antennae = new Anatomy(paint, head, d, true, crown);
+                height = Max(height, antennae.Height);
+            }
+            if (d.tailCount > 0)
+            {
+                // Each stock tail is weighted only to Tail and Tip. Tuck it
+                // inside the hips while its replacement is worn.
+                tail.localScale = Vector3.one * .001f;
+                plumes = new Anatomy(paint, tail.parent, d, false);
+            }
             return height;
         }
 
-        public void Animate(float clock, float stride)
+        public void Animate(float clock, float stride, float air, float pitch, float land)
         {
+            antennae?.Pose(clock, stride, air, pitch, land);
+            plumes?.Pose(clock, stride, air, pitch, land);
             if (halo)
             {
                 halo.localRotation = Quaternion.Euler(0, clock * 54, 0);
@@ -144,17 +177,22 @@ namespace Island.Art
             {
                 float beat = Sin(clock * (back == Back.Fairy ? 12 : 5) + flutter);
                 float amplitude = (back == Back.Butterfly ? 21 : 13) * (1 + stride * .35f);
+                beat = Lerp(beat, 1.32f, air) - .86f * land;
                 left.localRotation = Quaternion.Euler(0, -amplitude * beat, 0);
                 right.localRotation = Quaternion.Euler(0, amplitude * beat, 0);
             }
             if (skirt)
-                skirt.localRotation = Quaternion.Euler(6 * stride, 3 * Sin(clock * 4), 2.5f * Sin(clock * 3.1f));
+                skirt.localRotation = Quaternion.Euler(6 * stride + 16 * pitch, 3 * Sin(clock * 4), 2.5f * Sin(clock * 3.1f));
             if (coat && back == Back.Cape)
-                coat.localRotation = Quaternion.Euler(19 * stride + 5 * Sin(clock * 5), 0, 6 * Sin(clock * 2.7f));
+                coat.localRotation = Quaternion.Euler(19 * stride + 5 * Sin(clock * 5) + 39 * air, 0, 6 * Sin(clock * 2.7f));
         }
 
         public void Dispose()
         {
+            antennae?.Dispose();
+            plumes?.Dispose();
+            antennae = plumes = null;
+            if (tail) tail.localScale = Vector3.one;
             foreach (var node in pieces)
             {
                 if (!node) continue;

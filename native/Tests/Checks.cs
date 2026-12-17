@@ -31,7 +31,7 @@ static partial class Checks
             Check(c.hp >= 0 && c.hp <= 100 && c.lives >= 0 && c.lives <= Rules.Lives, "health and lives");
             Check(!c.Alive || (c.respawn == 0 && c.lives > 0), "respawn");
             Check(c.stun >= 0 && c.cooldown >= 0 && c.teleportCooldown >= 0 && c.coins >= 0, "timers and coins");
-            Check((c.hasFox || c.outfit != Outfit.Fox) && (c.hasHammer || c.gear != Gear.Hammer), "inventory");
+            Check((c.hasFox || c.outfit != Outfit.Fox) && Weapons.Owns(c, c.gear), "inventory");
         }
     }
 
@@ -297,6 +297,7 @@ static partial class Checks
     static void Main()
     {
         Designs();
+        Expeditions();
         NewWorlds();
         MapAndSeed();
         SharedJourney();
@@ -313,22 +314,22 @@ static partial class Checks
 
     static void SharedInputs()
     {
-        // A peer can drive either slot. Sending a brain's ordinary intent explicitly
+        // A peer can drive any slot. Sending a brain's ordinary intent explicitly
         // must have exactly the same effect as omitting it, including on the first slot.
         var implicitRun = Fresh();
         var explicitRun = Fresh();
         var brain = new Brain();
         var playback = new Runner();
-        Intent?[] commands = new Intent?[2];
+        Intent?[] commands = new Intent?[Rules.Slots];
         for (int t = 0; t < 560; t++)
         {
-            commands[0] = brain.Decide(explicitRun, 0);
-            commands[1] = brain.Decide(explicitRun, 1);
+            for (int slot = 0; slot < commands.Length; slot++)
+                commands[slot] = brain.Decide(explicitRun, slot);
             Run.Step(implicitRun, Array.Empty<Intent?>());
             playback.Step(explicitRun, commands);
             Check(Save(implicitRun) == Save(explicitRun), "slot-independent intent at " + t);
         }
-        Console.WriteLine("Inputs · both slots match explicit brain intents");
+        Console.WriteLine($"Inputs · all {Rules.Slots} slots match explicit brain intents");
     }
 
     static void Detours()
@@ -363,7 +364,10 @@ static partial class Checks
             var from = Open();
             var p = from;
             var goal = Open();
-            for (int t = 0; t < 1000; t++)
+            // Keep the original budget inside the old diameter. A diameter
+            // crossing is now 136 m, farther than the old 95 m walk limit.
+            int budget = 1000 + (int)Math.Ceiling(Math.Max(0, (goal - from).Length - 62) / .095f);
+            for (int t = 0; t < budget; t++)
             {
                 if ((goal - p).Length < 1.5f && Forest.Clear(s.obstacles, p, goal, 0))
                     break;

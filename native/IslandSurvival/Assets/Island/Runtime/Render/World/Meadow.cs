@@ -128,9 +128,11 @@ namespace Island.World
 
             // The inland ground cover grows in little communities instead of
             // lining up at uniform intervals all the way across the island.
-            for (int i = 0; i < 108; i++)
+            for (int i = 0; i < 540; i++)
             {
-                var center = new Point(rng.Range(-29, 29), rng.Range(-29, 29));
+                float edge = i < 108 ? 29 : Forest.Radius - 2;
+                var center = new Point(rng.Range(-edge, edge), rng.Range(-edge, edge));
+                if (i >= 108 && center.LengthSquared < 30 * 30) continue;
                 if (!ClearPatch(center) || Forest.TrailDistance(center) < 3.5f)
                     continue;
                 float start = rng.Roll * Batch.Tau;
@@ -141,12 +143,14 @@ namespace Island.World
                     if (!ClearPatch(p))
                         continue;
                     Plant family = j == 0 ? Plant.Heliconia : rng.Roll < .66f ? Plant.Rosette : Plant.Fern;
+                    if (i >= 108 && j == 0 && i % 3 != 0)
+                        family = i % 2 == 0 ? Plant.Blossom : Plant.Mushrooms;
                     yield return new Patch(p, rng.Range(.66f, 1.08f) * (1 - j * .11f), family);
                 }
             }
         }
 
-        static bool ClearPatch(Point p) => p.LengthSquared < 30.2f * 30.2f &&
+        static bool ClearPatch(Point p) => p.LengthSquared < (Forest.Radius - .8f) * (Forest.Radius - .8f) &&
             !Forest.OnBridge(p) && Ground(p) > SeaLevel + .17f &&
             Forest.StreamDistance(p) > 3.35f && Forest.TrailDistance(p) > 1.94f;
 
@@ -189,11 +193,11 @@ namespace Island.World
 
             // Split into cells so the many tiny blades behind the camera cost
             // nothing to draw. Only the larger plants cast shadows.
-            var beds = new Batch[4, 4];
+            var beds = new Batch[8, 8];
             Batch Garden(Point p)
             {
-                int x = Clamp(FloorToInt(p.x / 16) + 2, 0, 3);
-                int z = Clamp(FloorToInt(p.z / 16) + 2, 0, 3);
+                int x = Clamp(FloorToInt(p.x / 17) + 4, 0, 7);
+                int z = Clamp(FloorToInt(p.z / 17) + 4, 0, 7);
                 return beds[x, z] ??= new Batch();
             }
 
@@ -234,11 +238,12 @@ namespace Island.World
                 if (bed != null)
                     bed.Draw(palette, parent, "Wildflowers and ferns", flowers);
 
-            var details = new Batch();
-            for (int x = -3; x < 3; x++)
-                for (int z = -3; z < 3; z++)
+            const int tiles = 7;
+            for (int x = -tiles; x < tiles; x++)
+                for (int z = -tiles; z < tiles; z++)
                 {
                     var grass = new Batch();
+                    var details = new Batch();
                     // Jitter one root per small square, then vary height and
                     // density together on a wider scale to form grass tussocks.
                     const int grid = 31;
@@ -246,7 +251,7 @@ namespace Island.World
                         for (int col = 0; col < grid; col++)
                         {
                             var p = new Point((x + (col + rng.Roll) / grid) * 10.5f, (z + (row + rng.Roll) / grid) * 10.5f);
-                            if (p.LengthSquared > 30.71f * 30.71f || Forest.OnBridge(p))
+                            if (p.LengthSquared > (Forest.Radius - .29f) * (Forest.Radius - .29f) || Forest.OnBridge(p))
                                 continue;
                             float altitude = Ground(p);
                             if (altitude < SeaLevel + .16f)
@@ -272,7 +277,7 @@ namespace Island.World
 
                             // The dry edge of the sand has only a few short,
                             // sun-bleached blades above the water plants.
-                            float shore = Min(31.1f - p.Length, Forest.StreamDistance(p) - 2.59f);
+                            float shore = Min(Forest.Radius + .1f - p.Length, Forest.StreamDistance(p) - 2.59f);
                             float dry = InverseLerp(.46f, 1.47f, shore + (patch - .5f) * .85f);
                             if (shore < 1.7f)
                                 dry *= InverseLerp(SeaLevel + .16f, SeaLevel + .3f, altitude);
@@ -295,8 +300,9 @@ namespace Island.World
                         tile.gameObject.layer = DetailLayer;
                         CullGrass(tile);
                     }
+                    if (details.Count != 0)
+                        details.Draw(palette, parent, "Trail details", flowers, false).gameObject.layer = DetailLayer;
                 }
-            details.Draw(palette, parent, "Trail details", flowers, false).gameObject.layer = DetailLayer;
             shade.Bind(palette);
         }
 
@@ -304,13 +310,13 @@ namespace Island.World
         // byte per texel and one terrain sample replace thousands of decals.
         sealed class RootShade
         {
-            const int Width = 1024;
-            const float Scale = Width / 64f;
+            const int Width = 2048;
+            const float Half = Forest.Radius + 1, Scale = Width / (Half * 2);
             readonly byte[] pixels = new byte[Width * Width];
 
             public void Stamp(Point at, float radius, float amount)
             {
-                float cx = (at.x + 32) * Scale - .5f, cy = (at.z + 32) * Scale - .5f;
+                float cx = (at.x + Half) * Scale - .5f, cy = (at.z + Half) * Scale - .5f;
                 float r = radius * Scale;
                 int left = Max(0, FloorToInt(cx - r)), right = Min(Width - 1, CeilToInt(cx + r));
                 int bottom = Max(0, FloorToInt(cy - r)), top = Min(Width - 1, CeilToInt(cy + r));

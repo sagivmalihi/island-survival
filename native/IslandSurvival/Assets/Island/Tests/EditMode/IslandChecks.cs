@@ -95,7 +95,7 @@ namespace Island.Tests
             c.Attack(true);
             Assert.That(c.Take(0, people[0], people[1]).move.x, Is.LessThan(0));
             c.stick = Vector2.right;
-            c.Read(true, Gear.Sword, Outfit.Dragon, false);
+            c.Read(true, people[0]);
             Assert.That(c.Take(0, people[0], people[1]).move.x, Is.EqualTo(1));
         }
 

@@ -38,7 +38,7 @@ namespace Island.UI
             root = Make(kit.safe, "Dialogs");
             Fill(root);
             root.pickingMode = PickingMode.Position;
-            map = new IslandMap(root, chart, 538, true);
+            map = new IslandMap(root, chart, 538, true, kit);
             map.Pick = p => Warp?.Invoke(p);
             map.root.RemoveFromHierarchy();
             Show(root, false);
@@ -161,53 +161,78 @@ namespace Island.UI
 
         void BigMap(GameState state)
         {
-            Window(state.realm == Realm.Forest ? Hebrew.Map : Hebrew.WorldName(state.realm), 724, 749);
+            Window(state.realm == Realm.Forest ? Hebrew.Map : Hebrew.WorldName(state.realm), 958, 749);
             window.Add(map.root);
-            Center(map.root, 362, 382, 538, 538);
+            Center(map.root, 309, 382, 538, 538);
             map.Refresh(state);
+            kit.Text(window, Hebrew.Rivals, 763, 138, 303, 55, 28, Ink);
+            for (int i = 0; i < Rules.Rivals; i++)
+            {
+                var rival = state.players[i + 1];
+                var row = Box(window, 615, 174 + i * 80, 302, 70, Pearl, 25, "Rival " + i);
+                var tint = IslandMap.RivalColor(i);
+                var circle = Box(row, 239, 10, 50, 50, tint, 25);
+                kit.Text(circle, Hebrew.Number(i + 1), 25, 24, 47, 44, 25, Pearl);
+                kit.Text(row, rival.name, 147, 23, 159, 39, 25, Ink);
+                IconAt(row, Stamp.WeaponIcon(rival.gear), 36, 35, 51);
+                if (rival.Alive)
+                {
+                    Box(row, 79, 46, 139, 11, C(0xe1dcd6), 6);
+                    float bar = 139f * rival.hp / Rules.FullHp;
+                    Box(row, 218 - bar, 46, bar, 11, tint, 6);
+                }
+                else
+                {
+                    kit.Text(row, Hebrew.Returning, 147, 48, 183, 31, 18, Teal);
+                    row.style.opacity = .66f;
+                }
+            }
             var me = state.players[0];
             string text = !me.hasTeleport ? Hebrew.MapHelp : me.teleportCooldown > 0 ?
                 Hebrew.Delay(Mathf.CeilToInt(me.teleportCooldown / (float)Rules.Rate)) : Hebrew.Teleport;
-            IconAt(window, Icon.Diamond, 649, 700, 45);
-            kit.Text(window, text, 352, 700, 550, 58, 29, Ink);
+            IconAt(window, Icon.Diamond, 778, 700, 45);
+            kit.Text(window, text, 460, 700, 567, 58, 29, Ink);
         }
 
         void Store(Character c)
         {
-            Window(Hebrew.Shop, 760, 573);
-            IconAt(window, Icon.Coin, 53, 51, 54);
-            kit.Text(window, c.coins.ToString(), 125, 51, 90, 55, 35, Ink, true, false);
-            Row(c, Item.Hammer, Icon.Hammer, Hebrew.Hammer, 185);
-            Row(c, Item.Fox, Icon.Fox, Hebrew.Fox, 321);
-            Row(c, Item.Life, Icon.Heart, Hebrew.Life, 457);
+            Window(Hebrew.Shop, 1032, 654);
+            IconAt(window, Icon.Coin, 60, 51, 54);
+            kit.Text(window, c.coins.ToString(), 135, 51, 98, 55, 35, Ink, true, false);
+            for (int i = 0; i < Weapons.Count; i++)
+            {
+                var gear = (Gear)i;
+                Row(c, Weapons.Get(gear).item, Stamp.WeaponIcon(gear), Hebrew.WeaponName(gear), i);
+            }
+            Row(c, Item.Fox, Icon.Fox, Hebrew.Fox, 6);
+            Row(c, Item.Life, Icon.Heart, Hebrew.Life, 7);
         }
 
-        void Row(Character c, Item item, Icon icon, string title, float y)
+        void Row(Character c, Item item, Icon icon, string title, int index)
         {
             int cost = Rules.Cost(item);
             bool owned = !Rules.Available(c, item);
             bool enabled = !owned && c.coins >= cost;
-            var row = Box(window, 42, y - 57, 676, 116, Pearl, 32);
-            IconAt(row, icon, 604, 57, 87);
-            var label = kit.Text(row, title, 396, owned || enabled ? 55 : 38, 292, 55, 34, Ink);
+            var row = Box(window, index % 2 == 0 ? 526 : 31, 112 + index / 2 * 131, 475, 118, Pearl, 29);
+            IconAt(row, icon, 418, 58, 81);
+            var label = kit.Text(row, title, 268, enabled || owned ? 57 : 40, 195, 53, 31, Ink);
             label.style.unityTextAlign = TextAnchor.MiddleRight;
             if (owned)
             {
                 string text = item == Item.Life ? Hebrew.Full : Hebrew.Owned;
-                IconAt(row, Icon.Check, 64, 57, 45, Teal);
-                kit.Text(row, text, 151, 55, 152, 63, 27, Teal);
+                IconAt(row, Icon.Check, 37, 59, 39, Teal);
+                kit.Text(row, text, 109, 58, 116, 63, 25, Teal);
                 return;
             }
             if (!enabled)
             {
-                var info = kit.Text(row, Hebrew.Missing(cost - c.coins), 397, 79, 290, 36, 23, C(0x96613a), false);
+                var info = kit.Text(row, Hebrew.Missing(cost - c.coins), 267, 81, 194, 36, 21, C(0x96613a), false);
                 info.style.unityTextAlign = TextAnchor.MiddleRight;
             }
-            var buy = Plate(row, "Buy " + item, 132, 54, 208, 75, enabled ? Teal : C(0x819794), 37, 3);
-            IconAt(buy, Icon.Coin, 57, 36, 58);
-            kit.Text(buy, cost.ToString(), 136, 36, 111, 61, 38, Pearl, true, false);
-            if (enabled)
-                kit.Tap(buy, () => Purchase?.Invoke(item));
+            var buy = Plate(row, "Buy " + item, 91, 57, 148, 70, enabled ? Teal : C(0x768e8f), 35, 3);
+            IconAt(buy, Icon.Coin, 39, 34, 52);
+            kit.Text(buy, cost.ToString(), 98, 34, 78, 60, 34, Pearl, true, false);
+            if (enabled) kit.Tap(buy, () => Purchase?.Invoke(item));
         }
 
         void NamePad(string value, bool prompt = false)

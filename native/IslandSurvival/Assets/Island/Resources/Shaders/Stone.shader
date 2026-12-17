@@ -68,7 +68,7 @@ Shader "Island/Stone"
                     float2 b = i.w.zx * float2(.48,.34) + shift;
                     float2 c = lerp(i.w.xy, i.w.yx, planks) * float2(.71,.41) + shift;
                 #else
-                    float distant = smoothstep(31, 45, length(i.w.xz));
+                    float distant = smoothstep(0, 14, length(i.w.xz) - _IslandRadius);
                     float scale = lerp(.83, .176, distant);
                     float2 a = i.w.zy * scale;
                     float2 b = i.w.xz * scale;

@@ -63,8 +63,9 @@ namespace Island.Art
                 var bones = skin.bones;
                 Transform Joint(string name) => bones.Single(b => b.name == name);
                 using var tailor = new Tailoring(paint, fabric, Joint("Hood"), Joint("Chest"),
-                    Joint("WingL"), Joint("WingR"), model.transform);
+                    Joint("WingL"), Joint("WingR"), model.transform, Joint("Tail"));
                 float height = tailor.Fit(style.body, style);
+                tailor.Animate(.28f, 0, 0, 0, 0);
                 model.transform.rotation = Quaternion.Euler(0, 166, 0);
                 foreach (var renderer in model.GetComponentsInChildren<Renderer>())
                     renderer.gameObject.layer = Layer;
@@ -78,7 +79,7 @@ namespace Island.Art
                 lens.aspect = 1;
                 lens.nearClipPlane = .1f;
                 lens.farClipPlane = 6;
-                lens.fieldOfView = Mathf.Clamp(26 + (height - 1.56f) * 16, 26, 36);
+                lens.fieldOfView = Mathf.Clamp(26 + (height - 1.56f) * 18, 26, 43);
                 lens.transform.SetPositionAndRotation(new Vector3(0, 1.28f, -3.48f), Quaternion.Euler(3, 0, 0));
                 lens.GetUniversalAdditionalCameraData().renderShadows = false;
                 lens.Render();

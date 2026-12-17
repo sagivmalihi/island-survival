@@ -23,10 +23,10 @@ namespace Island.Art
         readonly Mesh[] shapes = new Mesh[8];
         readonly Material[] colors = new Material[8];
         readonly Scatter rng = new Scatter(229);
-        readonly float[] feet = new float[2];
+        readonly float[] feet = new float[Rules.Slots];
         readonly Lagoon water;
         readonly Landscape floor;
-        readonly float[] stepSide = { 1, -1 };
+        readonly float[] stepSide = new float[Rules.Slots];
         int next;
         float petals;
         public Effects(Transform parent, Paint paint, Lagoon water, Landscape floor)
@@ -78,8 +78,11 @@ namespace Island.Art
 
         public void Reset()
         {
-            feet[0] = feet[1] = 0;
-            stepSide[0] = stepSide[1] = 1;
+            for (int i = 0; i < feet.Length; i++)
+            {
+                feet[i] = 0;
+                stepSide[i] = 1;
+            }
             next = 0;
             petals = 0;
             for (int i = 0; i < pool.Length; i++)
@@ -118,6 +121,17 @@ namespace Island.Art
             var at = floor.At(effect.at, .77f);
             switch (effect.cue)
             {
+                case Cue.Impact:
+                    Stars(at, 4, effect.gear == Gear.Wand ? Kind.Glass : Kind.Star, .53f);
+                    break;
+                case Cue.Burst:
+                    float blast = Weapons.Get(effect.gear).blast;
+                    Emit(Kind.Ring, at - Vector3.up * .48f, Vector3.up * .32f, 0, .45f, blast);
+                    Stars(at, 14, Kind.Star, 1.42f);
+                    for (int i = 0; i < 10; i++)
+                        Emit(Kind.Puff, at + rng.Circle(.49f), rng.Circle(blast) + Vector3.up * 1.21f,
+                            .7f, rng.Range(.28f, .56f), rng.Range(.24f, .39f));
+                    break;
                 case Cue.Poof:
                     for (int i = 0; i < 15; i++)
                         Emit(Kind.Puff, at + rng.Circle(.34f), rng.Circle(rng.Range(1.6f, 2.87f)) +

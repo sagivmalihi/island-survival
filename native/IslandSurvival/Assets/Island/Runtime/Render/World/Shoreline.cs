@@ -16,13 +16,13 @@ namespace Island.World
         static void Layout(Action<Vector3, float, bool> rock, Action<Vector3, float> rush)
         {
             var rng = new Scatter(172);
-            for (int i = 0; i < 128; i++)
+            for (int i = 0; i < 282; i++)
             {
-                bool ocean = i >= 52;
-                float x = rng.Range(2.66f, 28) * (i % 2 == 0 ? 1 : -1);
+                bool ocean = i >= 114;
+                float x = (i < 52 ? rng.Range(2.66f, 28) : rng.Range(28, Forest.Radius - 2)) * (i % 2 == 0 ? 1 : -1);
                 var bank = new Vector3(x, 0, Forest.StreamZ(x) +
                     (i % 4 < 2 ? -1 : 1) * rng.Range(2.17f, 2.91f));
-                var center = ocean ? rng.Circle(rng.Range(31.12f, 32.68f)) : bank;
+                var center = ocean ? rng.Circle(Forest.Radius + rng.Range(.12f, 1.68f)) : bank;
                 float size = ocean ? rng.Range(.16f, .89f) : rng.Range(.1f, .45f);
                 if (i % 3 != 0)
                     rush?.Invoke(center, size);
@@ -75,7 +75,7 @@ namespace Island.World
 
             // The open middle of the stream stays clear. Small colonies of
             // water lilies collect beside the still pockets at either bank.
-            for (int i = 0; i < 18; i++)
+            for (int i = 0; i < 46; i++)
             {
                 float x = (3.52f + i / 2 * 2.71f) * (i % 2 == 0 ? -1 : 1);
                 var c = new Vector3(x, SeaLevel + .007f, Forest.StreamZ(x) + (i % 4 < 2 ? 1 : -1) * 1.64f);

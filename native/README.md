@@ -2,7 +2,10 @@
 
 A playable Unity trial for Arielle and Sagiv. This folder is separate from the [browser game](../BRIEF.md).
 See [the worlds and character studio](../docs/native/WORLDS.md) for the new destinations and how to make a character.
+The illustrated [graphics playbook](../docs/native/Island-Graphics-Playbook.pdf) and its
+[editable web edition](../docs/native/graphics-playbook.html) walk through the process for another game.
 The [forest tour](../docs/native/FOREST-ART.md) covers the river, trees and trails.
+For your next project, copy the [first art review brief](../docs/native/NEXT-GAME.md).
 The [first Mac review](../docs/native/MAC-REVIEW.md) and
 [water experiment](../docs/native/GRAPHICS.md) document the earlier builds.
 
@@ -33,6 +36,23 @@ stay in the editor while you work and are discarded when you leave. Only the des
 The offline creator matches familiar Hebrew and English words to bodies, colors, markings and
 accessories. Use the suggested ideas for examples of combinations it understands.
 
+### Draw a new pair of antennae
+
+1. In **יוצרים דמות**, choose a saved design or try **קפיברה סגולה עם מחושים ושלושה זנבות זוהרים**.
+2. Press **לצייר מחושים**. Draw one curve up from either gold dot. Its mirror appears immediately
+   on the other side. Try a loop, undo the last stroke or use the example. Turn the preview to
+   see where the tips sit in 3D.
+3. Select up to five tails and choose which tips light up. Use **לקפוץ!** or Space to try a
+   jump. The antennae bend, the body tucks and the tails follow the motion.
+4. Choose **ככה אהבתי!**, then **זו הדמות שלי!**. The album saves the curve with the other design
+   choices on this device. It works in every world. Custom parts are cosmetic.
+
+| Draw from one gold dot                                                 | Light the middle tail                                                 |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| ![Mirrored curves on a capybara](../docs/native/expedition/stroke.jpg) | ![The jump preview from behind](../docs/native/expedition/lights.jpg) |
+
+### Choose a world
+
 Choose **מתחילים** and pick a picture. From right to left, the choices are the forest, the reef and the
 abandoned city. Enter chooses the forest. From a run, pause and return home to change worlds.
 
@@ -47,7 +67,7 @@ abandoned city. Enter chooses the forest. From a run, pause and return home to c
 | Attack           | Hold F or the left mouse button  | Hold the star                    |
 | Map              | M, then click a point            | Tap the corner map, then a point |
 | Shop             | B                                | Tap the shop                     |
-| Change equipment | Q or E, or select with 1 and 2   | Tap the equipment icon           |
+| Change equipment | Q or E to cycle, 1-6 to select   | Tap a weapon or the cycle button |
 | Change costume   | C                                | Tap the shirt                    |
 | Pause or go back | Escape                           | Tap pause or close               |
 
@@ -57,10 +77,25 @@ Follow the gold stars over the bridge, through the reef arch or along the tram l
 orange when you run. Keep one thumb there and tap the blue arrow with the other. Each press gives
 one jump. You can steer in the air and tap again just before landing for another jump.
 
-Hold the star as the other player approaches. A knock-out adds five coins. Keep going to find the blue
-crystal. Open the map and choose a place on a trail. The crystal needs eight seconds of play
-before another teleport. Keep collecting coins. The shop sells a hammer for
-15, the fox for 30 and a replacement heart for 40 when one is missing.
+You share each 136 m wide island with six computer opponents. Their names stay with them when
+they return. Open the map to match each colored number to a name, weapon and health bar.
+Try the outer trails, the reef arches and the streets beyond the station. Look for the five
+weapon icons on the map. You can find these weapons on the ground or buy them in the shop.
+
+| Key | Weapon     | Coins | Damage | Reach |
+| --- | ---------- | ----: | -----: | ----: |
+| 1   | Sword      |     0 |     25 | 1.8 m |
+| 2   | Hammer     |    15 |     35 | 2.1 m |
+| 3   | Bow        |    30 |     25 |  16 m |
+| 4   | Magic wand |    45 |     17 |  12 m |
+| 5   | Rifle      |    70 |     34 |  24 m |
+| 6   | Bazooka    |   100 |     50 |  20 m |
+
+Face a rival and hold the star to attack. The wand fires fastest, the rifle reaches farthest
+and a bazooka shot bursts in a 3 m radius. A knock-out adds five coins. Keep going to find the
+blue crystal. Open the map and choose a place on a trail. The crystal needs eight seconds of play
+before another teleport. The shop also sells the fox for 30 and a replacement heart for 40 when
+one is missing.
 
 There is no finish line. Lose all three hearts to see the score. Restart with three hearts, the
 starting sword, zero coins and zero knock-outs. A purchased costume stays unlocked. The map, shop
@@ -127,8 +162,9 @@ safe area, real keyboard, camera permission and interruption, two thumbs and sus
 
 From the root, use the same Node 22 environment and npm dependencies as the web project. The first
 command uses the .NET SDK bundled with this Unity editor on Mac, or a .NET 10 SDK on PATH. It
-regenerates all twelve models in a temporary directory and runs the pure C# checks. The browser suite
-includes the same [recorded journey](Tests/journey.json).
+regenerates all twelve models in a temporary directory, reads the live web weapon table and
+compares it to the C# arsenal before running the simulation checks. The browser suite includes
+the same [recorded journey](Tests/journey.json).
 
 ```sh
 mise exec -- native/Tools/check.sh
@@ -150,6 +186,7 @@ After building the touch review player, run these separately on Mac.
 native/Tools/review.sh
 native/Tools/review.sh --worlds
 native/Tools/review.sh --soak
+native/Tools/review.sh --expedition
 ```
 
 The first exercises the real Unity input and rendering path at 1152 × 864, 1280 × 800 and 1366 × 768.
@@ -165,7 +202,14 @@ It records frame intervals, memory and game progress in `native/Reports/1280x960
 Keep the game visible. A stall of two seconds or more fails the continuous-play check and remains
 in the report. The review build also samples CPU and GPU timings and reports the median and 95th
 percentile in `soak.log` when the platform supplies them. These review tools are compiled out of
-the regular player.
+the regular player. Each timed route heads south to the outer district before the central tour.
+The fourth command draws and saves a character, buys and tries the entire arsenal, groups six
+opponents at each entrance, checks for overlapping map markers and photographs the new areas.
+Look at captures 36d-36h and 41-46 under `native/Reports/1280x960/`.
+
+To reproduce the [three real-time runs](../docs/native/expedition/gameplay.csv) in the graphics
+guide, run `native/Tools/review.sh --timings` in place of `--soak`. It drives the reef and city for
+90 seconds each and then the forest for 15 minutes. Keep the window visible and other builds idle.
 
 The map captures `11b-left.png` and `11c-right.png` use deliberately exaggerated landscape insets.
 Look for a fully shaded background and an unobstructed map moving away from each inset.

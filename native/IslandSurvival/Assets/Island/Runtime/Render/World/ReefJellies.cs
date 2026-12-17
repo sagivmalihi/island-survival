@@ -28,6 +28,13 @@ namespace Island.World
             Drift(new Vector3(6.14f, 3.39f, 12.1f), .73f, C(0xff91c8));
             Drift(new Vector3(19.95f, 2.94f, -6), .94f, C(0xa78bff));
             Drift(new Vector3(-8.1f, 2.91f, -22.3f), .66f, C(0x83f7ec));
+            for (int i = 0; i < 16; i++)
+            {
+                float a = (.13f + i) * Batch.Tau / 16;
+                var center = new Vector3(Cos(a), 0, Sin(a)) * (i % 2 == 0 ? 41.8f : 54.8f);
+                Drift(center + Vector3.up * rng.Range(2.68f, 4.28f), rng.Range(.64f, 1.01f),
+                    C(i % 3 == 0 ? 0x70ffe9 : i % 3 == 1 ? 0xff89cf : 0xb39cff));
+            }
             bloom.Draw(paint, parent, "Moon jelly drift", paint.Material("ReefJelly"), false);
         }
 

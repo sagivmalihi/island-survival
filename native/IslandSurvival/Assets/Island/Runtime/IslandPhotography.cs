@@ -73,7 +73,7 @@ namespace Island
             bool both = id == 6 || id == 14 || id == 16;
             Point point = id switch
             {
-                4 => new Point(3.8f, 29.93f),
+                4 => new Point(3.8f, Forest.Radius - 1.07f),
                 6 => new Point(0, -13.6f),
                 10 or 11 or 12 => Forest.Start,
                 13 => new Point(-4.09f, 9.74f),
@@ -107,15 +107,15 @@ namespace Island
             switch (id)
             {
                 case 0: eye = new Vector3(9.36f-a, 1.13f, -9.44f+.26f*a); target = new Vector3(1.3f, -.46f, -7.35f+.08f*a); break;
-                case 1: eye = new Vector3(-2.3f+a, .88f, 31.95f); target = new Vector3(.95f+.43f*a, 2.08f, 40.27f); break;
+                case 1: eye = new Vector3(-2.3f+a, .88f, Forest.Radius + .95f); target = new Vector3(.95f+.43f*a, 2.08f, Forest.Radius + 9.27f); break;
                 case 2: eye = new Vector3(-3.96f+.4f*a, 3.55f, -11.15f-.46f*a); target = pos+new Vector3(.44f, 1.16f, -.37f); break;
                 case 3: eye = new Vector3(-14.75f+a, .7f, -8.34f); target = new Vector3(-7, -.03f, -8.6f); break;
-                case 4: eye = new Vector3(5.9f-a, 3.63f, 25.28f); target = pos+new Vector3(-.92f, .8f, .29f); break;
+                case 4: eye = new Vector3(5.9f-a, 3.63f, Forest.Radius - 5.72f); target = pos+new Vector3(-.92f, .8f, .29f); break;
                 case 5: eye = new Vector3(4.55f+.37f*a, 1.11f, -7.40f-.42f*a); target = new Vector3(7.48f, -.8f, -6.61f); break;
                 case 6: eye = new Vector3(-.98f+a, 2.46f, -18.95f+.38f*a); target = pos+new Vector3(-.27f, 1.43f, 0); break;
                 case 7: eye = new Vector3(25.82f+a, 1.16f, -18.6f); target = new Vector3(28, -.1f, -13); break;
                 case 8: eye = new Vector3(8.28f-a, .65f, -7.47f+.12f*a); target = new Vector3(0, .21f, -8.24f); break;
-                case 9: eye = new Vector3(-4.6f+a, 1.23f, 32.9f); target = new Vector3(2.62f+.43f*a, 2.42f, 42.4f); break;
+                case 9: eye = new Vector3(-4.6f+a, 1.23f, Forest.Radius + 1.9f); target = new Vector3(2.62f+.43f*a, 2.42f, Forest.Radius + 11.4f); break;
                 case 10:
                 case 11:
                     camera.fieldOfView = 38;
@@ -138,7 +138,7 @@ namespace Island
                 case 17: eye = new Vector3(-.71f-.68f*a, .78f+.19f*a, -15.89f); target = new Vector3(-5.51f, .91f, -17.21f); break;
                 case 18: eye = new Vector3(19-1.96f*a, 6.63f+.27f*a, -41+1.08f*a); target = new Vector3(7, 1.87f, -21); break;
                 case 19: eye = new Vector3(-2.43f, 1.02f, 6); target = new Vector3(-7, 6.45f, 12); break;
-                case 20: eye = new Vector3(-15+1.2f*a, 1.15f, 26.46f+.62f*a); target = new Vector3(-18, 3.16f, 46); break;
+                case 20: eye = new Vector3(-15+1.2f*a, 1.15f, Forest.Radius - 4.54f + .62f*a); target = new Vector3(-18, 3.16f, Forest.Radius + 15); break;
                 case 21: eye = new Vector3(4.05f, 1.42f, 1.39f); target = pos+Vector3.up*1.31f; break;
                 default: throw new ArgumentOutOfRangeException(nameof(id));
             }

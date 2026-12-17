@@ -62,7 +62,7 @@ Shader "Island/Trail"
                 float2 sandUV = float2(.8*q.x - .6*q.y, .6*q.x + .8*q.y) * .295;
                 float2 gravelUV = q * .437;
                 half4 turf = SAMPLE_TEXTURE2D(_Turf, sampler_Turf, q * .411 + .039 * wash.rg);
-                half contact = SAMPLE_TEXTURE2D(_RootShade, sampler_RootShade, .5 + q / 64).r;
+                half contact = SAMPLE_TEXTURE2D(_RootShade, sampler_RootShade, .5 + q / (2 * (_IslandRadius + 1))).r;
                 half3 earth = GroundMap(_Soil, soilUV).rgb;
                 half3 sand = GroundMap(_Sand, sandUV).rgb;
                 half3 stones = GroundMap(_Pebble, gravelUV).rgb;

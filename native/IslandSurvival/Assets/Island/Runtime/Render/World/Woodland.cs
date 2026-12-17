@@ -33,7 +33,7 @@ namespace Island.World
 
         sealed class Tree
         {
-            public readonly TreeMesh trunk = new TreeMesh(), leaves = new TreeMesh();
+            public readonly TreeMesh trunk = new TreeMesh(true), leaves = new TreeMesh(true);
             public readonly Vector3 foot;
             readonly Scatter rng, accents;
             readonly float radius;
@@ -50,7 +50,7 @@ namespace Island.World
                 landmark = flowers && radius > 2;
                 gateway = tree.at.z < -12 && Abs(tree.at.x) < 6.3f;
                 bool palm = !flowers && !gateway && radius < .72f &&
-                    (Forest.StreamDistance(tree.at) < 4.15f || tree.at.Length > 25.6f && rng.Roll < .71f);
+                    (Forest.StreamDistance(tree.at) < 4.15f || tree.at.Length > Forest.Radius - 5.4f && rng.Roll < .71f);
                 fern = rng.Roll < .44f;
                 bark = palm ? C(0xf4dbad) : Color.Lerp(C(0xbdab9b), C(0xf4be89), rng.Roll);
                 green = fern ? Color.Lerp(C(0x49872f), C(0x96ae33), rng.Roll)

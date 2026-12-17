@@ -18,6 +18,7 @@ namespace Island.World
         readonly Landscape floor;
         public Realm Realm => floor.realm;
         readonly Treasure treasure;
+        readonly Flights flights;
         readonly TreeCover cover = new TreeCover();
         public readonly Lagoon water;
         public readonly Effects effects;
@@ -32,6 +33,7 @@ namespace Island.World
             paint = new Paint();
             floor = new Landscape(state.realm);
             Shader.SetGlobalFloat("_IslandWorld", (float)state.realm);
+            Shader.SetGlobalFloat("_IslandRadius", Forest.Radius);
             scene = Group(parent, state.realm.ToString());
             var sun = Group(scene, "Afternoon").gameObject.AddComponent<Light>();
             sun.type = LightType.Directional;
@@ -72,7 +74,10 @@ namespace Island.World
             effects = new Effects(scene, paint, water, floor);
             var wardrobe = new Wardrobe(paint);
             portraits = new Portraits(paint, wardrobe);
-            actors = new[] { new Actor(scene, paint, wardrobe, "Player", floor), new Actor(scene, paint, wardrobe, "Rival", floor) };
+            flights = new Flights(scene, paint, wardrobe.arsenal, floor);
+            actors = new Actor[Rules.Slots];
+            for (int i = 0; i < actors.Length; i++)
+                actors[i] = new Actor(scene, paint, wardrobe, i == 0 ? "Player" : i == 1 ? "Rival" : "Rival " + i, floor);
             treasure = new Treasure(Group(scene, "Finds"), paint, wardrobe, state.pickups, floor);
             Reset(state);
         }
@@ -81,6 +86,7 @@ namespace Island.World
         {
             water?.Reset();
             effects.Reset();
+            flights.Hide();
             for (int i = 0; i < actors.Length; i++)
             {
                 var c = state.players[i];
@@ -92,6 +98,8 @@ namespace Island.World
         public void Show(GameState state, Point[] previous, float alpha, float dt)
         {
             Advance(dt);
+            var player = state.players[0];
+            float nearest = 100 * 100;
             for (int i = 0; i < actors.Length; i++)
             {
                 var c = state.players[i];
@@ -101,30 +109,42 @@ namespace Island.World
                 actors[i].Wear(c.outfit, c.design);
                 float speed = snap ? 0 : delta.Length * Rules.Rate / Rules.Speed;
                 float jumpTick = c.jumpTick > 0 ? c.jumpTick - 1 + alpha : 0;
-                actors[i].Show(floor.At(where), Yaw(c.facing), speed, c.Alive, dt, c.protection, jumpTick);
-                effects.Step(i, c, speed, dt);
+                actors[i].Show(floor.At(where), Yaw(c.facing), speed, c.Alive, dt, c.protection, jumpTick, c.gear);
+                float distance = (c.position - player.position).LengthSquared;
+                if (i != 0 && c.Alive) nearest = Mathf.Min(nearest, distance);
+                if (distance < 29 * 29) effects.Step(i, c, speed, dt);
             }
-            var player = state.players[0];
+            flights.Show(state, alpha);
             camera.Follow(actors[0].Position, actors[0].Lift, actors[0].Sprint, Yaw(player.facing),
                 (previous[0] - player.position).LengthSquared > .0004f, dt,
-                state.players[1].Alive ? (state.players[0].position - state.players[1].position).Length : 100);
+                Mathf.Sqrt(nearest));
             Scenery(Time, camera.Camera.transform.position, actors[0].Position);
             treasure.Present(state.pickups, Time, camera.Camera, false);
         }
 
-        public void Welcome(GameState state, Outfit outfit, float yaw, float dt, Design design = default, bool studio = false)
+        public void Welcome(GameState state, Outfit outfit, float yaw, float dt, Design design = default, bool studio = false, float previewJump = 0)
         {
             Advance(dt);
+            flights.Hide();
+            for (int i = 2; i < actors.Length; i++)
+                if (actors[i].root.gameObject.activeSelf) actors[i].root.gameObject.SetActive(false);
             var actor = actors[0];
             actor.Wear(outfit, design);
-            actor.Show(floor.At(Forest.Start), 153 + yaw + 3.5f * Mathf.Sin(Time * .81f), 0, true, dt);
+            actor.Show(floor.At(Forest.Start), 153 + yaw + 3.5f * Mathf.Sin(Time * .81f), 0, true, dt,
+                jumpTick: previewJump, liftScale: .31f);
             actors[1].Show(floor.At(new Point(-1.51f, -11)), 160, 0, !studio && Realm == Realm.Forest, dt);
             float size = actor.Height + (floor.Submerged ? .27f : 0);
             bool wings = outfit == Outfit.Custom &&
                 design.back is Back.Butterfly or Back.Feather or Back.Fairy or Back.Bat;
             if (wings) size = Mathf.Max(size, 2.06f);
-            if (studio) size = Mathf.Max(size + .18f, 1.86f);
-            camera.Welcome(floor.At(Forest.Start), Time, size, studio);
+            if (studio)
+            {
+                size = Mathf.Max(size + .29f, 2.16f);
+                // Keep the turntable steady as the pen crosses the drawing pad.
+                // Reserve room for the glow even with the model facing away.
+                if (design.HasAntennae) size = Mathf.Max(size, 2.71f);
+            }
+            camera.Welcome(floor.At(Forest.Start, studio ? actor.Lift * .36f : 0), Time, size, studio);
             Scenery(Time, camera.Camera.transform.position, actor.Position);
             treasure.Present(state.pickups, Time, camera.Camera, true, studio || Realm != Realm.Forest);
         }

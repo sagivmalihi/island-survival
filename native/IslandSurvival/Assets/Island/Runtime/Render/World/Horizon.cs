@@ -1,5 +1,6 @@
 using System;
 using Island.Art;
+using Island.Simulation;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static Island.Art.Paint;
@@ -24,10 +25,10 @@ namespace Island.World
             public readonly float width, peak;
             public readonly bool falls, arch;
 
-            public Key(float angle, float distance, float width, float peak, bool falls = false, bool arch = false)
+            public Key(float angle, float offshore, float width, float peak, bool falls = false, bool arch = false)
             {
                 var q = Quaternion.Euler(0, angle, 0);
-                at = q * forward * distance;
+                at = q * forward * (Forest.Radius + offshore);
                 face = q * back;
                 side = q * right;
                 this.width = width;
@@ -38,19 +39,19 @@ namespace Island.World
         }
 
         static readonly Key[] Keys = {
-            new(0, 48, 10.4f, 8.3f, true),
-            new(-21, 54, 8, 7, arch: true),
-            new(18, 68, 12, 15),
-            new(53, 53, 7.3f, 5.8f),
-            new(92, 49, 9.7f, 11.1f, true),
-            new(115, 79, 13, 17),
-            new(146, 46, 5.2f, 3.1f),
-            new(176, 57, 10, 9, arch: true),
-            new(198, 66, 10, 15.6f),
-            new(227, 45, 7.4f, 7.9f, true),
-            new(249, 72, 14, 9.6f),
-            new(285, 50, 6.7f, 3),
-            new(305, 77, 14, 14.2f)
+            new(0, 17, 10.4f, 8.3f, true),
+            new(-21, 23, 8, 7, arch: true),
+            new(18, 37, 12, 15),
+            new(53, 22, 7.3f, 5.8f),
+            new(92, 18, 9.7f, 11.1f, true),
+            new(115, 48, 13, 17),
+            new(146, 15, 5.2f, 3.1f),
+            new(176, 26, 10, 9, arch: true),
+            new(198, 35, 10, 15.6f),
+            new(227, 14, 7.4f, 7.9f, true),
+            new(249, 41, 14, 9.6f),
+            new(285, 19, 6.7f, 3),
+            new(305, 46, 14, 14.2f)
         };
 
         static void Cascades(Key key, Action<Vector3, Vector3, float, float> fall)

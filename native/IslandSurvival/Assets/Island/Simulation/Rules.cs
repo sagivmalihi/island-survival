@@ -5,6 +5,7 @@ namespace Island.Simulation
 {
     public static class Rules
     {
+        public const int Rivals = 6, Slots = Rivals + 1;
         public const int Rate = 30, FullHp = 100, Lives = 3;
         public const float Speed = 4.5f, RunSpeed = 7.2f, Body = 0.45f, PickupRadius = 0.9f;
         public const int JumpTicks = 20, JumpBuffer = 4;
@@ -18,18 +19,16 @@ namespace Island.Simulation
 
         public static int Cost(Item item) => item switch
         {
-            Item.Hammer => HammerCost,
             Item.Life => LifeCost,
             Item.Fox => FoxCost,
-            _ => 0
+            _ => Weapons.Get(Weapons.For(item)).price
         };
 
         public static bool Available(Character c, Item item) => item switch
         {
-            Item.Hammer => !c.hasHammer,
             Item.Life => c.lives < Lives,
             Item.Fox => !c.hasFox,
-            _ => false
+            _ => !Weapons.Owns(c, Weapons.For(item))
         };
 
         public static GameState Start(string name, uint seed, bool hasFox = false, Outfit outfit = Outfit.Dragon,
@@ -40,14 +39,18 @@ namespace Island.Simulation
             player.design = design.Valid ? design : default;
             if (Outfits.CanWear(outfit, hasFox, player.design.Valid))
                 player.outfit = outfit;
-            return new GameState
+            var state = new GameState
             {
                 rng = Rng.Seed(seed),
                 realm = realm,
-                players = new[] { player, Worlds.Rival(realm, Forest.Rival, 0) },
+                players = new Character[Slots],
                 obstacles = Worlds.Layout(realm),
                 pickups = Worlds.Pickups(realm)
             };
+            state.pickups = Outskirts.Stock(state, state.pickups);
+            state.players[0] = player;
+            Worlds.Populate(state, seed);
+            return state;
         }
 
         internal static Character Create(string name, Point at, bool npc) => new Character
@@ -65,13 +68,14 @@ namespace Island.Simulation
     }
 
     // Scratch storage belongs to a runner and is overwritten on each tick. It is never saved.
-    public sealed class Runner
+    public sealed partial class Runner
     {
         readonly Brain brain = new Brain();
         readonly List<Effect> effects = new List<Effect>(16);
         Intent[] commands = Array.Empty<Intent>();
         bool[] canAct = Array.Empty<bool>();
         bool[] swinging = Array.Empty<bool>();
+        Gear[] attacks = Array.Empty<Gear>();
 
         // A missing intent, for any slot, selects the same deterministic brain.
         public IReadOnlyList<Effect> Step(GameState state, Intent?[] intents)
@@ -83,14 +87,17 @@ namespace Island.Simulation
                 commands = new Intent[count];
                 canAct = new bool[count];
                 swinging = new bool[count];
+                attacks = new Gear[count];
             }
+            // All controllers see the same pre-tick snapshot, including on
+            // the frame that a new opponent joins or an item is replenished.
+            for (int i = 0; i < count; i++)
+                commands[i] = (i < intents.Length ? intents[i] : null) ?? brain.Decide(state, i);
             for (int i = 0; i < count; i++)
                 Respawn(state, i);
             Refill(state, PickupKind.Coin, 45);
             Refill(state, PickupKind.Hammer, 40 * Rules.Rate);
             Refill(state, PickupKind.Teleport, 60 * Rules.Rate);
-            for (int i = 0; i < count; i++)
-                commands[i] = (i < intents.Length ? intents[i] : null) ?? brain.Decide(state, i);
             for (int i = 0; i < count; i++)
                 canAct[i] = Move(state, i, state.players[i], commands[i]);
             Separate(state);
@@ -102,9 +109,23 @@ namespace Island.Simulation
                 swinging[i] = canAct[i] && commands[i].attack && c.cooldown == 0;
                 if (!swinging[i])
                     continue;
-                c.cooldown = c.gear == Gear.Hammer ? 22 : 15;
+                if (Weapons.Get(c.gear).Ranged && commands[i].aim.IsFinite && commands[i].aim.LengthSquared > .01f)
+                    c.facing = commands[i].aim.Unit;
+                c.cooldown = Weapons.Get(c.gear).cooldown;
                 c.protection = 0;
-                Emit(i, c, Cue.Swing);
+                attacks[i] = c.gear;
+            }
+            // Lock the equipment and aim for every attacker before resolving any hits.
+            for (int i = 0; i < count; i++)
+            {
+                if (!swinging[i]) continue;
+                var weapon = Weapons.Get(attacks[i]);
+                if (weapon.Ranged)
+                {
+                    Fire(state, i, weapon);
+                    swinging[i] = false;
+                }
+                else Emit(i, state.players[i], Cue.Swing);
             }
             // A simultaneous swing still counts if its owner was knocked out this tick.
             for (int i = 0; i < count; i++)
@@ -112,6 +133,7 @@ namespace Island.Simulation
                     for (int target = 0; target < count; target++)
                         if (i != target)
                             Strike(state, i, target);
+            Fly(state);
             for (int i = 0; i < count; i++)
             {
                 var c = state.players[i];
@@ -124,7 +146,7 @@ namespace Island.Simulation
             return effects;
         }
 
-        void Emit(int i, Character c, Cue cue) => effects.Add(new Effect(i, c.position, cue));
+        void Emit(int i, Character c, Cue cue) => effects.Add(new Effect(i, c.position, cue, c.gear));
 
         // Keep opponents readable when a held stick would otherwise run through the other model.
         static void Separate(GameState state)
@@ -157,16 +179,15 @@ namespace Island.Simulation
                 if (!c.npc)
                     return;
                 var at = Forest.Spawn(state, 25);
-                c = state.players[i] = Worlds.Rival(state.realm, at, state.tick);
-                if (Rng.Next(ref state.rng) < 0.4)
-                    GainHammer(i, c);
+                c = state.players[i] = Worlds.Returning(state, i, at);
+                Weapons.Grant(c, Weapons.Roll(ref state.rng, state.tick, false));
             }
             else
             {
                 c.position = Forest.Spawn(state, 12);
                 c.hp = Rules.FullHp;
                 c.protection = Rules.Protection;
-                c.stun = c.cooldown = 0;
+                c.rest = c.stun = c.cooldown = 0;
                 c.slide = default;
             }
             c.facing = (default(Point) - c.position).Unit;
@@ -203,6 +224,8 @@ namespace Island.Simulation
                 return false;
             if (c.cooldown > 0)
                 c.cooldown--;
+            c.rest = intent.attack || intent.move.LengthSquared > .0025f || pressed || intent.teleport.HasValue
+                ? 0 : Math.Min(40 * Rules.Rate, c.rest + 1);
             AdvanceJump(i, c, pressed);
             bool active = c.stun == 0;
             Point step;
@@ -226,13 +249,10 @@ namespace Island.Simulation
             return active;
         }
 
-        void GainHammer(int i, Character c)
+        void Gain(int i, Character c, Gear gear)
         {
-            if (c.hasHammer)
-                return;
-            c.hasHammer = true;
-            c.gear = Gear.Hammer;
-            Emit(i, c, Cue.Upgrade);
+            if (Weapons.Grant(c, gear))
+                effects.Add(new Effect(i, c.position, Cue.Upgrade, gear));
         }
 
         void Act(GameState state, int i, Character c, Intent intent)
@@ -247,8 +267,8 @@ namespace Island.Simulation
                     case Item.Life:
                         c.lives++;
                         break;
-                    case Item.Hammer:
-                        GainHammer(i, c);
+                    default:
+                        Gain(i, c, Weapons.For(intent.buy));
                         break;
                     case Item.Fox:
                         c.hasFox = true;
@@ -259,7 +279,7 @@ namespace Island.Simulation
             }
 
             if (intent.equip is Gear gear && gear != c.gear &&
-                (gear == Gear.Sword || (gear == Gear.Hammer && c.hasHammer)))
+                Weapons.Owns(c, gear))
             {
                 c.gear = gear;
                 c.cooldown = Math.Max(c.cooldown, Rules.SwitchDelay);
@@ -290,15 +310,22 @@ namespace Island.Simulation
             if (!target.Alive || target.protection > 0)
                 return;
             var delta = target.position - attacker.position;
-            bool hammer = attacker.gear == Gear.Hammer;
-            if (delta.Length > (hammer ? 2.1f : 1.8f) + Rules.Body)
+            var attack = Weapons.Get(attacks[from]);
+            if (delta.Length > attack.reach + Rules.Body)
                 return;
             var dir = delta.LengthSquared > 1e-7f ? delta.Unit : attacker.facing;
-            if (dir.Dot(attacker.facing) < (hammer ? 0.6427876f : 0.5f))
+            if (dir.Dot(attacker.facing) < attack.arcCos)
                 return;
             if (!Forest.Clear(state.obstacles, attacker.position, target.position, 0))
                 return;
-            int damage = hammer ? 35 : 25;
+            Damage(state, from, to, dir, attack.damage);
+        }
+
+        void Damage(GameState state, int from, int to, Point dir, int damage)
+        {
+            var target = state.players[to];
+            if (!target.Alive || target.protection > 0) return;
+            var attacker = state.players[from];
             target.hp = Math.Max(0, target.hp - damage);
             if (target.Alive)
             {
@@ -314,11 +341,10 @@ namespace Island.Simulation
                 target.position = Forest.Resolve(state.obstacles, target.position);
             target.jumpTick = target.jumpBuffer = 0;
             target.slide = default;
-            Emit(to, target, Cue.Poof);
+            effects.Add(new Effect(to, target.position, Cue.Poof, target.gear, from));
             attacker.coins += Rules.Reward;
             attacker.knockouts++;
-            if (target.gear == Gear.Hammer)
-                GainHammer(from, attacker);
+            Gain(from, attacker, target.gear);
         }
 
         void Collect(GameState state, int i, Character c)
@@ -335,10 +361,10 @@ namespace Island.Simulation
                         c.coins++;
                         Emit(i, c, Cue.Coin);
                         break;
-                    case PickupKind.Hammer:
-                        if (c.hasHammer)
-                            continue;
-                        GainHammer(i, c);
+                    default:
+                        var gear = Weapons.For(p.kind);
+                        if (Weapons.Owns(c, gear)) continue;
+                        Gain(i, c, gear);
                         break;
                     case PickupKind.Teleport:
                         if (c.hasTeleport)
@@ -357,7 +383,9 @@ namespace Island.Simulation
                 return;
             for (int i = 0; i < state.pickups.Length; i++)
             {
-                if (state.pickups[i].active || state.pickups[i].kind != kind)
+                bool weapon = kind == PickupKind.Hammer;
+                if (state.pickups[i].active || (weapon ? Weapons.For(state.pickups[i].kind) == Gear.Sword :
+                    state.pickups[i].kind != kind))
                     continue;
                 for (int tries = 0; tries < 40; tries++)
                 {
@@ -377,7 +405,8 @@ namespace Island.Simulation
                     }
                     if (!free)
                         continue;
-                    state.pickups[i] = new Pickup(at, kind);
+                    var next = weapon ? Weapons.Get(Weapons.Roll(ref state.rng, state.tick, true)).pickup : kind;
+                    state.pickups[i] = new Pickup(at, next);
                     return;
                 }
                 return;

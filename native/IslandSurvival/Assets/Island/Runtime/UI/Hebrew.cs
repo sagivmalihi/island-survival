@@ -18,11 +18,18 @@ namespace Island.UI
         public const string Change = "מה נשנה בדמות?", ChangeHint = "למשל, גלימה אדומה";
         public const string Saved = "מהאלבום שלי • ";
         public const string Other = "עוד גרסה", DefaultLook = "ננסה את זה על ";
+        public const string Sketch = "לצייר מחושים", StrokeHint = "מושכים קו מאחת הנקודות הצהובות";
+        public const string Example = "דוגמה", ClearInk = "למחוק", Undo = "לבטל";
+        public const string Tails = "זנבות", JumpLight = "אור בקפיצה";
+        public const string Unlit = "בלי אור", Middle = "באמצע", All = "בכולם";
+        public const string ApplySketch = "ככה אהבתי!", TryJump = "לקפוץ!", Turn = "לסובב";
+        public const string MyDrawing = "היצירה שלי • ";
         public const string Loading = "כבר מגיעים...";
         public static readonly string[] Ideas = {
             "חתולה סגולה עם כתר זהב וכנפי פרפר",
             "רובוט תכלת עם אוזניות וברקים",
             "חד קרן בצבעי קשת עם נצנצים",
+            "קפיברה סגולה עם מחושים ושלושה זנבות זוהרים",
             "פנדה פיראטית עם גלימה אדומה",
             "דרקון קרח עם כוכבים וכנפיים",
             "ארנבת ורודה עם זר פרחים ולבבות",
@@ -48,10 +55,11 @@ namespace Island.UI
         public const string PlayDragon = "משחקים עם הדרקון";
         public const string Shop = "חנות", Pause = "הפסקה", Resume = "ממשיכים", Home = "חזרה הביתה";
         public const string Hammer = "פטיש", Life = "עוד חיים", Owned = "שלי";
+        public const string Rivals = "נגד מי משחקים?", Returning = "עוד רגע חוזרים";
         public const string Map = "מפת האי", MapHelp = "לשיגור, מחפשים את היהלום הכחול";
         public const string Teleport = "לוחצים על מקום במפה ומשתגרים לשם!";
         public const string TeleportReady = "מצאת שיגור! לוחצים על המפה";
-        public const string Jumped = "הופ! הגעת!", Bought = "תתחדשו!", Found = "מצאת פטיש!";
+        public const string Jumped = "הופ! הגעת!", Bought = "תתחדשו!";
         public const string End = "נגמרו החיים", Again = "משחקים שוב", Bye = "חזרה למסך הבית";
         public const string Coins = "מטבעות", Wins = "ניצחונות";
         public const string Camera = "מצלמים תמונה", Take = "צילום!", Remove = "מוחקים";
@@ -74,6 +82,18 @@ namespace Island.UI
         public static string Number(int value) => "\u2066" + value + "\u2069";
         public static string Delay(int seconds) => seconds == 1 ? "אפשר להשתגר שוב בעוד שנייה" : "אפשר להשתגר שוב בעוד " + Number(seconds) + " שניות";
         public static string Reward(string rival) => "ניצחת את " + rival + "!  \u2066+" + Rules.Reward + "\u2069";
+        public static string FoundWeapon(Gear gear) => "מצאת " + WeaponName(gear) + "!";
+        public static string WeaponName(Gear gear) => gear switch
+        {
+            Gear.Sword => "חרב",
+            Gear.Hammer => Hammer,
+            Gear.Bow => "קשת",
+            Gear.Wand => "שרביט קסם",
+            Gear.Rifle => "רובה",
+            Gear.Bazooka => "בזוקה",
+            _ => throw new System.ArgumentOutOfRangeException(nameof(gear))
+        };
+
         public static string OutfitName(Outfit outfit) => outfit switch
         {
             Outfit.Fox => Fox,

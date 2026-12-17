@@ -15,6 +15,7 @@ namespace Island.Art
         public readonly GameObject rig;
         public readonly AnimationClip idle, run;
         public readonly Mesh spot;
+        internal readonly Arsenal arsenal;
         readonly Mesh[] skins = new Mesh[(int)Outfit.Custom];
         readonly Transform[] joints;
         readonly Matrix4x4[] bind;
@@ -38,6 +39,7 @@ namespace Island.Art
             blob.Face(new Vector3(-1, 0, -1), new Vector3(-1, 0, 1), new Vector3(1, 0, 1), new Vector3(1, 0, -1),
                 new Color(.22f, .12f, .24f, .46f));
             spot = blob.Bake(paint, "Contact shadow");
+            arsenal = new Arsenal(paint);
         }
 
         // Load each body once, on first use. The animation curves always address
@@ -77,8 +79,10 @@ namespace Island.Art
         readonly AnimationMixerPlayable mixer;
         readonly AnimationClipPlayable runClip;
         readonly Material fabric, contact;
-        readonly Transform sword, hammer;
-        readonly Transform thighL, thighR, shinL, shinR, footL, footR, armL, armR, wingL, wingR;
+        readonly MeshFilter tool;
+        Gear displayed;
+        float recoil;
+        readonly Transform head, tail, tailTip, thighL, thighR, shinL, shinR, footL, footR, armL, armR, wingL, wingR;
         readonly float blinkPhase;
         static readonly int LeftFoot = Shader.PropertyToID("_LeftFoot");
         static readonly int RightFoot = Shader.PropertyToID("_RightFoot");
@@ -101,6 +105,9 @@ namespace Island.Art
             skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
             var bones = skin.bones;
             Transform Bone(string joint) => bones.Single(b => b.name == joint);
+            head = Bone("Hood");
+            tail = Bone("Tail");
+            tailTip = Bone("Tip");
             thighL = Bone("ThighL");
             thighR = Bone("ThighR");
             shinL = Bone("ShinL");
@@ -114,7 +121,7 @@ namespace Island.Art
             blinkPhase = name == "Player" ? 0 : 1.37f;
             fabric = paint.Track(new Material(paint.pet));
             skin.sharedMaterial = fabric;
-            tailoring = new Tailoring(paint, fabric, Bone("Hood"), Bone("Chest"), wingL, wingR, root);
+            tailoring = new Tailoring(paint, fabric, head, Bone("Chest"), wingL, wingR, root, tail);
             skin.updateWhenOffscreen = false;
             skin.localBounds = new Bounds(new Vector3(0, .79f, -.1f), Vector3.one * 2.5f);
             var animator = model.GetComponent<Animator>();
@@ -133,8 +140,7 @@ namespace Island.Art
             graph.Play();
             graph.Evaluate(0);
             swing = Group(root, "Swing");
-            sword = Treasure.MakeGear(paint, swing, Gear.Sword);
-            hammer = Treasure.MakeGear(paint, swing, Gear.Hammer);
+            tool = Place(swing, "Equipped", wardrobe.arsenal.Tool(Gear.Sword), paint.gold, false).GetComponent<MeshFilter>();
             swing.gameObject.SetActive(false);
         }
 
@@ -162,11 +168,19 @@ namespace Island.Art
                 landing = .16f;
             if (cue == Cue.Jump || cue == Cue.Arrive || cue == Cue.Spawn)
                 landing = 0;
-            if (cue != Cue.Swing)
-                return;
-            swipe = .31f;
-            sword.gameObject.SetActive(gear == Gear.Sword);
-            hammer.gameObject.SetActive(gear == Gear.Hammer);
+            if (cue == Cue.Shot) recoil = .18f;
+            if (cue == Cue.Swing)
+            {
+                swipe = .31f;
+                Equip(gear);
+            }
+        }
+
+        void Equip(Gear gear)
+        {
+            if (displayed == gear) return;
+            displayed = gear;
+            tool.sharedMesh = wardrobe.arsenal.Tool(gear);
         }
 
         public void ResetPose(Point at, float facing, Outfit costume, Design custom = default)
@@ -175,13 +189,14 @@ namespace Island.Art
             Facing = facing;
             root.position = floor.At(at);
             root.localRotation = Quaternion.Euler(0, facing, 0);
-            stride = flash = pop = swipe = landing = Sprint = Lift = 0;
+            stride = flash = pop = swipe = recoil = landing = Sprint = Lift = 0;
             swing.gameObject.SetActive(false);
         }
 
-        public void Show(Vector3 at, float angle, float speed, bool alive, float dt, int shield = 0, float jumpTick = 0)
+        public void Show(Vector3 at, float angle, float speed, bool alive, float dt, int shield = 0, float jumpTick = 0, Gear gear = Gear.Sword, float liftScale = 1)
         {
-            Lift = Rules.Elevation(jumpTick);
+            float elevation = Rules.Elevation(jumpTick);
+            Lift = elevation * liftScale;
             float fast = Mathf.InverseLerp(1, Rules.RunSpeed / Rules.Speed, speed);
             Sprint = Mathf.MoveTowards(Sprint, fast, dt * 5);
             if (root.gameObject.activeSelf != alive)
@@ -194,7 +209,7 @@ namespace Island.Art
             }
             clock += dt;
             Facing = Mathf.LerpAngle(Facing, angle, 1 - Mathf.Exp(-dt * 19));
-            float air = Lift / Rules.JumpApex;
+            float air = elevation / Rules.JumpApex;
             float swim = floor.Submerged ? Mathf.Lerp(.18f, .25f, stride) + .061f * Mathf.Sin(clock * 3.4f + blinkPhase) : 0;
             root.SetPositionAndRotation(at + Vector3.up * (Lift + swim), Quaternion.Euler(0, Facing, 0));
             flash = Mathf.Max(0, flash - dt);
@@ -215,13 +230,30 @@ namespace Island.Art
             if (floor.Submerged)
                 lean += 5 + 21 * stride + 3 * Mathf.Sin(clock * 4);
             model.localRotation = Quaternion.Euler(lean - 11 * hurt, 22 * Mathf.Sin(swingArc * 2 * Mathf.PI), -8 * hurt);
-            swing.gameObject.SetActive(swipe > 0);
+            recoil = Mathf.Max(0, recoil - dt);
+            bool ranged = Weapons.Get(gear).Ranged;
+            bool visible = swipe > 0 || ranged;
+            if (swing.gameObject.activeSelf != visible) swing.gameObject.SetActive(visible);
+            var tip = tool.transform;
             if (swipe > 0)
             {
                 swing.localRotation = Quaternion.Euler(0, Mathf.Lerp(-87, 74, swingArc), 0);
-                var tip = hammer.gameObject.activeSelf ? hammer : sword;
                 tip.localPosition = new Vector3(.16f, .64f, .52f);
                 tip.localRotation = Quaternion.Euler(76, 0, -8);
+            }
+            else if (ranged)
+            {
+                Equip(gear);
+                float kick = Mathf.Sin(recoil * Mathf.PI / .18f);
+                float bob = .032f * Mathf.Sin(clock * 8) * stride;
+                swing.localRotation = Quaternion.identity;
+                // Carry on the shoulder nearest the follow camera. At rest
+                // the nose points out past the silhouette, then sights forward.
+                float aim = Mathf.Clamp01(recoil * 10);
+                float tilt = gear == Gear.Wand ? -44 : gear == Gear.Bow ? -5 : -21;
+                tip.localPosition = new Vector3(-.386f, .627f + bob, .208f - .123f * kick);
+                tip.localRotation = Quaternion.Euler(Mathf.Lerp(tilt, -4, aim) - 14 * kick,
+                    Mathf.Lerp(-23, 2, aim), gear == Gear.Bow ? 24 : 7);
             }
             stride = Mathf.MoveTowards(stride, Mathf.Clamp01(speed * 2.5f), dt * 8);
             mixer.SetInputWeight(0, 1 - stride);
@@ -240,9 +272,23 @@ namespace Island.Art
                 Paddle();
             if (air > 0)
                 Tuck(Mathf.Min(1, air * 1.5f));
+            if (ranged)
+            {
+                var paw = armL.localPosition.x < 0 ? armL : armR;
+                paw.localRotation = Quaternion.Slerp(paw.localRotation,
+                    Quaternion.Euler(-57, 0, -28), .86f);
+            }
+            // These joints have tracks in both clips. Apply after sampling,
+            // so a jump cannot accumulate rotation or disturb the next stride.
+            float pitch = Mathf.Sin(Batch.Tau * jumpTick / Rules.JumpTicks);
+            head.localRotation *= Quaternion.Euler(8 * pitch + 6 * squash, 0, -5 * air);
+            tail.localRotation *= Quaternion.Euler(26 * air - 14 * pitch - 11 * squash, 0, 0);
+            tailTip.localRotation *= Quaternion.Euler(16 * pitch - 7 * squash, 0, 0);
+            wingL.localRotation *= Quaternion.Euler(0, 28 * pitch, 17 * squash);
+            wingR.localRotation *= Quaternion.Euler(0, -28 * pitch, -17 * squash);
             GroundContact(at, air);
             if (Costume == Outfit.Custom)
-                tailoring.Animate(clock, stride);
+                tailoring.Animate(clock, stride, air, pitch, squash);
         }
 
         // Swim along the reef contour. The two sides alternate recovery and

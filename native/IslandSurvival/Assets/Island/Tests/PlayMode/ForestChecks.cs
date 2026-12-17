@@ -24,6 +24,40 @@ namespace Island.Tests
             Assert.That(game.ScreenPage, Is.EqualTo(Page.Home));
         }
 
+        [Test]
+        public void DistantTrunksAndCrownsUseFewerTrianglesInTheSameMesh()
+        {
+            var trees = game.View.scene.GetComponentsInChildren<MeshFilter>(true).Select(f => f.sharedMesh)
+                .Where(m => m && (m.name == "Chestnut" || m.name == "Leaf canopy" || m.name == "Coral blossoms")).ToArray();
+            int trunks = trees.Count(m => m.name == "Chestnut");
+            Assert.That(trunks, Is.GreaterThan(100));
+            Assert.That(trees.Length, Is.EqualTo(2 * trunks));
+            Assert.That(trees.Count(m => m.name != "Chestnut" && m.lodCount == 2), Is.GreaterThan(0));
+            foreach (var mesh in trees)
+            {
+                // A crown made only of full-length two-column fans already
+                // has the minimum mesh that preserves the bend in each leaf.
+                if (mesh.lodCount == 1)
+                {
+                    Assert.That(mesh.name, Is.EqualTo("Leaf canopy"));
+                    Assert.That(mesh.GetIndexCount(0), Is.GreaterThan(0));
+                    Assert.That(mesh.GetIndexCount(0) % 12, Is.Zero);
+                    continue;
+                }
+                Assert.That(mesh.lodCount, Is.EqualTo(2), mesh.name);
+                var near = mesh.GetLod(0, 0);
+                var far = mesh.GetLod(0, 1);
+                Assert.That(near.indexStart, Is.Zero);
+                Assert.That(far.indexStart, Is.EqualTo(near.indexCount));
+                Assert.That(far.indexCount, Is.InRange(3u, near.indexCount - 3u));
+                Assert.That(far.indexCount % 3, Is.Zero);
+                // The one-argument overload only reports level zero.
+                Assert.That(near.indexCount, Is.EqualTo(mesh.GetIndexCount(0)));
+                Assert.That(far.indexCount, Is.EqualTo(mesh.GetIndexCount(0, 1)));
+                Assert.That(far.indexStart + far.indexCount, Is.EqualTo(mesh.GetIndexCount(0, -1)));
+            }
+        }
+
         [UnityTest]
         public IEnumerator ShutterNeedsALivePreview()
         {
@@ -259,6 +293,43 @@ namespace Island.Tests
         }
 
         [Test]
+        public void SketchFollowsTheHeadAndJumpLightsOnlyTheRequestedTips()
+        {
+            var view = game.View;
+            var actor = view.actors[0];
+            var hood = actor.skin.bones.Single(b => b.name == "Hood");
+            var tail = actor.skin.bones.Single(b => b.name == "Tail");
+            Assert.That(view.actors.Length, Is.EqualTo(Rules.Slots));
+            var d = new Design { version = 1, body = Outfit.Bunny, antennae = Sketch.Curl,
+                tailCount = 3, tailLight = TailLight.Middle };
+            actor.Wear(Outfit.Custom, d);
+            actor.Show(Vector3.zero, 0, 0, true, 0);
+            var stem = hood.Find("Drawn antennae").GetComponent<MeshFilter>().sharedMesh;
+            var idle = stem.vertices;
+            var light = tail.parent.Find("Jump lights");
+            Assert.That(light.gameObject.activeSelf, Is.False);
+            Assert.That(tail.localScale.x, Is.LessThan(.01f));
+            actor.Show(Vector3.zero, 0, 0, true, 0, jumpTick: Rules.JumpTicks / 2);
+            var lit = light.GetComponent<MeshFilter>().sharedMesh.normals;
+            Assert.That(light.gameObject.activeSelf, Is.True);
+            Assert.That(lit[0].z, Is.Zero);
+            Assert.That(lit[4].z, Is.GreaterThan(.24f));
+            Assert.That(lit[8].z, Is.Zero);
+            var air = stem.vertices;
+            Assert.That((air[0] - idle[0]).magnitude, Is.LessThan(.01f), "attached at the root");
+            Assert.That((air[air.Length - 1] - idle[idle.Length - 1]).magnitude, Is.GreaterThan(.05f), "tips flex");
+            d.antennae = Sketch.Trace(new Point[] { default, new Point(.5f, .9f), new Point(.3f, .93f) });
+            actor.Wear(Outfit.Custom, d);
+            Assert.AreSame(stem, hood.Find("Drawn antennae").GetComponent<MeshFilter>().sharedMesh);
+            actor.React(Cue.Land, Gear.Sword);
+            actor.Show(Vector3.zero, 0, 0, true, .07f);
+            Assert.That(light.gameObject.activeSelf, Is.False);
+            actor.Wear(Outfit.Dragon);
+            Assert.That(tail.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(hood.Find("Drawn antennae").gameObject.activeSelf, Is.False);
+        }
+
+        [Test]
         public void ReturningToIdleDuringAJumpRestoresBothFeet()
         {
             var actor = game.View.actors[0];
@@ -293,7 +364,7 @@ namespace Island.Tests
             Assert.That(mirror.transform.position.y,
                 Is.EqualTo(2*Island.World.Surface.SeaLevel - .61f).Within(.001f));
 
-            var start = new Vector3(-.98f,2.46f,-27.25f);
+            var start = new Vector3(-.98f,2.46f,3.75f - Island.Simulation.Forest.Radius);
             camera.Camera.fieldOfView = 50;
             camera.Pose(start,Quaternion.Euler(11,7,0),Vector3.zero);
             water.Frame();

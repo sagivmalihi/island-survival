@@ -29,6 +29,32 @@ static partial class Checks
             guide.hatColor == 0xffb523, "override the capybara defaults");
         Check(Read("פינגווין עם גלימה סגולה").body == Outfit.Penguin &&
             Read("penguin in a purple cape").backColor == 0x9846f4, "penguin and cape");
+        var ink = Read("קפיברה סגולה עם מחושים ושלושה זנבות זוהרים");
+        Check(ink.HasAntennae && ink.antennae == Sketch.Curl && ink.tailCount == 3 &&
+            ink.tailLight == TailLight.All, "Hebrew anatomy");
+        Check(DesignPrompt.TryCreate("only the middle tail should glow", Outfit.Panda, 0, out var center, out _, ink) &&
+            center.antennae == ink.antennae && center.tailCount == 3 && center.tailLight == TailLight.Middle &&
+            Sketch.Lights(center.tailLight, 3, 1) && !Sketch.Lights(center.tailLight, 3, 2) &&
+            Sketch.Lights(center.tailLight, 4, 2), "edit a jump light");
+        Check(DesignPrompt.TryCreate("בלי מחושים ובלי זנבות", Outfit.Cat, 0, out var bare, out _, center) &&
+            !bare.HasAntennae && bare.tailCount == 0 && bare.tailLight == TailLight.Off, "remove custom anatomy");
+        var plumes = Read("penguin with five glowing tails and antennae");
+        Check(plumes.tailCount == 5 && plumes.HasAntennae && plumes.tailLight == TailLight.All, "English anatomy");
+        Check(Read("robot with 4 tails").tailCount == 4, "tail number");
+        foreach (var prompt in new[] { "a cat with a glowing tail", "חתולה עם זנב זוהר", "fox with a tail that glows when I jump" })
+        {
+            var one = Read(prompt);
+            Check(one.tailCount == 1 && one.tailLight == TailLight.All && one.aura == Aura.None, "one glowing tail");
+        }
+        var painted = Read("a cat with a blue tail");
+        Check(painted.belly == 0x3478fa && painted.tailCount == 0 && Read("a cat with glowing ears").tailCount == 0,
+            "preserve existing body parts");
+        Check(Sketch.Trace(new Point[] { default, default, new Point(.01f, .01f) }) == null &&
+            Sketch.Trace(new Point[] { default, new Point(float.NaN, 0) }) == null &&
+            Sketch.Trace(new Point[] { default, new Point(0, 1) }) is { Length: 48 }, "small and bad drawings");
+        Check(!Sketch.Valid("hello") && !Sketch.Valid(new string('?', 48)) &&
+            !new Design { version = 1, tailCount = 6 }.Valid &&
+            !new Design { version = 1, tailLight = TailLight.All }.Valid, "validate drawings before wear");
         var original = Read("black cat with a gold crown and green eyes");
         Check(DesignPrompt.TryCreate("a red cape", Outfit.Panda, 0, out var caped, out _, original) &&
             caped.body == Outfit.Cat && caped.hat == Hat.Crown && caped.hatColor == original.hatColor &&

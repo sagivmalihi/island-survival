@@ -20,7 +20,7 @@ namespace Island.World
             {
                 var b = new Batch();
                 var ivy = new TreeMesh();
-                const int segments = 88;
+                const int segments = 192;
                 for (int i = 0; i < segments / 4; i++)
                 {
                     int k = i + quarter * segments / 4;
@@ -49,12 +49,12 @@ namespace Island.World
                 var detail = new Scatter(7243 + quarter);
                 for (int ring = 0; ring < 3; ring++)
                 {
-                    int count = 7 + ring * 3;
+                    int count = 14 + ring * 3;
                     for (int i = 0; i < count; i++)
                     {
                         float angle = (quarter + (i + rng.Range(.16f, .88f)) / count) * PI * .5f;
                         var outward = Radial(angle);
-                        float distance = 42 + ring * 16 + rng.Range(-3, 4);
+                        float distance = Forest.Radius + 11 + ring * 16 + rng.Range(-3, 4);
                         float width = rng.Range(5.5f, 9.1f);
                         float height = ring == 0 ? rng.Range(5.6f, 15) : rng.Range(11, 21 + ring * 8);
                         if (outward.z > .85f) height *= .71f;

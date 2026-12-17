@@ -45,3 +45,10 @@ three music loops. The new landscapes reuse the existing surface scans above. Un
 the destination cards and gameplay captures. Character descriptions are interpreted on the
 device. No external generation service, API key, purchase or new installation was used.
 Native spend remains **$0 of $100**.
+
+### Larger worlds and drawn anatomy · December 17, 2026
+
+Weapon meshes, antennae and tails are built locally. We reused the six existing surface
+sets, regenerated the shore depths and three panoramas in Unity and captured the illustrated
+[graphics guide](native/graphics-playbook.html) in the review player. No new paid assets,
+API calls or installations. Native spend remains **$0 of $100**.

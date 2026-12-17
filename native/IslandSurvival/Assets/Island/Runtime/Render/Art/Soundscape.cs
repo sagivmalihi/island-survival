@@ -13,6 +13,7 @@ namespace Island.Art
         readonly AudioSource music, cues;
         readonly Dictionary<Cue, AudioClip> sounds = new Dictionary<Cue, AudioClip>();
         readonly AudioClip tap, ending;
+        readonly AudioClip[] shots = new AudioClip[Weapons.Count];
         readonly AudioClip[] songs = new AudioClip[3];
         readonly bool quiet;
 
@@ -30,6 +31,12 @@ namespace Island.Art
             ending = Bell("See you again", 1.35f, 659, 587, 493, 392, 262);
             sounds[Cue.Coin] = Bell("Gold", .38f, 983, 1318);
             sounds[Cue.Hit] = Pop("Bonk", .20f, 273, 95);
+            sounds[Cue.Impact] = Pop("Ping", .13f, 811, 232);
+            sounds[Cue.Burst] = Pop("Confetti", .45f, 323, 45);
+            shots[(int)Gear.Bow] = Pop("Twang", .185f, 477, 143);
+            shots[(int)Gear.Wand] = Bell("Twinkle", .26f, 880, 1320);
+            shots[(int)Gear.Rifle] = Pop("Dart", .116f, 807, 95);
+            shots[(int)Gear.Bazooka] = Pop("Cork", .29f, 130, 427);
             sounds[Cue.Swing] = Pop("Swish", .14f, 179, 70);
             sounds[Cue.Poof] = Pop("Poof", .49f, 527, 56);
             sounds[Cue.Spawn] = Bell("Back", .56f, 392, 523, 659);
@@ -71,10 +78,12 @@ namespace Island.Art
         }
         public void Sound(Effect effect, float distance)
         {
-            if (cues.mute || !sounds.TryGetValue(effect.cue, out var sound))
-                return;
+            if (cues.mute) return;
+            AudioClip sound;
+            if (effect.cue == Cue.Shot) sound = shots[(int)effect.gear];
+            else if (!sounds.TryGetValue(effect.cue, out sound)) return;
             float strength = effect.slot == 0 ? 1 : .61f * Mathf.InverseLerp(20, 3, distance);
-            if (effect.cue == Cue.Swing)
+            if (effect.cue is Cue.Swing or Cue.Shot or Cue.Impact)
                 strength *= .34f;
             if (effect.cue == Cue.Jump || effect.cue == Cue.Land)
                 strength *= .5f;
@@ -196,6 +205,7 @@ namespace Island.Art
 
         public void Dispose()
         {
+            foreach (var shot in shots) if (shot) Object.Destroy(shot);
             foreach (var pair in sounds)
                 Object.Destroy(pair.Value);
             foreach (var song in songs)

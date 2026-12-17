@@ -17,6 +17,32 @@ namespace Island.World
         readonly List<Color32> colors = new List<Color32>();
         readonly List<Vector3> uv = new List<Vector3>();
         readonly List<int> indices = new List<int>();
+        readonly List<int> distant;
+
+        public TreeMesh(bool useLod = false)
+        {
+            if (useLod) distant = new List<int>();
+        }
+
+        // Reuse the same rings and branch tips in both silhouettes. The lower
+        // detail level needs only a second range in the same index buffer.
+        // Keep the first/last row and the UV seam even on uneven subdivisions.
+        void Outline(int rows, int columns, int rings, int sides)
+        {
+            int stride = columns + 1;
+            int start = points.Count - (rows + 1) * stride;
+            for (int r = 0; r < rings; r++)
+            {
+                int lower = start + (r * rows / rings) * stride;
+                int upper = start + ((r + 1) * rows / rings) * stride;
+                for (int c = 0; c < sides; c++)
+                {
+                    int left = c * columns / sides, right = (c + 1) * columns / sides;
+                    distant.Add(lower + left); distant.Add(lower + right); distant.Add(upper + left);
+                    distant.Add(lower + right); distant.Add(upper + right); distant.Add(upper + left);
+                }
+            }
+        }
 
         void Vertex(Vector3 at, Vector3 n, Vector3 tangent, Color color, Vector3 coordinate)
         {
@@ -115,6 +141,9 @@ namespace Island.World
                     if (k > 0 && j > 0) Join(points.Count - sides - 3, sides + 1);
                 }
             }
+            // The finest twigs, shelf fungi and loose petals become subpixel.
+            if (distant != null && radius >= .053f)
+                Outline(rings, sides, (rings + 1) / 2, Min(sides, Max(4, (sides + 1) / 2)));
             return surface;
         }
 
@@ -195,6 +224,9 @@ namespace Island.World
                     if (row > 0 && i > 0) Join(points.Count - columns - 2, columns);
                 }
             }
+            // Retain the bent midpoint of every large leaf cluster.
+            if (distant != null && shoot.sqrMagnitude > .12f)
+                Outline(2, columns - 1, 2, 1);
         }
 
         public void Frond(Vector3 at, Vector3 shoot, float rise, float fall, float width, float twist, Color color)
@@ -220,6 +252,7 @@ namespace Island.World
                     if (row > 0 && i >= 0) Join(points.Count - 5, 3);
                 }
             }
+            if (distant != null) Outline(sections, 2, 5, 2);
         }
 
         // Small folded petals share the crown draw. Height (UV.z) is zero for
@@ -246,7 +279,21 @@ namespace Island.World
             mesh.SetTangents(tangents);
             mesh.SetUVs(0, uv);
             mesh.SetColors(colors);
+            int closeCount = indices.Count;
+            bool lod = distant != null && distant.Count > 0 && distant.Count < closeCount;
+            if (lod) indices.AddRange(distant);
             mesh.SetTriangles(indices, 0);
+            if (lod)
+            {
+                mesh.lodCount = 2;
+                mesh.SetLods(new[] {
+                    new MeshLodRange { indexStart = 0, indexCount = (uint)closeCount },
+                    new MeshLodRange { indexStart = (uint)closeCount, indexCount = (uint)distant.Count }
+                }, 0);
+                // Switch at about 320 pixels across the bounds. A half-size
+                // reflection can take the cheaper route earlier on its own.
+                mesh.lodSelectionCurve = new Mesh.LodSelectionCurve { lodSlope = 1, lodBias = 1 + Log(320, 2) };
+            }
             var bounds = mesh.bounds;
             bounds.Expand(.4f); // Allow the outer leaves to move in the wind.
             mesh.bounds = bounds;

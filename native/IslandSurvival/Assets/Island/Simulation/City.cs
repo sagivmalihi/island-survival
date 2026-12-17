@@ -25,7 +25,7 @@ namespace Island.Simulation
         public const float Pier = 4.42f;
 
         public static ReadOnlySpan<Block> Blocks => lots;
-        static readonly Block[] lots =
+        static readonly Block[] downtown =
         {
             new Block(-9.75f, -15.4f, 2.98f), new Block(8.45f, -15.5f, 3.65f),
             new Block(-9.1f, -4.1f, 3.5f), new Block(9.7f, -3.5f, 3.2f),
@@ -36,6 +36,26 @@ namespace Island.Simulation
             new Block(-21.2f, -4.15f, 3.5f), new Block(21.2f, -4.15f, 3.5f),
             new Block(-20.7f, 7.6f, 3.4f), new Block(20.7f, 7.6f, 3.4f)
         };
+
+        static readonly Block[] lots = Districts();
+        public static int OldTownCount => downtown.Length;
+        static Block[] Districts()
+        {
+            var blocks = new List<Block>(downtown);
+            // Keep a few bombed-out lots open as overgrown squares. The same
+            // plots define the architecture, wall footprints and paving.
+            uint seed = Rng.Seed(1193);
+            for (int row = -6; row <= 5; row++)
+                for (int column = -5; column <= 5; column++)
+                {
+                    if (column == 0) continue;
+                    var p = new Point(column * 11.2f - Math.Sign(column) * 1.2f, 7.1f + row * 11.05f);
+                    if (p.Length > 61.25f || (Math.Abs(column) <= 2 && row >= -3 && row <= 1)) continue;
+                    if (Rng.Next(ref seed) < .18) continue;
+                    blocks.Add(new Block(p.x, p.z, 2.38f + 1.29f * (float)Rng.Next(ref seed)));
+                }
+            return blocks.ToArray();
+        }
 
         public static ReadOnlySpan<Point> Lamps => lampSites;
         static readonly Point[] lampSites =
@@ -60,7 +80,10 @@ namespace Island.Simulation
             float north = Math.Min(x, Math.Min(Math.Abs(x - 15.6f), Math.Abs(x - 26.8f)));
             float east = Math.Min(Math.Abs(p.z + 21.3f), Math.Abs(p.z + 9.5f));
             east = Math.Min(east, Math.Min(Math.Abs(p.z - 1.5f), Math.Abs(p.z - 12.8f)));
-            return Math.Min(north, Math.Min(east, Math.Abs(p.z - 22.9f)));
+            if (x > 27) north = Math.Abs((x - 26.8f + 5.6f) % 11.2f - 5.6f);
+            east = Math.Min(east, Math.Abs(p.z - 22.9f));
+            if (p.z > 23 || p.z < -21.3f) east = Math.Abs((Math.Abs(p.z - 1.575f) + 5.525f) % 11.05f - 5.525f);
+            return Math.Min(north, east);
         }
 
         internal static Obstacle[] Layout()
@@ -103,6 +126,17 @@ namespace Island.Simulation
             Stone(14.5f, 5.2f, .74f); Stone(-14.3f, 6.1f, .6f); Stone(-6.3f, 15.8f, .48f);
             Stone(-2.35f, 22.1f, .75f); Stone(7.65f, 12.1f, .54f); Stone(19.2f, 11.9f, .54f);
             Stone(-23, 1.6f, .71f); Stone(16.8f, -16, .7f); Stone(-18.5f, -8.35f, .56f);
+            // Pocket gardens in the open lots and uneven trees along the boulevard.
+            uint seed = Rng.Seed(9182);
+            for (int i = 0; i < 520; i++)
+            {
+                Point p = Forest.Sample(ref seed);
+                if (p.LengthSquared < 29 * 29 || p.Length > Forest.Radius - 2.3f ||
+                    TrailDistance(p) < 1.5f || Math.Abs(p.x) < 4.2f ||
+                    list.Exists(o => (o.at - p).Length < o.radius + 2.25f)) continue;
+                if (i % 3 == 0) Stone(p.x, p.z, .51f);
+                else Tree(p.x, p.z, .46f);
+            }
             return list.ToArray();
         }
 

@@ -1,5 +1,19 @@
 # Island Survival on iPad · Mac handover
 
+**Update on 2026-12-17.** Each native world now has six named rivals, six weapon choices and a
+68 m radius. [Draw and test your own antennae](../../native/README.md#draw-a-new-pair-of-antennae)
+in the character studio. See the illustrated [graphics playbook](Island-Graphics-Playbook.pdf),
+[interactive comparisons and code](graphics-playbook.html) and the [starter brief](NEXT-GAME.md).
+
+The editable HTML uses only local images. The [jump study](graphics-playbook.html#jump) shows
+64 frames at full or quarter speed. It also accepts arrow keys on the slider. To recapture it,
+build Touch Review, then run `native/Tools/review.sh --motion` with ImageMagick available. Inspect
+`native/Reports/1280x960/jump.webp` before copying it over `docs/native/expedition/jump.webp`.
+
+To regenerate the PDF with the browser from the web
+tests, run `mise exec -- node docs/native/print-playbook.js` in the repository root. The script checks
+the local references, page widths and print margins before writing the guide.
+
 **Update on 2026-12-16.** The [new worlds and character studio](WORLDS.md) are playable
 in the Mac app. Open the [Unity project guide](../../native/README.md) for the controls,
 build instructions and checks.

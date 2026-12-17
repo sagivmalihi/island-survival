@@ -24,15 +24,15 @@ namespace Island.Simulation
 
     public enum Outfit { Dragon, Fox, Cat, Unicorn, Wolf, Axolotl, Robot, Bunny, Panda, Explorer, Capybara, Penguin, Custom }
     public enum Realm { Forest, Reef, City }
-    public enum Gear { Sword, Hammer }
-    public enum Item { None, Life, Hammer, Fox }
-    public enum PickupKind { Coin, Teleport, Hammer }
+    public enum Gear { Sword, Hammer, Bow, Wand, Rifle, Bazooka }
+    public enum Item { None, Life, Hammer, Fox, Bow, Wand, Rifle, Bazooka }
+    public enum PickupKind { Coin, Teleport, Hammer, Bow, Wand, Rifle, Bazooka }
     public enum ObstacleKind { Tree, Stone, Rail, Blossom, Coral, Building, Pillar }
-    public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Warp, Arrive, Jump, Land }
+    public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Warp, Arrive, Jump, Land, Shot, Impact, Burst }
 
     public struct Intent
     {
-        public Point move;
+        public Point move, aim;
         public bool run, jump, attack;
         public Item buy;
         public Gear? equip;
@@ -42,10 +42,12 @@ namespace Island.Simulation
 
     public readonly struct Effect
     {
-        public readonly int slot;
+        public readonly int slot, winner;
         public readonly Point at;
         public readonly Cue cue;
-        public Effect(int slot, Point at, Cue cue) { this.slot = slot; this.at = at; this.cue = cue; }
+        public readonly Gear gear;
+        public Effect(int slot, Point at, Cue cue, Gear gear = Gear.Sword, int winner = -1)
+        { this.slot = slot; this.at = at; this.cue = cue; this.gear = gear; this.winner = winner; }
     }
 
     [Serializable]
@@ -56,12 +58,14 @@ namespace Island.Simulation
         public Point position, facing, slide;
         public int hp, lives, coins, knockouts;
         public int stun, protection, cooldown, respawn, teleportCooldown;
-        public int jumpTick, jumpBuffer;
+        public int jumpTick, jumpBuffer, rest;
         public bool jumpHeld;
         public Gear gear;
         public Outfit outfit;
         public Design design;
-        public bool hasHammer, hasFox, hasTeleport;
+        public int weapons;
+        public bool hasFox, hasTeleport;
+        public bool hasHammer => Weapons.Owns(this, Gear.Hammer);
         public bool Alive => hp > 0;
         public float Elevation => Rules.Elevation(jumpTick);
     }
@@ -95,13 +99,24 @@ namespace Island.Simulation
     }
 
     [Serializable]
+    public struct Shot
+    {
+        public int owner;
+        public Gear gear;
+        public Point at, direction;
+        public float remaining;
+    }
+
+    [Serializable]
     public sealed class GameState
     {
-        public int version = 3;
+        public int version = 4;
         public Realm realm;
         public uint rng;
         public int tick;
         public Character[] players;
+        public Shot[] shots = new Shot[Rules.Slots * 4];
+        public int shotCount;
         public Pickup[] pickups;
         public Obstacle[] obstacles;
     }

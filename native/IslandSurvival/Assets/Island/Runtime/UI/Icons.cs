@@ -1,3 +1,4 @@
+using Island.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static Island.Shared.Palette;
@@ -8,7 +9,7 @@ namespace Island.UI
     {
         Coin, Heart, EmptyHeart, Star, Diamond, Left, Right, Play, Pause, Close,
         Camera, Shop, Fox, Shirt, Speaker, Mute, Person, Robot, Home, Check,
-        Sword, Hammer, Lock, Spark, Keys, Target, Leaf, Jump, Sprint, Wand, Grid, Dice
+        Sword, Hammer, Lock, Spark, Keys, Target, Leaf, Jump, Sprint, Wand, Grid, Dice, Bow, Rifle, Bazooka, Antennae
     }
 
     // Vector art uses the same 100 by 100 view box for every target.
@@ -25,6 +26,17 @@ namespace Island.UI
             pickingMode = PickingMode.Ignore;
             generateVisualContent += Draw;
         }
+
+        public static Icon WeaponIcon(Gear gear) => gear switch
+        {
+            Gear.Sword => Icon.Sword,
+            Gear.Hammer => Icon.Hammer,
+            Gear.Bow => Icon.Bow,
+            Gear.Wand => Icon.Wand,
+            Gear.Rifle => Icon.Rifle,
+            Gear.Bazooka => Icon.Bazooka,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(gear))
+        };
 
         public void Change(Icon icon)
         {
@@ -112,6 +124,43 @@ namespace Island.UI
                     for (int i = 0; i < 4; i++)
                         Disc(28 + 44 * (i % 2), 28 + 44 * (i / 2), 8, navy);
                     Disc(50, 50, 8, navy);
+                    break;
+                case Icon.Bow:
+                    Begin(9, 24); Line(24, 76); Line(76, 91); Stroke(navy, 3);
+                    Begin(9, 24); Curve(52, 17, 83, 48, 76, 91); Stroke(C(0x83442e), 13);
+                    Begin(9, 22); Curve(52, 15, 85, 48, 78, 91); Stroke(gold, 7);
+                    Begin(14, 86); Line(84, 16); Stroke(navy, 7);
+                    Begin(13, 84); Line(84, 14); Stroke(C(0x6be9ea), 3);
+                    Begin(61, 14); Line(94, 6); Line(86, 39); Line(76, 24); Fill(C(0xdc4962));
+                    Begin(9, 72); Line(26, 89); Stroke(C(0xee6733), 7);
+                    break;
+                case Icon.Rifle:
+                    Block(52, 33, 42, 17, 5, navy);
+                    Block(82, 29, 13, 25, 5, C(0xff792b));
+                    Block(18, 29, 50, 29, 7, C(0x0e989f));
+                    Block(13, 41, 26, 34, 8, C(0x184668));
+                    Block(7, 68, 33, 12, 5, C(0xf36641));
+                    Block(46, 55, 14, 17, 4, gold);
+                    Block(28, 15, 29, 11, 4, navy);
+                    Block(45, 12, 14, 17, 4, C(0x70def0));
+                    Begin(24, 36); Line(61, 36); Stroke(C(0x83ffdd), 5);
+                    Disc(54, 46, 6, cream);
+                    break;
+                case Icon.Bazooka:
+                    Begin(23, 24); Line(23, 76); Stroke(navy, 17);
+                    Block(13, 30, 71, 36, 10, C(0x884bc3));
+                    Block(14, 35, 68, 10, 5, C(0xd296fc));
+                    Block(13, 23, 15, 53, 5, C(0x614187));
+                    Block(69, 23, 19, 51, 6, gold);
+                    Block(84, 29, 9, 39, 4, navy);
+                    Block(43, 62, 17, 24, 5, C(0x342e67));
+                    Shine(48, 48, 15, cream);
+                    break;
+                case Icon.Antennae:
+                    Begin(40, 78); Curve(38, 19, 10, 16, 12, 35); Stroke(ink, 7);
+                    Begin(60, 78); Curve(62, 19, 90, 16, 88, 35); Stroke(ink, 7);
+                    Disc(12, 35, 10, gold); Disc(88, 35, 10, gold);
+                    Begin(22, 86); Curve(27, 68, 73, 68, 78, 86); Stroke(ink, 8);
                     break;
                 case Icon.Wand:
                     Begin(10, 90); Line(61, 39); Stroke(C(0x3c2469), 16);

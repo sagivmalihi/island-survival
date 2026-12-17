@@ -2,6 +2,10 @@
 
 **December 16, 2026 · [Play on Mac](../../native/README.md#play-on-this-mac)**
 
+> The December 17 build extends all three maps to 136 m across with six named opponents and 148
+> pickups each. [Current controls and drawing instructions](../../native/README.md) cover the expanded
+> version. The measurements and screenshots below document the December 16 build.
+
 Choose **מתחילים** and pick a picture. On a keyboard, press Enter, then 1 for the forest,
 2 for the reef or 3 for the city. Pressing Enter twice starts in the forest. Restart a run
 to stay in the same world. To choose another one, pause and go home. You keep your character,

@@ -1,4 +1,5 @@
 using Island.Art;
+using Island.Simulation;
 using UnityEngine;
 using static Island.Art.Paint;
 using static Island.Shared.Palette;
@@ -12,7 +13,7 @@ namespace Island.World
         // turning their bright young tips back toward the surface.
         void Fan(Batch b, Vector3 foot, Vector3 across, float size, Color color)
         {
-            bool detailed = size > .71f && foot.sqrMagnitude < 35 * 35;
+            bool detailed = size > .71f && foot.sqrMagnitude < (Forest.Radius + 4) * (Forest.Radius + 4);
             var face = Vector3.Cross(across, Up);
             var baseColor = Color.Lerp(C(0x7a2850), color, .48f);
             var top = Color.Lerp(color, C(0xffeaab), .51f);
@@ -102,7 +103,7 @@ namespace Island.World
         void Plates(Batch b, Vector3 at, float size, Color color)
         {
             var side = rng.Circle(1);
-            bool detailed = size > .61f && at.sqrMagnitude < 35 * 35;
+            bool detailed = size > .61f && at.sqrMagnitude < (Forest.Radius + 4) * (Forest.Radius + 4);
             int layers = detailed ? 3 : 2;
             for (int j = 0; j < layers; j++)
             {

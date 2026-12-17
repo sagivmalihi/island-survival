@@ -9,7 +9,9 @@ namespace Island.World
 {
     sealed partial class ReefGarden
     {
-        static readonly Point[] Beds = { new Point(3, -8.85f), new Point(-6.4f, 14.8f), new Point(24.05f, 7.12f) };
+        static readonly Point[] Beds = { new Point(3, -8.85f), new Point(-6.4f, 14.8f), new Point(24.05f, 7.12f),
+            new Point(-2.65f, 37.94f), new Point(-37.24f, -40.18f), new Point(34.96f, 2.32f),
+            new Point(-52.64f, 1.85f), new Point(4.42f, -55.92f), new Point(42.12f, 38.74f) };
 
         static bool ByPearl(Point p)
         {
@@ -30,15 +32,16 @@ namespace Island.World
             Pearl(Beds[0], .88f);
             Pearl(Beds[1], 1.27f);
             Pearl(Beds[2], .93f);
+            for (int j = 3; j < Beds.Length; j++) Pearl(Beds[j], 1.18f);
             Star(At(new Point(-1.67f, -21.2f)), .306f, C(0xff5620));
             Star(At(new Point(1.57f, -19.26f)), .246f, C(0xff7138));
             Kelp(At(new Point(-3.39f, -19.81f)), 1.78f);
             Kelp(At(new Point(3.32f, -20.11f)), 1.62f);
 
-            for (int i = 0; i < 550; i++)
+            for (int i = 0; i < 2680; i++)
             {
-                var p = new Point(rng.Range(-30, 30), rng.Range(-30, 30));
-                if (p.Length > 30.7f || ByPearl(p) || (p.z < -7 && p.z > -23 && Abs(p.x) < 4.7f))
+                var p = new Point(rng.Range(-Forest.Radius, Forest.Radius), rng.Range(-Forest.Radius, Forest.Radius));
+                if (p.Length > Forest.Radius - .3f || ByPearl(p) || (p.z < -7 && p.z > -23 && Abs(p.x) < 4.7f))
                     continue;
                 float d = Reef.TrailDistance(p);
                 if (d < 1.94f)
@@ -61,10 +64,10 @@ namespace Island.World
 
             // Tufts grow in beds. On the channel itself there are shell
             // chips and starfish, but no tall vegetation to hide the coins.
-            for (int i = 0; i < 7800; i++)
+            for (int i = 0; i < 36500; i++)
             {
-                var p = new Point(rng.Range(-32, 32), rng.Range(-32, 32));
-                if (p.LengthSquared > 32 * 32 || ByPearl(p))
+                var p = new Point(rng.Range(-Forest.Radius, Forest.Radius), rng.Range(-Forest.Radius, Forest.Radius));
+                if (p.LengthSquared > Forest.Radius * Forest.Radius || ByPearl(p))
                     continue;
                 float path = Reef.TrailDistance(p);
                 var foot = At(p);

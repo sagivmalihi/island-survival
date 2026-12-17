@@ -317,3 +317,13 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   Hebrew and English vocabulary selects the body, colors, markings and 3D accessories.
   The last six distinct designs are kept as choices on this device. The app discards the
   description when the editor closes. The camera and badge stay separate from the studio.
+
+- **2026-12-17 · Native scale and rivals.** Each circular world now has a 68 m playable
+  radius, close in area to the web game's 120 m square. Keep the landmarks and movement
+  speed. Add routes around them. Each run has one local player and six computer rivals.
+  Reserve distinct names per world and keep them after a knock-out. Use the web weapon
+  order, prices and attack stats for both players and opponents.
+- **2026-12-17 · Drawn features.** Mirror one stroke on the shared rig. Save 24 samples
+  of its curve, the number of tails and the jump-light choice in the local album.
+  Movement of antennae and tails follows the character's pose. It has no effect on reach,
+  collision, movement or damage. Preserve old designs with empty defaults.

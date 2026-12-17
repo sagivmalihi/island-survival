@@ -44,15 +44,18 @@ namespace Island.World
         void Garden(GameState state)
         {
             var bark = paint.Material("Bark");
-            for (int quadrant = 0; quadrant < 4; quadrant++)
+            const int grid = 6;
+            const float span = Forest.Radius * 2 / grid;
+            for (int tile = 0; tile < grid * grid; tile++)
             {
-                var rng = new Scatter(1286 + 279 * quadrant);
+                var rng = new Scatter(1286 + 279 * tile);
+                float x = (tile % grid - grid / 2) * span, z = (tile / grid - grid / 2) * span;
                 var wood = new TreeMesh();
                 var green = new TreeMesh();
                 var herbs = new Batch();
                 var rubble = new Batch();
                 int trees = 0;
-                bool Here(Point p) => (p.x < 0 ? 1 : 0) + (p.z < 0 ? 2 : 0) == quadrant;
+                bool Here(Point p) => p.x >= x && p.x < x + span && p.z >= z && p.z < z + span;
                 foreach (var o in state.obstacles)
                 {
                     if (!Here(o.at)) continue;
@@ -84,17 +87,16 @@ namespace Island.World
                     }
                 }
 
-                for (int i = 0; i < 2900; i++)
+                for (int i = 0; i < 1560; i++)
                 {
-                    var p = new Point(rng.Range(0, 31) * ((quadrant & 1) == 0 ? 1 : -1),
-                        rng.Range(0, 31) * ((quadrant & 2) == 0 ? 1 : -1));
-                    if (p.Length > 31) continue;
+                    var p = new Point(x + rng.Roll * span, z + rng.Roll * span);
+                    if (p.Length > Forest.Radius) continue;
                     float edge = BlockDistance(p);
                     if (edge < .04f) continue;
                     float d = City.TrailDistance(p);
                     float track = Abs(p.x - Track(p.z).x);
                     bool rail = p.z < 22 && Abs(track - .71f) < .27f;
-                    if (edge > 1.6f && p.Length < 28.7f && !rail && (d < 1.76f || rng.Roll > .26f)) continue;
+                    if (edge > 1.6f && p.Length < Forest.Radius - 2.3f && !rail && (d < 1.76f || rng.Roll > .26f)) continue;
                     float size = rng.Range(.14f, .45f) * (rail ? .58f : 1);
                     Tuft(herbs, rng, At(p), size);
                     if (i % 15 == 0 && !rail)
@@ -107,7 +109,8 @@ namespace Island.World
                     wood.Draw(root, paint, "Plane trees", bark);
                     green.Draw(root, paint, "Street canopies", canopy);
                 }
-                herbs.Draw(paint, root, "Pavement garden", understory);
+                if (herbs.Count != 0)
+                    herbs.Draw(paint, root, "Pavement garden", understory).gameObject.layer = Meadow.DetailLayer;
                 if (rubble.Count > 0) Draw(rubble, "Fallen masonry");
             }
             Conservatory();

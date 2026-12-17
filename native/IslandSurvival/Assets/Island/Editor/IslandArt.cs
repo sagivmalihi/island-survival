@@ -23,7 +23,7 @@ namespace Island.Editor
             Save("CloudNoise", 512, noise, true);
             Save("Cumulus", Cumulus.Width, Cumulus.Bake(noise, IslandView.SunAngle * Vector3.back),
                 true, height: Cumulus.Height);
-            Save("Shallows", 1024, Soundings(1024), false);
+            Save("Shallows", 2048, Soundings(2048), false);
             var atlas = BranchAtlas.Bake();
             Save("BranchAtlas", atlas.width, atlas.GetPixels32(), false, true);
             Object.DestroyImmediate(atlas);
@@ -189,10 +189,10 @@ namespace Island.Editor
                     var p = new Point(((x + .5f) / size - .5f) * span, ((z + .5f) / size - .5f) * span);
                     float r = p.Length;
                     float d = Surface.SeaLevel - Surface.Ground(p);
-                    if (r > 32.8f)
+                    if (r > Forest.Radius + 1.8f)
                     {
                         float shift = (PerlinNoise(p.x * .19f + 54, p.z * .19f + 19) - .5f) * .5f;
-                        d += Max(0, r - 32.8f) * (.25f + shift * .42f);
+                        d += Max(0, r - Forest.Radius - 1.8f) * (.25f + shift * .42f);
                     }
                     int packed = RoundToInt(Clamp01((d + .25f) * .25f) * 65535);
                     values[z * size + x] = new Color32((byte)(packed >> 8), (byte)packed, 0, 0);

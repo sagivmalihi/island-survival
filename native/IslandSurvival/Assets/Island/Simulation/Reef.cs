@@ -25,7 +25,11 @@ namespace Island.Simulation
         {
             new Arch(new Point(-4.32f, -12), new Point(4.39f, -11.6f), 1.53f),
             new Arch(new Point(-15.4f, 10.1f), new Point(-6.22f, 9.83f), 1.36f),
-            new Arch(new Point(17.83f, 3.57f), new Point(26.35f, 4.63f), 1.72f)
+            new Arch(new Point(17.83f, 3.57f), new Point(26.35f, 4.63f), 1.72f),
+            new Arch(new Point(-4.4f, 41.4f), new Point(4.5f, 40.6f), 1.7f),
+            new Arch(new Point(-43, -37), new Point(-36, -43), 1.62f),
+            new Arch(new Point(36, -5), new Point(38, 4.3f), 1.77f),
+            new Arch(new Point(-56, -4.7f), new Point(-54, 4.7f), 1.88f)
         };
 
         // A bright channel through the entrance opens out into two loops.
@@ -57,7 +61,7 @@ namespace Island.Simulation
                     float t = Math.Max(0, Math.Min(1, d.Dot(v) / v.LengthSquared));
                     best = Math.Min(best, (d - v * t).LengthSquared);
                 }
-            return (float)Math.Sqrt(best);
+            return Math.Min(Outskirts.Paths(p), (float)Math.Sqrt(best));
         }
 
         internal static Obstacle[] Layout()
@@ -80,18 +84,19 @@ namespace Island.Simulation
             uint seed = Rng.Seed(341);
             for (int i = 0; i < 640; i++)
             {
-                var p = Forest.Sample(ref seed);
+                var p = Forest.Sample(ref seed, 31);
                 var kind = i % 5 == 0 ? ObstacleKind.Pillar : i % 3 == 0 ? ObstacleKind.Stone : ObstacleKind.Coral;
                 float unit = (float)Rng.Next(ref seed);
                 float radius = kind == ObstacleKind.Stone ? .47f + .36f * unit :
                     kind == ObstacleKind.Pillar ? 1.12f + .74f * unit : .73f + .65f * unit;
-                if (p.Length + radius > Forest.Radius - .58f || TrailDistance(p) < radius + 2.05f ||
+                if (p.Length + radius > 31 - .58f || TrailDistance(p) < radius + 2.05f ||
                     (p.z < 2 && Math.Abs(p.x) < 5.78f))
                     continue;
                 if (layout.Exists(o => (p - o.at).Length < o.radius + radius + 1.64f))
                     continue;
                 layout.Add(new Obstacle(kind, p, radius));
             }
+            Outskirts.Grow(layout, false);
             return layout.ToArray();
         }
 

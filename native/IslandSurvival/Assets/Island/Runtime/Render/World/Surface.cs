@@ -23,15 +23,15 @@ namespace Island.World
             float distance = p.Length;
             float shore = Forest.StreamDistance(p);
             float cut = 0;
-            if (distance > 28 || shore < 4.55f)
+            if (distance > Forest.Radius - 3 || shore < 4.55f)
                 cut = (PerlinNoise(49 + p.x * .31f, 56 + p.z * .31f) - .5f) * 1.35f +
                     (PerlinNoise(33 + p.x * 1.15f, 47 + p.z * 1.15f) - .5f) * .38f;
             float bank = Clamp01((shore - 1.95f + cut * Clamp01((Abs(p.x) - 2.2f) * .6f) *
                 Clamp01((4.45f - shore) * 1.5f)) / 1.95f);
-            float edge = Clamp01((distance - 30.5f + cut * 1.23f) / 2.3f);
+            float edge = Clamp01((distance - Forest.Radius + .5f + cut * 1.23f) / 2.3f);
             float hills = 0.29f * Sin(p.x * 0.27f) * Cos(p.z * 0.27f) + 0.19f * Sin(p.z * 0.39f - p.x * 0.08f);
             hills *= Clamp01((Abs(p.x) + Max(0, p.z) - 3) / 8) * Clamp01((bank - .76f) / .24f);
-            hills *= 1 - Clamp01((distance - 26) / 4);
+            hills *= 1 - Clamp01((distance - Forest.Radius + 5) / 4);
             return Mathf.Lerp(Mathf.Lerp(-0.54f, Max(hills, -.246f), bank), -0.87f, edge);
         }
 
@@ -69,13 +69,13 @@ namespace Island.World
             float margin = PerlinNoise(p.x * .42f - 17, p.z * .39f + 74) - .5f;
             float wear = PerlinNoise(p.x * 1.68f + 39, p.z * 1.73f + 18) - .5f;
             float distance = Forest.TrailDistance(p) + margin * 1.04f + wear * .39f;
-            float shore = Min(31.4f - p.Length, Forest.StreamDistance(p) - 2.71f);
+            float shore = Min(Forest.Radius + .4f - p.Length, Forest.StreamDistance(p) - 2.71f);
             float coast = Clamp01(1 - (shore + .85f * margin) / 1.86f);
             float sand = coast * Lerp(.74f, 1.15f, Clamp01(-height * 4.6f));
             return new Color(Clamp01(1 - distance / 3.25f), Clamp01(sand), Glade(p), 1);
         }
 
-        const int Tiles = 4, Resolution = 64, Span = Tiles * Resolution;
+        const int Tiles = 8, Resolution = 68, Span = Tiles * Resolution;
         const float Step = .26f, Extent = Span * Step * .5f;
 
         static float[] Shade(GameState state)
@@ -113,6 +113,10 @@ namespace Island.World
             for (int tx = 0; tx < Tiles; tx++)
                 for (int tz = 0; tz < Tiles; tz++)
                 {
+                    float dx = Max(0, Abs((tx + .5f) * Resolution * Step - Extent) - Resolution * Step * .5f);
+                    float dz = Max(0, Abs((tz + .5f) * Resolution * Step - Extent) - Resolution * Step * .5f);
+                    const float coast = Forest.Radius + 2.1f;
+                    if (dx * dx + dz * dz > coast * coast) continue;
                     var b = new Batch();
                     for (int row = 0; row <= Resolution; row++)
                         for (int col = 0; col <= Resolution; col++)
@@ -123,7 +127,7 @@ namespace Island.World
                             var layers = Layers(p, h);
                             layers.a -= shade[x + z * (Span + 1)];
                             int k = b.Vertex(new Vector3(p.x, h, p.z), Normal(p), layers);
-                            if (row != 0 && col != 0 && p.LengthSquared < 33 * 33)
+                            if (row != 0 && col != 0 && p.LengthSquared < coast * coast)
                                 b.Quad(k - Resolution - 2, k - 1, k, k - Resolution - 1);
                         }
                     b.Draw(palette, root, "Meadow " + tx + "." + tz, palette.land, false);

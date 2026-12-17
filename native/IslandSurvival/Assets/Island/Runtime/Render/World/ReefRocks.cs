@@ -189,11 +189,11 @@ namespace Island.World
             // second depth plane. Leave breaks looking out into open water.
             var far = new Batch();
             var gardens = new Batch();
-            for (int i = 0; i < 54; i++)
+            for (int i = 0; i < 108; i++)
             {
-                float a = i * Batch.Tau / 54 + .032f * Sin(i * 3.18f);
+                float a = i * Batch.Tau / 108 + .016f * Sin(i * 3.18f);
                 var direction = new Vector3(Cos(a), 0, Sin(a));
-                var foot = direction * rng.Range(38.4f, 43.1f) - Up * 5.4f;
+                var foot = direction * (Forest.Radius + rng.Range(7.4f, 12.1f)) - Up * 5.4f;
                 float width = rng.Range(2.17f, 4.54f);
                 float height = 7.29f + 4.65f * Sin(3 * a + 1) + rng.Range(-1.56f, 1.35f);
                 var crown = Limestone(far, foot, width, height, C(0x374e7a), true);

@@ -32,6 +32,10 @@ namespace Island
             this.game = game;
             var realm = game.State.realm;
             path = Path.Combine(output, (realm == Realm.Forest ? "" : realm + "-") + "performance.csv");
+            // Same round trip through the new southern district in every
+            // world before the landmark loop. Leave the starting view intact.
+            route.AddRange(new[] { new Point(0, -32), new Point(0, -44), new Point(0, -56),
+                new Point(0, -44), new Point(0, -32), Forest.Start });
             if (realm == Realm.Reef)
             {
                 // Swim out through the first arch, cross under the west arch
@@ -97,6 +101,7 @@ namespace Island
             var previous = start;
             int point = 0, minute = 1;
             int lastAdvance = 0;
+            float farthest = 0;
             while (previous - start < seconds)
             {
                 if (game.ScreenPage == Page.End)
@@ -108,8 +113,8 @@ namespace Island
                 if (game.ScreenPage != Page.Play)
                     throw new InvalidOperationException("Soak interrupted by " + game.ScreenPage);
                 var me = game.Player;
-                var rival = game.State.players[1];
-                var near = rival.position - me.position;
+                farthest = Mathf.Max(farthest, me.position.Length);
+                bool approach = ReviewRoute.Threat(game.State, 4.3f, out var near);
                 var delta = route[point] - me.position;
                 if (delta.Length < .5f)
                 {
@@ -126,8 +131,6 @@ namespace Island
                         point = (point + 1) % route.Count;
                     lastAdvance = game.State.tick;
                 }
-                bool approach = me.Alive && rival.Alive && near.Length < 4.3f &&
-                    Forest.Clear(game.State.obstacles, me.position, rival.position, 0);
                 Point direction = (approach ? near : delta).Unit;
                 var forward = World.Surface.Direction(game.View.camera.Yaw);
                 game.Hud.Strike(approach);
@@ -167,7 +170,9 @@ namespace Island
                 throw new InvalidOperationException("Rendering stopped for at least two seconds. Repeat with the game visible.");
             if (visits < seconds / 10)
                 throw new InvalidOperationException("Too few waypoints reached: " + visits);
-            Debug.Log("ISLAND_SOAK_PASSED visits=" + visits);
+            if (seconds >= 45 && farthest < 55)
+                throw new InvalidOperationException("Did not reach outer district. Distance " + farthest);
+            Debug.Log($"ISLAND_SOAK_PASSED visits={visits} farthest={farthest:F1}m");
         }
 
         static string Pair(List<double> values)

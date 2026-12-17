@@ -14,7 +14,7 @@ namespace Island.Input
         Vector2 motion;
         bool button, click, attackKey, latched;
         bool jumpButton, jumpKey, run;
-        public bool escape, map, shop, accept, keyboardUsed;
+        public bool escape, map, shop, accept, keyboardUsed, previewJump;
         public Realm? world;
         Intent once;
 
@@ -45,13 +45,14 @@ namespace Island.Input
             once.jump |= pressed;
         }
 
-        public void Read(bool playing, Gear current, Outfit outfit, bool hasFox, bool custom = false)
+        public void Read(bool playing, Character carrier)
         {
             var keys = Keyboard.current;
             keyboardUsed = keys != null && keys.anyKey.wasPressedThisFrame;
             escape = keys != null && keys.escapeKey.wasPressedThisFrame;
             map = keys != null && keys.mKey.wasPressedThisFrame;
             shop = keys != null && keys.bKey.wasPressedThisFrame;
+            previewJump = !playing && keys != null && keys.spaceKey.wasPressedThisFrame;
             accept = keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame);
             world = null;
             if (keys != null && !playing)
@@ -82,16 +83,39 @@ namespace Island.Input
                 Equip(Gear.Sword);
             if (keys.digit2Key.wasPressedThisFrame || keys.numpad2Key.wasPressedThisFrame)
                 Equip(Gear.Hammer);
+            if (keys.digit3Key.wasPressedThisFrame || keys.numpad3Key.wasPressedThisFrame) Equip(Gear.Bow);
+            if (keys.digit4Key.wasPressedThisFrame || keys.numpad4Key.wasPressedThisFrame) Equip(Gear.Wand);
+            if (keys.digit5Key.wasPressedThisFrame || keys.numpad5Key.wasPressedThisFrame) Equip(Gear.Rifle);
+            if (keys.digit6Key.wasPressedThisFrame || keys.numpad6Key.wasPressedThisFrame) Equip(Gear.Bazooka);
             if (keys.qKey.wasPressedThisFrame || keys.eKey.wasPressedThisFrame)
-                Equip(current == Gear.Sword ? Gear.Hammer : Gear.Sword);
+                Equip(Weapons.Cycle(carrier, keys.qKey.wasPressedThisFrame ? -1 : 1));
             if (keys.cKey.wasPressedThisFrame)
-                Wear(Outfits.Next(outfit, hasFox, custom));
+                Wear(Outfits.Next(carrier.outfit, carrier.hasFox, carrier.design.Valid));
         }
 
         public void Buy(Item value) => once.buy = value;
         public void Equip(Gear value) => once.equip = value;
         public void Wear(Outfit value) => once.wear = value;
         public void Warp(Point at) => once.teleport = at;
+
+        public Intent Take(float yaw, GameState state)
+        {
+            var self = state.players[0];
+            if (!self.Alive || !(latched || button || click || attackKey) || Weapons.Get(self.gear).Ranged)
+                return Take(yaw, self, self);
+            var nearest = self;
+            float closest = 2.65f * 2.65f;
+            for (int i = 1; i < state.players.Length; i++)
+            {
+                var c = state.players[i];
+                float d = (c.position - self.position).LengthSquared;
+                if (!c.Alive || d >= closest ||
+                    !Forest.Clear(state.obstacles, self.position, c.position, 0)) continue;
+                closest = d;
+                nearest = c;
+            }
+            return Take(yaw, self, nearest);
+        }
 
         public Intent Take(float yaw, Character self, Character rival)
         {
@@ -103,13 +127,15 @@ namespace Island.Input
             result.move = forward * motion.y + forward.Right * motion.x;
             // A child can let go of the stick and hold the star to turn to a nearby fox.
             // Use an ordinary short move like the NPC does. Never steer against an escape.
-            if (result.attack && self.Alive && rival.Alive)
+            if (result.attack && self.Alive && rival != self && rival.Alive)
             {
                 var delta = rival.position - self.position;
-                if (delta.LengthSquared < 2.65f * 2.65f &&
+                if (!Weapons.Get(self.gear).Ranged && delta.LengthSquared < 2.65f * 2.65f &&
                     (result.move.LengthSquared == 0 || delta.Unit.Dot(result.move.Unit) > .55f))
                     result.move = delta.Unit * Mathf.Max(.06f, result.move.Length);
             }
+            if (result.attack && self.Alive && Weapons.Get(self.gear).Ranged && result.move.LengthSquared == 0)
+                result.aim = forward;
             latched = false;
             once = default;
             return result;

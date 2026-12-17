@@ -19,7 +19,10 @@ namespace Island.World
             this.camera = camera;
             this.floor = floor;
             camera.nearClipPlane = .07f;
-            camera.farClipPlane = 130;
+            camera.farClipPlane = floor.Submerged ? 63 : 150;
+            var distances = new float[32];
+            distances[Meadow.DetailLayer] = floor.Submerged ? 48 : 44;
+            camera.layerCullDistances = distances;
             camera.clearFlags = CameraClearFlags.Skybox;
             camera.allowHDR = false;
             camera.allowMSAA = true;

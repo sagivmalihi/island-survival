@@ -15,6 +15,7 @@ namespace Island.Art
         readonly List<Color32> colors = new List<Color32>();
         readonly List<int> indices = new List<int>();
         public int Count => vertices.Count;
+        public bool HasFaces => indices.Count != 0;
 
         public int Vertex(Vector3 v, Vector3 n, Color color)
         {

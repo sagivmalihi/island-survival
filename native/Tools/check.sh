@@ -10,4 +10,10 @@ if [[ -x "$sdk/dotnet" ]]; then
 fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false DOTNET_NOLOGO=1
 node docs/native/verify.js
-dotnet run --project native/Tests/Rules.csproj --configuration Release
+# Compare the live web definitions, so changing either price list or combat
+# table trips the native check without maintaining a third copy of the data.
+weapons=$(node --experimental-strip-types --input-type=module -e '
+  import { WEAPONS } from "./src/sim/data/weapons.ts";
+  process.stdout.write(JSON.stringify(WEAPONS))
+')
+ISLAND_WEB_WEAPONS="$weapons" dotnet run --project native/Tests/Rules.csproj --configuration Release

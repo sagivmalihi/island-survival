@@ -11,7 +11,7 @@ namespace Island.Input
     public static class DesignPrompt
     {
         public const int MaxLength = 100;
-        enum Part { Skip, Break, No, Body, Coat, Trim, Belly, Eyes, Hat, Back, Pattern, Aura, Glasses, Theme, Color, Garment, Pale, Dark }
+        enum Part { Skip, Break, No, Body, Coat, Trim, Belly, Eyes, Hat, Back, Pattern, Aura, Glasses, Theme, Color, Garment, Pale, Dark, Antennae, Tails, Light, Tail }
         enum Theme { Tiger, Leopard, Zebra, Mermaid, Princess, Royal, Wizard, Fairy, Astronaut, Knight, Ninja,
             Pirate, Angel, Superhero, Ocean, Ice, Flame, Forest, Candy, Space, Flower, Butterfly, Bee, Alien,
             Rainbow, Star, Heart, Music, Bat, Deer, Turtle, Shark, Sun, Moon, Bird, Lightning }
@@ -52,7 +52,17 @@ namespace Island.Input
             Add(Part.No, 0, "בלי ללא no without");
             Add(Part.Eyes, 0, "עין עיניים עינים עיני iris eyes eyed eye");
             Add(Part.Trim, 0, "צעיף סרט תכשיט שרשרת scarf ribbon trim belt necklace");
-            Add(Part.Belly, 0, "בטן זנב שיער שער רעמה אוזניים אזניים אוזנים tail hair mane tummy belly ears");
+            Add(Part.Belly, 0, "בטן שיער שער רעמה אוזניים אזניים אוזנים hair mane tummy belly ears");
+            Add(Part.Tail, 0, "זנב tail");
+            Add(Part.Antennae, 1, "מחושים מחוש אנטנות antenna antennae antennas feelers");
+            Add(Part.Tails, -1, "זנבות tails");
+            Add(Part.Tails, 1, "זנבאחד זנבאחת onetail 1tail 1זנב");
+            Add(Part.Tails, 2, "שניזנבות שתיזנבות twotails 2tails 2זנבות");
+            Add(Part.Tails, 3, "שלושהזנבות שלושזנבות threetails 3tails 3זנבות");
+            Add(Part.Tails, 4, "ארבעהזנבות ארבעזנבות fourtails 4tails 4זנבות");
+            Add(Part.Tails, 5, "חמישהזנבות חמשזנבות fivetails 5tails 5זנבות");
+            Add(Part.Light, (int)TailLight.Middle, "אמצעי אמצעיים אמצעית middletail middle");
+            Add(Part.Light, (int)TailLight.All, "זוהרים זוהרות מאיר נדלק מאירים נדלקים lit illuminate jumpglow");
             Add(Part.Coat, 0, "גוף עור פרווה חולצה מעיל בגדים חליפה shirt suit coat body fur");
             Body(Outfit.Dragon, "דרקון דרקונית דרקונים דינוזאור דינו לטאה מפלצת מפלצון dragon drake lizard dino dinosaur monster");
             Body(Outfit.Fox, "שועל שועלה שועלי fox foxie vixen");
@@ -104,7 +114,7 @@ namespace Island.Input
             Add(Part.Pattern, (int)Pattern.Hearts, "לבבות hearts");
             Add(Part.Pattern, (int)Pattern.Galaxy, "גלקסיה גלקטי גלקטית גלקסיית galaxy galactic cosmic");
             Add(Part.Pattern, (int)Pattern.Scales, "קשקשים קשקשי scales scaly");
-            Add(Part.Aura, (int)Aura.Stardust, "נצנצים זוהר זוהרת נוצץ נוצצת קסם קסום קסומה קסמים glitter sparkles sparkling glow glowing magic magical shiny sparkle");
+            Add(Part.Aura, (int)Aura.Stardust, "נצנצים זוהר זוהרת נוצץ נוצצת קסם קסום קסומה קסמים glitter sparkles sparkling glow glows glowing magic magical shiny sparkle");
             Add(Part.Aura, (int)Aura.Bubbles, "בועה בועות bubbles bubble");
             Add(Part.Aura, (int)Aura.Leaves, "עלים leaves");
             OutfitIdea(Theme.Princess, "נסיכה princess");
@@ -179,9 +189,11 @@ namespace Island.Input
                 if (char.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark ||
                     c == '\'' || c == '׳' || c == '’')
                     continue;
-                line.Append(char.IsLetter(c) ? char.ToLowerInvariant(c) : ' ');
+                line.Append(char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ');
             }
             var words = new List<Word>();
+            // Adjacent count + noun stays one feature in both languages.
+            line.Replace("glowing tails", "tails glowing").Replace("glowing tail", "tail glowing");
             var tokens = line.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < tokens.Length; i++)
             {
@@ -297,6 +309,14 @@ namespace Island.Input
             negative = false;
             int colors = 0;
             bool customCoat = false;
+            bool middle = words.Exists(w => w.part == Part.Light && w.value == (int)TailLight.Middle);
+            bool tails = words.Exists(w => w.part == Part.Tails || w.part == Part.Light);
+            // "A glowing tail" needs a single light. A plain colored tail
+            // still uses the original body's markings, as do hair and ears.
+            bool single = !middle && words.Exists(w => w.part == Part.Tail) &&
+                !words.Exists(w => w.part == Part.Tails) &&
+                words.Exists(w => w.part == Part.Light || (w.part == Part.Aura && w.value == (int)Aura.Stardust));
+            tails |= single;
             for (int i = 0; i < words.Count; i++)
             {
                 Word w = words[i];
@@ -323,7 +343,26 @@ namespace Island.Input
                         break;
                     case Part.Glasses: d.glasses = (Eyewear)value; break;
                     case Part.Pattern: d.pattern = (Pattern)value; break;
-                    case Part.Aura: d.aura = (Aura)value; break;
+                    case Part.Antennae:
+                        if (negative) d.antennae = null;
+                        else if (!d.HasAntennae) d.antennae = Sketch.Curl;
+                        break;
+                    case Part.Tail:
+                        if (negative) d.tailCount = 0;
+                        else if (single) d.tailCount = 1;
+                        break;
+                    case Part.Tails:
+                        d.tailCount = value < 0 ? d.tailCount > 0 ? d.tailCount : 3 : value;
+                        break;
+                    case Part.Light:
+                        if (d.tailCount == 0 && !negative) d.tailCount = 3;
+                        d.tailLight = negative ? TailLight.Off : middle ? TailLight.Middle : TailLight.All;
+                        break;
+                    case Part.Aura:
+                        if (tails && w.value == (int)Aura.Stardust)
+                            d.tailLight = negative ? TailLight.Off : middle ? TailLight.Middle : TailLight.All;
+                        else d.aura = (Aura)value;
+                        break;
                     case Part.Color:
                         if (negative) break;
                         colors++;
@@ -357,6 +396,7 @@ namespace Island.Input
             if (d.trim == 0 && (!revising || variant != 0)) d.trim = Swatches[(swatch + 3) % Swatches.Length];
             if (d.belly == 0 && (variant != 0 || (!revising && features == 1 && hasBody && d.coat == Swatches[swatch])))
                 d.belly = Swatches[(swatch + 5) % Swatches.Length];
+            if (d.tailCount == 0) d.tailLight = TailLight.Off;
             if (d.hat == Hat.None) d.hatColor = 0;
             if (d.back == Back.None) d.backColor = 0;
             if (d.garment == Garment.None) d.garmentColor = 0;
@@ -377,7 +417,7 @@ namespace Island.Input
                 Theme.Star or Theme.Heart => Part.Pattern,
                 Theme.Flower => Part.Hat,
                 _ => Part.Body
-            } : w.part;
+            } : w.part == Part.Tails || w.part == Part.Tail ? Part.Belly : w.part;
             var a = Field(left);
             var b = Field(right);
             static bool Feature(Part p) => p == Part.Trim || p == Part.Belly || p == Part.Eyes || p == Part.Hat ||

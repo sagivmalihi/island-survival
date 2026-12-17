@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Island.Art;
+using Island.Simulation;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -23,9 +24,9 @@ namespace Island.World
             Rays(4.1f, -10.21f, 1.48f);
             Rays(-.76f, -4.9f, 1.84f);
             Rays(4.27f, -21.07f, 1.15f);
-            for (int j = 0; j < 17; j++)
+            for (int j = 0; j < 76; j++)
             {
-                var at = rng.Circle(rng.Range(8, 31));
+                var at = rng.Circle(j < 17 ? rng.Range(8, 31) : rng.Range(31, Forest.Radius));
                 Rays(at.x, at.z, rng.Range(.95f, 2.59f));
             }
             shafts.Draw(paint, parent, "Filtered sunlight", paint.Material("ReefVeil"), false);
@@ -38,14 +39,14 @@ namespace Island.World
                     Mote(air, p + rng.Circle(.117f), .019f + .089f * r * r,
                         new Color(1, rng.Roll, rng.Roll, rng.Roll));
                 }
-            for (int i = 0; i < 2640; i++)
+            for (int i = 0; i < 11800; i++)
             {
-                var p = rng.Circle(35 * Sqrt(rng.Roll));
-                p.y = ReefView.Ground(new Island.Simulation.Point(p.x, p.z));
+                var p = rng.Circle((Forest.Radius + 3) * Sqrt(rng.Roll));
+                p.y = ReefView.Ground(new Point(p.x, p.z));
                 Mote(air, p, rng.Range(.008f, .028f), new Color(0, rng.Roll, rng.Roll, rng.Roll));
             }
             var body = air.Draw(paint, parent, "Oxygen and plankton", paint.Material("ReefAir"), false);
-            body.GetComponent<MeshRenderer>().localBounds = new Bounds(new Vector3(0, 4, 0), new Vector3(78, 19, 78));
+            body.GetComponent<MeshRenderer>().localBounds = new Bounds(new Vector3(0, 4, 0), new Vector3(152, 19, 152));
             Jellies(parent, paint);
         }
 

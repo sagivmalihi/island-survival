@@ -97,6 +97,17 @@ namespace Island.World
             School(16.7f, 2.01f, -12.4f, 2.46f, .54f, 2, 9, 2.6f);
             School(8.82f, 1.66f, -20.4f, 2.66f, .65f, 1, 7, .61f);
             School(1.63f, 1.94f, -27.9f, 3.14f, .44f, 3, 7, .34f);
+            for (int i = 0; i < 38; i++)
+            {
+                float angle = i * Batch.Tau / 38;
+                float radius = (i % 2 == 0 ? 39 : 56) + 1.8f * Sin(i);
+                var center = new Vector3(Cos(angle), 0, Sin(angle)) * radius;
+                School(center.x, rng.Range(1.76f, 2.89f), center.z, rng.Range(1.58f, 3.29f),
+                    rng.Range(.44f, .72f), i % 4, 6 + i % 4, angle);
+                if (i % 3 == 0)
+                    Cruising(i % 2 == 0, center + Up * (i % 2 == 0 ? 2.93f : 4.34f),
+                        3.14f, 2.73f, .269f, angle, rng.Range(.91f, 1.14f));
+            }
         }
 
         public void Swim(float time, Vector3 eye, Vector3 target)
@@ -106,6 +117,9 @@ namespace Island.World
             float avoid = Clamp01(2.05f - (target.y - level));
             foreach (var c in circuits)
             {
+                bool near = (eye - c.center).sqrMagnitude < 59 * 59;
+                if (c.body.gameObject.activeSelf != near) c.body.gameObject.SetActive(near);
+                if (!near) continue;
                 float t = time * c.speed + c.phase;
                 float x = Sin(t), z = Cos(t);
                 var at = c.center + new Vector3(c.span * x, .22f * Sin(t * 2), c.depth * z);

@@ -12,8 +12,9 @@ namespace Island
     {
         const float StepTime = 1f / Rules.Rate;
         readonly Runner runner = new Runner();
-        readonly Intent?[] intents = new Intent?[2];
-        readonly Point[] from = new Point[2];
+        readonly Intent?[] intents = new Intent?[Rules.Slots];
+        readonly Point[] from = new Point[Rules.Slots];
+        readonly Vector3[] anchors = new Vector3[Rules.Slots];
         readonly Controls controls = new Controls();
         readonly FramePacing pacing = new FramePacing();
         LocalProfile profile;
@@ -124,7 +125,8 @@ namespace Island
             Hud.Shop = () => Navigate(Page.Shop);
             Hud.Pause = () => Navigate(Page.Pause);
             Hud.Map = () => Navigate(Page.Map);
-            Hud.Equip = () => controls.Equip(Player.gear == Gear.Sword ? Gear.Hammer : Gear.Sword);
+            Hud.Equip = () => controls.Equip(Weapons.Cycle(Player, 1));
+            Hud.SelectWeapon = controls.Equip;
             Hud.Wear = () => controls.Wear(Outfits.Next(Player.outfit, Player.hasFox, Player.design.Valid));
             Dialogs.Navigate = Navigate;
             Dialogs.Back = Back;
@@ -250,7 +252,8 @@ namespace Island
                 foreach (var actor in View.actors)
                     actor.root.gameObject.SetActive(false);
             if (page == Page.Studio && ScreenPage != Page.PromptKeys)
-                Studio.Open(profile.Designs, View.portraits.Album(profile.Designs));
+                Studio.Open(profile.Designs, View.portraits.Album(profile.Designs),
+                    Home.Wearable == Outfit.Custom ? profile.Latest : new Design { version = 1, body = Home.Wearable });
             if (page == Page.Home && ScreenPage == Page.Studio)
                 Studio.Clear();
             ScreenPage = page;
@@ -272,6 +275,11 @@ namespace Island
 
         void Back()
         {
+            if (ScreenPage == Page.Studio && Studio.Drawing)
+            {
+                Studio.CancelSketch();
+                return;
+            }
             switch (ScreenPage)
             {
                 case Page.Map:
@@ -315,7 +323,7 @@ namespace Island
             if (ReviewDelta > 0)
                 dt = ReviewDelta;
 #endif
-            controls.Read(ScreenPage == Page.Play, Player.gear, Player.outfit, Player.hasFox, Player.design.Valid);
+            controls.Read(ScreenPage == Page.Play, Player);
             if (controls.keyboardUsed)
                 Kit.UseKeyboard();
             if (controls.escape)
@@ -346,9 +354,11 @@ namespace Island
                 View.Welcome(State, Home.Selected, Home.Spin, dt, profile.Latest);
             else if (ScreenPage == Page.Studio || ScreenPage == Page.PromptKeys)
             {
+                if (controls.previewJump && ScreenPage == Page.Studio && !Studio.Editing) Studio.Jump();
+                if (Studio.Advance(dt)) View.actors[0].React(Cue.Land, Gear.Sword);
                 var d = Studio.Preview;
                 View.Welcome(State, d.Valid ? Outfit.Custom : Home.Wearable,
-                    Studio.Spin, dt, d.Valid ? d : profile.Latest, true);
+                    Studio.Spin, dt, d.Valid ? d : profile.Latest, true, Studio.JumpTick);
             }
             if (ScreenPage != Page.Play)
                 return;
@@ -361,14 +371,17 @@ namespace Island
             while (accumulator >= StepTime && ScreenPage == Page.Play)
             {
                 accumulator -= StepTime;
-                Advance(controls.Take(View.camera.Yaw, Player, State.players[1]));
+                Advance(controls.Take(View.camera.Yaw, State));
             }
             if (ScreenPage != Page.Play)
                 return;
             View.Show(State, from, accumulator / StepTime, dt);
-            Vector3 Anchor(int slot) => Kit.BadgeAnchor(
-                View.camera.Camera.WorldToViewportPoint(View.actors[slot].Position + Vector3.up * View.actors[slot].Height));
-            Hud.Refresh(State, Anchor(0), Anchor(1), Surface.Direction(View.camera.Yaw), dt);
+            for (int i = 0; i < anchors.Length; i++)
+            {
+                var actor = View.actors[i];
+                anchors[i] = Kit.BadgeAnchor(View.camera.Camera.WorldToViewportPoint(actor.Position + Vector3.up * actor.Height));
+            }
+            Hud.Refresh(State, anchors, Surface.Direction(View.camera.Yaw), dt);
         }
 
         void Advance(Intent intent)
@@ -382,11 +395,11 @@ namespace Island
                 var e = events[i];
                 var c = State.players[e.slot];
                 sound.Sound(e, (e.at - Player.position).Length);
-                View.effects.Burst(e);
-                View.actors[e.slot].React(e.cue, c.gear);
+                if ((e.at - Player.position).LengthSquared < 34 * 34) View.effects.Burst(e);
+                View.actors[e.slot].React(e.cue, e.gear);
                 if (e.slot != 0)
                 {
-                    if (e.cue == Cue.Poof)
+                    if (e.cue == Cue.Poof && e.winner == 0)
                         Hud.Notify(Hebrew.Reward(c.name));
                     continue;
                 }
@@ -410,10 +423,11 @@ namespace Island
                         View.camera.Reset(c);
                         break;
                     case Cue.Upgrade:
-                        if (intent.buy != Item.Hammer)
-                            Hud.Notify(Hebrew.Found);
+                        if (Weapons.For(intent.buy) != e.gear)
+                            Hud.Notify(Hebrew.FoundWeapon(e.gear));
                         break;
                     case Cue.Swap:
+                        if (intent.equip.HasValue) Hud.Notify(Hebrew.WeaponName(c.gear), 1);
                         profile.Store(profile.Name, c.outfit, c.hasFox);
                         break;
                     case Cue.Purchase:

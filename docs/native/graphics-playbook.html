@@ -1,0 +1,2508 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Island Survival | The graphics playbook</title>
+    <style>
+      @page {
+        size: 1200px 900px;
+        margin: 0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ocean: #006963;
+        --day: #faf8ef;
+        --ink: #122e36;
+        --silt: #486168;
+        --lime: #bbec9a;
+        --gold: #f9be52;
+        --rule: #bdccbf;
+        --serif: Georgia, 'Times New Roman', serif;
+        --sans: 'Avenir Next', Helvetica, Arial, sans-serif;
+        --body: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: #15323a;
+        color: var(--ink);
+        font-family: var(--body);
+        font-size: 18.5px;
+        line-height: 1.39;
+        text-rendering: optimizeLegibility;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        background: #0c292f;
+        z-index: 10;
+        color: #f6f3e7;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 11px 32px;
+        justify-content: center;
+        align-items: center;
+        padding: 14px;
+        font: 600 15px/1.3 var(--sans);
+      }
+      nav a {
+        text-decoration: none;
+      }
+      nav a:first-child {
+        color: var(--gold);
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 0.16em;
+        text-decoration-thickness: 1px;
+      }
+      a:hover {
+        text-decoration: underline;
+        color: #ad5517;
+      }
+      nav a:hover,
+      .night a:hover {
+        color: var(--lime);
+      }
+      section {
+        position: relative;
+        background: var(--day);
+        width: 1200px;
+        height: 900px;
+        margin: 28px auto;
+        padding: 40px 55px 35px;
+        scroll-margin-top: 64px;
+        display: flex;
+        flex-direction: column;
+        break-inside: avoid;
+        break-after: page;
+      }
+      section:last-child {
+        break-after: auto;
+      }
+      section.night {
+        --day: #0d3036;
+        --ink: #fbf7e8;
+        --silt: #bdd6d0;
+        --ocean: #9cecd5;
+        --rule: #406065;
+        background: var(--day);
+        color: var(--ink);
+      }
+      section.sand {
+        background: #f4eed9;
+      }
+      header,
+      footer,
+      .caption,
+      figcaption,
+      .tag,
+      dt {
+        font-family: var(--sans);
+      }
+      header,
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      header {
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        color: var(--ocean);
+        font-size: 15px;
+        padding-bottom: 13px;
+        border-bottom: 1px solid var(--rule);
+      }
+      header span:first-child {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+      }
+      header b {
+        font-size: 15px;
+        background: var(--ocean);
+        color: var(--day);
+        padding: 1px 7px;
+        letter-spacing: 0.04em;
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p,
+      figure,
+      ul,
+      ol,
+      dl,
+      dd {
+        margin: 0;
+      }
+      h1,
+      h2 {
+        font-family: var(--serif);
+        letter-spacing: -0.046em;
+        line-height: 1.035;
+        font-weight: normal;
+      }
+      h1 {
+        font-size: 84px;
+      }
+      h2 {
+        font-size: 58px;
+        margin: 24px 0 13px;
+      }
+      h3 {
+        font: 700 24px/1.17 var(--sans);
+        letter-spacing: -0.026em;
+        margin: 0 0 7px;
+      }
+      h4 {
+        font: 700 16px/1.3 var(--sans);
+        letter-spacing: 0.085em;
+        text-transform: uppercase;
+        margin: 0 0 9px;
+        color: var(--ocean);
+      }
+      p {
+        margin: 0 0 13px;
+      }
+      p:last-child {
+        margin: 0;
+      }
+      .lead {
+        font-size: 22px;
+        line-height: 1.38;
+        max-width: 1015px;
+        margin-bottom: 24px;
+        color: var(--silt);
+      }
+      strong {
+        font-weight: 700;
+      }
+      em {
+        font-family: var(--serif);
+      }
+      footer {
+        margin-top: auto;
+        padding-top: 14px;
+        border-top: 1px solid var(--rule);
+        font-size: 14px;
+        line-height: 1.35;
+        color: var(--silt);
+      }
+      footer div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 17px;
+        align-items: baseline;
+      }
+      footer span {
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+      }
+      footer a {
+        font: 500 14px/1.4 var(--body);
+      }
+      footer b {
+        font-size: 16px;
+        letter-spacing: 0.08em;
+        color: var(--ocean);
+      }
+      figure {
+        position: relative;
+        min-width: 0;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        object-fit: cover;
+      }
+      figcaption,
+      .caption {
+        font-size: 16px;
+        line-height: 1.32;
+        color: var(--silt);
+        font-weight: 500;
+        margin-top: 9px;
+      }
+      figcaption b,
+      .caption b {
+        color: var(--ink);
+      }
+      .tag {
+        position: absolute;
+        top: 14px;
+        left: 16px;
+        line-height: 1.4;
+        color: #fff;
+        background: #10292ede;
+        padding: 5px 10px;
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .row,
+      .trio,
+      .pair,
+      .wide,
+      .aside,
+      .triptych {
+        display: grid;
+        gap: 28px;
+        align-items: start;
+      }
+      .row,
+      .pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .trio,
+      .triptych {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .wide {
+        grid-template-columns: 1.6fr 1fr;
+        gap: 36px;
+      }
+      .aside {
+        grid-template-columns: 1fr 1.46fr;
+        gap: 36px;
+      }
+      .triptych {
+        gap: 14px;
+      }
+      #jump .series {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 8px;
+      }
+      #scale .pair img,
+      #draw .pair img {
+        object-fit: contain;
+        background: #0a2929;
+      }
+      #timing .row > div:first-child {
+        display: grid;
+        gap: 17px;
+      }
+      #timing .row > div:nth-child(2) {
+        font-size: 17px;
+      }
+      #play .pair {
+        margin-top: 22px;
+      }
+      #starter p {
+        margin-bottom: 10px;
+      }
+      #starter > h3 {
+        font-size: 21px;
+      }
+      #starter p:last-child {
+        margin-bottom: 0;
+      }
+      .getfile {
+        display: inline-block;
+        text-decoration: none;
+        color: #082f34;
+        background: var(--lime);
+        font: 700 16px/1.3 var(--sans);
+        padding: 12px 18px;
+        margin-top: 8px;
+      }
+      .night a.getfile:hover {
+        color: #082f34;
+        background: var(--gold);
+      }
+      #water .wide img {
+        height: 297px !important;
+      }
+      #play .callout {
+        font-size: 24px;
+      }
+      @media screen {
+        .printonly {
+          display: none !important;
+        }
+        section:not(#title) {
+          height: auto;
+          min-height: 900px;
+        }
+        footer {
+          padding-bottom: 2px;
+        }
+      }
+      @media screen and (max-width: 1209px) {
+        section:not(#title) {
+          min-height: 0;
+        }
+      }
+      @media screen and (max-width: 860px) {
+        #water .wide img {
+          height: auto !important;
+        }
+        #title img {
+          width: 100%;
+          height: 100% !important;
+          object-position: 50% 0;
+        }
+        #title {
+          justify-content: flex-end;
+          gap: 22px;
+        }
+        #title .topline {
+          margin-bottom: auto;
+        }
+      }
+      @media screen and (min-width: 1211px) {
+        section:not(#title):has(.wide) {
+          padding-bottom: 30px;
+        }
+      }
+      @media screen {
+        section:not(#title) > :nth-last-child(2) {
+          margin-bottom: 22px;
+        }
+      }
+      #setup th,
+      #setup td {
+        padding: 10px 7px;
+      }
+      #camera .wide img {
+        height: 410px;
+      }
+      #timing th,
+      #timing td {
+        padding-top: 9px;
+        padding-bottom: 9px;
+      }
+      #timing .note {
+        margin-top: 15px;
+      }
+      #title .blurb {
+        max-width: 100%;
+      }
+      @media screen and (max-width: 640px) {
+        #jump .series {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      .stack {
+        display: grid;
+        gap: 18px;
+      }
+      .above {
+        margin-top: 22px;
+      }
+      .spaced {
+        margin-top: 30px;
+      }
+      .step {
+        border-top: 2px solid var(--ocean);
+        padding-top: 13px;
+      }
+      .note {
+        border-left: 4px solid var(--gold);
+        padding-left: 18px;
+      }
+      .little {
+        font-size: 17px;
+        line-height: 1.37;
+      }
+      .callout {
+        font: italic 27px/1.27 var(--serif);
+        letter-spacing: -0.015em;
+        color: var(--ocean);
+      }
+      code,
+      samp {
+        font:
+          0.88em/1.32 Menlo,
+          Consolas,
+          monospace;
+      }
+      pre {
+        white-space: pre-wrap;
+        margin: 0;
+        font:
+          16px/1.44 Menlo,
+          Consolas,
+          monospace;
+        background: #102f35;
+        color: #e1f3d4;
+        padding: 17px 19px;
+      }
+      .night pre {
+        color: var(--lime);
+        background: #071e23;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 18px;
+        line-height: 1.26;
+        font-variant-numeric: tabular-nums;
+      }
+      td,
+      th {
+        border-bottom: 1px solid var(--rule);
+        text-align: right;
+        padding: 10px 7px;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+        padding-left: 0;
+      }
+      td:last-child,
+      th:last-child {
+        padding-right: 0;
+      }
+      th {
+        font: 700 15px/1.18 var(--sans);
+        color: var(--ocean);
+      }
+      td:first-child {
+        font-weight: 600;
+      }
+      .tagline {
+        font: 700 14px/1.3 var(--sans);
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+      }
+      #title {
+        overflow: hidden;
+        background-color: #092f33;
+        color: #fff9ed;
+        isolation: isolate;
+        justify-content: space-between;
+        padding: 51px 60px;
+      }
+      #title img,
+      #title::before {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        z-index: -2;
+      }
+      #title .cover-image {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        z-index: -2;
+      }
+      #title img {
+        width: 114%;
+        object-position: 0 50%;
+        z-index: 0;
+      }
+      #title::before {
+        content: '';
+        z-index: -1;
+        background:
+          linear-gradient(90deg, #071f24ee 0%, #071f24aa 31%, #09212700 64%),
+          linear-gradient(0deg, #051e22ce, transparent 26%);
+      }
+      #title h1 {
+        margin: 18px 0 22px;
+      }
+      #title h1 em {
+        color: #c9f1aa;
+      }
+      #title .blurb {
+        width: 420px;
+        font-size: 23px;
+        line-height: 1.4;
+      }
+      #title .tagline {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        flex-wrap: wrap;
+      }
+      #title .credit {
+        border-top: 1px solid #edf2e887;
+        padding-top: 17px;
+      }
+      #title .mark {
+        display: flex;
+        gap: 11px;
+        align-items: center;
+        text-shadow: 0 1px 9px #132a32;
+      }
+      #title .mark::before {
+        content: '';
+        width: 15px;
+        height: 15px;
+        transform: rotate(45deg);
+        background: #f7be56;
+      }
+      #title .topline {
+        align-items: center;
+      }
+      #title .topline span:last-child {
+        background: #0e3438;
+        padding: 6px 10px;
+      }
+      #title .number {
+        display: block;
+        width: 72px;
+        height: 5px;
+        background: #f7be56;
+        margin-bottom: 20px;
+      }
+      .swipe {
+        position: relative;
+        background: #002928;
+        overflow: hidden;
+        --split: 48%;
+        isolation: isolate;
+        aspect-ratio: 4/3;
+      }
+      .swipe img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .swipe img:nth-child(2) {
+        clip-path: inset(0 calc(100% - var(--split)) 0 0);
+      }
+      .swipe::before,
+      .swipe::after {
+        position: absolute;
+        content: '';
+        z-index: 1;
+        left: var(--split);
+        transform: translate(-50%, -50%);
+        top: 50%;
+      }
+      .swipe::before {
+        height: 100%;
+        width: 3px;
+        background: #fffdf4;
+      }
+      .swipe::after {
+        color: #15323a;
+        background: #fffdf4;
+        border-radius: 50%;
+        content: '‹  ›';
+        font: 700 23px/42px var(--body);
+        width: 42px;
+        text-align: center;
+        box-shadow: 0 2px 9px #0006;
+      }
+      .swipe input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: ew-resize;
+        z-index: 2;
+        margin: 0;
+        touch-action: pan-y;
+      }
+      .swipe:focus-within {
+        outline: 3px solid #d79330;
+        outline-offset: 3px;
+      }
+      .swipe .tag {
+        z-index: 1;
+      }
+      .swipe .right {
+        left: auto;
+        right: 16px;
+      }
+      .printonly {
+        display: none;
+      }
+      .links {
+        list-style: none;
+        padding: 0;
+        font-family: var(--sans);
+        font-weight: 600;
+        font-size: 18px;
+      }
+      .links li {
+        padding: 9px 0;
+        border-top: 1px solid var(--rule);
+      }
+      .links span {
+        font-weight: 500;
+        color: var(--silt);
+      }
+      @media screen and (max-width: 1210px) {
+        section {
+          width: calc(100% - 30px);
+          height: auto;
+          padding: 4vw;
+          gap: 18px;
+          scroll-margin-top: 85px;
+        }
+        footer {
+          margin-top: 20px;
+        }
+        #title {
+          min-height: 85vh;
+        }
+        h2 {
+          font-size: clamp(37px, 5.5vw, 57px);
+        }
+        .lead {
+          margin-bottom: 7px;
+        }
+        .row,
+        .trio,
+        .pair,
+        .wide,
+        .aside {
+          gap: 22px;
+        }
+        .above,
+        .spaced {
+          margin-top: 10px;
+        }
+      }
+      @media screen and (max-width: 860px) {
+        nav {
+          position: static;
+          gap: 10px 21px;
+          justify-content: flex-start;
+          padding: 16px;
+        }
+        section {
+          margin: 12px auto;
+          width: 100%;
+          padding: 30px 22px;
+          scroll-margin-top: 0;
+        }
+        header {
+          font-size: 12px;
+        }
+        header span:last-child {
+          display: none;
+        }
+        .row,
+        .trio,
+        .pair,
+        .wide,
+        .aside,
+        .triptych {
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        #play table {
+          display: block;
+          overflow-x: auto;
+          max-width: 100%;
+        }
+        #play th,
+        #play td {
+          white-space: nowrap;
+          padding: 8px 7px;
+        }
+        #title h1 {
+          font-size: clamp(52px, 13vw, 68px) !important;
+        }
+        figure img {
+          height: auto !important;
+          max-height: none !important;
+        }
+        pre {
+          overflow-wrap: anywhere;
+        }
+        .swipe img {
+          height: 100% !important;
+        }
+        #title img {
+          height: 100% !important;
+        }
+        #title .blurb {
+          font-size: 19px;
+        }
+        .swipe .tag {
+          font-size: 11px;
+          padding: 4px;
+          left: 9px;
+        }
+        .swipe .tag.right {
+          left: auto;
+          right: 9px;
+        }
+        @media (max-width: 430px) {
+          .swipe .tag {
+            font-size: 9px;
+          }
+        }
+
+        #title {
+          padding: 32px 22px;
+          min-height: 680px;
+          gap: 26px;
+        }
+        #title::before {
+          background: linear-gradient(0deg, #092c30f5, transparent 85%);
+        }
+        #title h1 {
+          font-size: 68px;
+        }
+        #title .blurb {
+          width: auto;
+        }
+        #title .tagline {
+          font-size: 12px;
+        }
+        h2 {
+          margin-top: 4px;
+        }
+        img {
+          height: auto !important;
+          max-height: unset !important;
+        }
+        .lead {
+          font-size: 20px;
+        }
+        table {
+          font-size: 15px;
+        }
+        th {
+          font-size: 13px;
+        }
+        td,
+        th {
+          padding: 9px 3px;
+        }
+        footer {
+          align-items: flex-end;
+        }
+        .desktop {
+          display: none;
+        }
+        pre {
+          font-size: 14px;
+        }
+      }
+
+      .motion-study {
+        display: grid;
+        grid-template-columns: 352px minmax(0, 1fr);
+        gap: 4%;
+        align-items: center;
+        border-block: 1px solid var(--rule);
+        padding-block: 24px;
+        margin: 4px 0 24px;
+      }
+      .motion-study canvas {
+        width: 100%;
+        max-width: 384px;
+        height: auto;
+        background: #132529;
+      }
+      .motion-study h3 {
+        font: normal clamp(30px, 4vw, 43px)/1.13 var(--serif);
+        margin: 6px 0;
+      }
+      .motion-study .comment {
+        min-height: 3lh;
+        max-width: 48ch;
+        margin: 8px 0 12px;
+      }
+      .motion-study .readout {
+        color: var(--ocean);
+        font: bold 16px/1.25 var(--sans);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.03em;
+      }
+      .motion-study svg {
+        display: block;
+        width: calc(100% - 16px);
+        margin: 7px auto -3px;
+        overflow: visible;
+      }
+      .motion-study input {
+        accent-color: var(--gold);
+        cursor: ew-resize;
+        width: 100%;
+        margin: 0;
+        height: 40px;
+      }
+      .motion-study .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 6px;
+      }
+      .motion-study button {
+        border: 1px solid var(--ocean);
+        padding: 11px 20px;
+        background: transparent;
+        color: var(--ocean);
+        min-height: 46px;
+        font: 650 16px/1.2 var(--sans);
+        border-radius: 36px;
+        cursor: pointer;
+      }
+      .motion-study button:first-child {
+        background: var(--gold);
+        color: #0d3036;
+        border-color: var(--gold);
+        min-width: 118px;
+      }
+      .motion-study button[aria-pressed='true'] {
+        color: #0d3036;
+        background: var(--ocean);
+      }
+      .motion-study button:hover {
+        border-color: var(--day);
+        box-shadow: inset 0 0 0 1px var(--day);
+      }
+      .motion-study .caption {
+        margin-top: 12px;
+      }
+      .motion-study :focus-visible {
+        outline: 3px solid var(--lime);
+        outline-offset: 3px;
+      }
+      @media screen and (max-width: 960px) {
+        .motion-study {
+          grid-template-columns: 38% minmax(0, 1fr);
+        }
+        .motion-study button {
+          font-size: 15px;
+          padding: 10px 14px;
+        }
+        .motion-study .comment {
+          min-height: 4.5em;
+        }
+      }
+      @media screen and (max-width: 720px) {
+        .motion-study {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 16px;
+          margin: 0;
+        }
+        .motion-study canvas {
+          margin: auto;
+          max-width: min(80%, 31vh);
+        }
+        .motion-study .comment {
+          min-height: 4.2em;
+          font-size: 17px;
+        }
+      }
+      .motion-study img[hidden] {
+        display: none;
+      }
+      @media print {
+        body {
+          background: white;
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+        section {
+          margin: 0;
+        }
+        nav,
+        .screenonly {
+          display: none !important;
+        }
+        .printonly {
+          display: grid;
+        }
+        .swipe::after {
+          display: none;
+        }
+        a:not([href^='https']) {
+          text-decoration: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Chapters">
+      <a href="#title">Island Survival</a><a href="#river">Before &amp; after</a><a href="#setup">Setup</a
+      ><a href="#water">Water</a><a href="#trees">Trees</a><a href="#heroes">Characters</a
+      ><a href="#jump">Jump study</a><a href="#worlds">Worlds</a><a href="#timing">Performance</a
+      ><a href="#plan">Make your own</a>
+    </nav>
+    <section id="title">
+      <div class="cover-image">
+        <img
+          src="expedition/shallows.jpg"
+          alt="A small green dragon wades between water lilies on the island."
+        />
+      </div>
+      <div class="tagline topline">
+        <span class="mark">Island Survival</span><span>Studio notes &nbsp; / &nbsp; 17 December 2026</span>
+      </div>
+      <div>
+        <i class="number"></i>
+        <h1>The graphics<br /><em>playbook</em></h1>
+        <p class="blurb">
+          How we built the forest, the water and a cast of little creatures. A practical guide for the next
+          game.
+        </p>
+      </div>
+      <div class="tagline credit">
+        <span>For Arielle &amp; Sagiv</span><span>Unity 6 &nbsp; / &nbsp; Metal &nbsp; / &nbsp; Mac</span>
+      </div>
+    </section>
+    <section class="" id="river">
+      <header>
+        <span><b>02</b> The biggest change</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>What made the island look better?</h2>
+      <p class="lead">
+        Look under the bridge. In the first version its boards barely affect the river. Add reflections and
+        you can see the bridge move beneath your feet. Now the trees and sky help paint the water too.
+      </p>
+      <div class="wide screenonly">
+        <figure>
+          <div class="swipe">
+            <img src="graphics/river-water.webp" alt="River below the bridge, Water study" /><img
+              src="graphics/river-old.webp"
+              alt="River below the bridge, First pass"
+            /><span class="tag">First pass</span><span class="tag right">Water study</span
+            ><input
+              type="range"
+              min="0"
+              max="100"
+              value="48"
+              aria-label="Compare First pass to Water study"
+              oninput="this.parentNode.style.setProperty('--split', this.value + '%')"
+            />
+          </div>
+          <figcaption>Drag across the river. These two early captures isolate the water work.</figcaption>
+        </figure>
+        <div>
+          <figure>
+            <img src="expedition/river.jpg" alt="The bridge as it looks in the expanded game" />
+            <figcaption><b>Today.</b> Bark, banks, lilies and a much longer river.</figcaption>
+          </figure>
+          <h3 class="above">One view, three decisions</h3>
+          <p>
+            We kept Unity's Universal Render Pipeline (URP). The useful experiment was to hold the shot still
+            and change one part at a time.
+          </p>
+          <p>
+            First make the water respond to the shore. Then put recognizable shapes above it. Finally, walk
+            the player into the shallows and watch their feet.
+          </p>
+        </div>
+      </div>
+      <div class="trio printonly">
+        <div>
+          <figure>
+            <img
+              src="graphics/river-old.webp"
+              alt="First flat turquoise water"
+              style="height: 270px; object-position: 50% 50%"
+            /><span class="tag">01 &nbsp; First pass</span>
+          </figure>
+          <h3 class="above">The missing clue</h3>
+          <p>
+            The river has a color and moving white flecks. Without the bridge or trees in its surface, the eye
+            struggles to place it in the scene.
+          </p>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="graphics/river-water.webp"
+              alt="The same view with ripples and mirrored trees"
+              style="height: 270px; object-position: 50% 50%"
+            /><span class="tag">02 &nbsp; Water study</span>
+          </figure>
+          <h3 class="above">Change one thing</h3>
+          <p>
+            We kept the early scene and changed the water. Now the bridge has a reflection. You can judge
+            depth from the bed and the angle of the light.
+          </p>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="expedition/river.jpg"
+              alt="Current river surrounded by palms"
+              style="height: 270px; object-position: 50% 50%"
+            /><span class="tag">03 &nbsp; In the game</span>
+          </figure>
+          <h3 class="above">Complete the banks</h3>
+          <p>
+            We added branch silhouettes, grass clumps, lilies and weathered boards. Those forms also break up
+            the surface in the reflection.
+          </p>
+        </div>
+      </div>
+      <div class="printonly above">
+        <p class="note">
+          All three use Unity's Universal Render Pipeline (URP). The first two are a controlled comparison.
+          The third revisits the site after changes to the art and map. For the next game, pin the camera
+          before the first edit.
+        </p>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span><a href="GRAPHICS.md">Original study</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/IslandPhotography.cs"
+            >IslandPhotography.cs</a
+          ><a href="FOREST-ART.md">Forest notes</a>
+        </div>
+        <b>02</b>
+      </footer>
+    </section>
+    <section class="sand" id="setup">
+      <header>
+        <span><b>03</b> The art pipeline</span><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>What we made, what we borrowed</h2>
+      <p class="lead">
+        For this project we used Unity 6000.7.0f1 with URP 17.7.0. The editor, Metal renderer and rig importer
+        gave us a starting point. The look came from a small material kit and code written for the island.
+      </p>
+      <div class="pair">
+        <div class="stack">
+          <div>
+            <h3>Draw the world from its rules</h3>
+            <p>
+              Keep collision and pickup locations in the simulation. In the renderer, turn the same positions
+              into terrain, trunks, blocks, arches and map symbols. A second random stream places leaves and
+              grass so an art edit cannot move the treasure.
+            </p>
+          </div>
+          <div>
+            <h3>Generate, then reuse</h3>
+            <p>
+              Local scripts write the character meshes and skeletons. Unity imports them using glTFast. The
+              editor bakes branch masks, clouds, wave slopes, the depth chart and three panoramas. The player
+              reuses these assets offline.
+            </p>
+          </div>
+          <div>
+            <h3>Borrow surface detail</h3>
+            <p>
+              We used six <a href="https://polyhaven.com/license">CC0</a> texture pairs from Poly Haven. We
+              made the creatures, plants, buildings and effects for this game. Paid tools and generation
+              services cost $0 for this native work. Making and testing the art still took time.
+            </p>
+          </div>
+        </div>
+        <div>
+          <h3>Starting profiles for this island</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Setting</th>
+                <th>Mac</th>
+                <th>Mobile</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Render scale</td>
+                <td>1.00</td>
+                <td>0.88</td>
+              </tr>
+              <tr>
+                <td>Edge samples (MSAA)</td>
+                <td>4×</td>
+                <td>2×</td>
+              </tr>
+              <tr>
+                <td>Sun shadow map</td>
+                <td>2048²</td>
+                <td>1024²</td>
+              </tr>
+              <tr>
+                <td>Shadow distance</td>
+                <td>38 m</td>
+                <td>29 m</td>
+              </tr>
+              <tr>
+                <td>Shadow cascades</td>
+                <td>2</td>
+                <td>1</td>
+              </tr>
+              <tr>
+                <td>Near reflections</td>
+                <td>Live</td>
+                <td>Cached</td>
+              </tr>
+              <tr>
+                <td>HDR color buffer</td>
+                <td>Off</td>
+                <td>Off</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="caption">
+            Project settings for the main camera. The mobile profile is a starting point for device tests.
+            Both profiles share the same artwork.
+          </p>
+          <p class="note above little">
+            A render scale of 0.88 means about 77% of the full-resolution pixel count before anti-aliasing.
+            Inspect thin leaves and bright edges before reducing it again.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span><a href="../../native/IslandSurvival/Packages/manifest.json">Unity packages</a
+          ><a href="../../native/IslandSurvival/Assets/Settings/PC_RPAsset.asset">Mac profile</a
+          ><a href="../../native/IslandSurvival/Assets/Settings/Mobile_RPAsset.asset">Mobile profile</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Editor/IslandArt.cs">IslandArt.cs</a
+          ><a href="../ASSET-COSTS.md">Art ledger</a>
+        </div>
+        <b>03</b>
+      </footer>
+    </section>
+    <section class="night" id="camera">
+      <header>
+        <span><b>04</b> Framing and light</span><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Start at the height of the player</h2>
+      <p class="lead">
+        Our first art decision was where to stand. From behind a small character, the most valuable square
+        meters are the path ahead, the ground underfoot and the gap above the head.
+      </p>
+      <div class="wide" style="grid-template-columns: 1.38fr 1fr">
+        <figure>
+          <img
+            src="expedition/trail.jpg"
+            alt="A small dragon framed by arching trees, a coin trail and the bridge"
+          />
+          <figcaption>
+            <b>Opening trail, view 12.</b> Look from the feet to the coins, then to the bridge. A glimpse of
+            pink makes the other bank worth reaching.
+          </figcaption>
+        </figure>
+        <div class="stack">
+          <div>
+            <h3>Leave a route through the frame</h3>
+            <p>
+              Lean the two nearest boughs inward. Keep their tips high enough for the player to jump. Frame
+              the lighter path with dark shapes.
+            </p>
+          </div>
+          <div>
+            <h3>Give the shadows a color</h3>
+            <p>
+              Start with a warm directional light. Our forest uses <code>#FFF6DD</code>, an X / Y rotation of
+              28° / 109° and 82% shadow strength. Cool the shaded side of the material. Tint the distant air
+              toward the sun.
+            </p>
+          </div>
+          <div>
+            <h3>Make room for motion</h3>
+            <p>
+              The camera sits 5.35 m back and 0.98 m to the side. Running opens the field of view from 50° to
+              54°. The camera follows one fifth of the jump height to steady the horizon.
+            </p>
+          </div>
+        </div>
+      </div>
+      <p class="note above little">
+        If the player disappears, fade the obstructing trunk and preserve its shadow.
+      </p>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/FollowCamera.cs"
+            >FollowCamera.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/IslandView.cs"
+            >IslandView.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/IslandLight.hlsl"
+            >IslandLight.hlsl</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Woodland.cs"
+            >Woodland.cs</a
+          >
+        </div>
+        <b>04</b>
+      </footer>
+    </section>
+    <section class="" id="water">
+      <header>
+        <span><b>05</b> Water / Shape and color</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Let the bottom tell you how deep it is</h2>
+      <p class="lead">
+        At the bank you see pebbles. Wade out and the river turns green. Lower the camera and sky takes over.
+        We use three inputs to make that change believable.
+      </p>
+      <div class="wide">
+        <div>
+          <figure>
+            <img
+              src="expedition/stream.jpg"
+              alt="Sunlight and stones along the outer river"
+              style="height: 319px; object-position: 50% 64%"
+            />
+            <figcaption>
+              <b>Eastern reach.</b> The same terrain function shapes the bank, the riverbed and the onset of
+              foam.
+            </figcaption>
+          </figure>
+          <pre class="above">
+depth = seaLevel - groundAt(x, z)
+transmission = exp(-absorptionRGB * thickness)
+through = mix(waterColor, bedColor, transmission)
+surface = mix(through, reflection, fresnel)</pre>
+          <p class="caption">
+            Simplified shader math, before shadows, glints and foam. Greater thickness removes the color of
+            the bed.
+          </p>
+        </div>
+        <div class="stack">
+          <div>
+            <h3>01 &nbsp; A depth chart</h3>
+            <p>
+              Sample a 256 m square at 2048 × 2048. Pack signed depth into red and green. Blue marks rocks and
+              piers. Alpha marks waterfalls. At eight samples per meter, the foam can trace a curved bank.
+            </p>
+          </div>
+          <div>
+            <h3>02 &nbsp; A moving surface</h3>
+            <p>
+              Bend the current along the river. Combine three ripple scales moving at different angles. Use
+              their slopes to tilt the normal and bend the view of the pebbles. Move the mesh itself in open
+              water.
+            </p>
+          </div>
+          <div>
+            <h3>03 &nbsp; A viewing angle</h3>
+            <p>
+              Here the Fresnel weight starts at 0.064 looking straight down. It grows toward 1 at a grazing
+              angle. Absorb red fastest, use the sun for sharp glints and add a narrow line of foam only at
+              contacts.
+            </p>
+          </div>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Editor/IslandArt.cs">IslandArt.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Surface.cs">Surface.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Lagoon.cs">Lagoon.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/Lagoon.shader"
+            >Lagoon.shader</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Shoreline.cs"
+            >Shoreline.cs</a
+          >
+        </div>
+        <b>05</b>
+      </footer>
+    </section>
+    <section class="night" id="reflections">
+      <header>
+        <span><b>06</b> Water / Reflections</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Spend the second camera where it shows</h2>
+      <p class="lead">
+        The trees stay visible in both versions of this shot. Watch the color directly under the dragon. That
+        small, moving reflection is the benefit we are paying for.
+      </p>
+      <div class="wide">
+        <div>
+          <figure class="screenonly">
+            <div class="swipe">
+              <img src="expedition/shallows.jpg" alt="A dragon stepping into the river, Live" /><img
+                src="expedition/baked.jpg"
+                alt="A dragon stepping into the river, Cached"
+              /><span class="tag">Cached</span><span class="tag right">Live</span
+              ><input
+                type="range"
+                min="0"
+                max="100"
+                value="48"
+                aria-label="Compare Cached to Live"
+                oninput="this.parentNode.style.setProperty('--split', this.value + '%')"
+              />
+            </div>
+            <figcaption>Slide over the dragon's reflection. Both captures use the Mac player.</figcaption>
+          </figure>
+          <div class="printonly">
+            <div class="pair" style="gap: 15px">
+              <figure>
+                <img
+                  src="expedition/baked.jpg"
+                  alt="Dragon in river with stored reflections"
+                  style="height: 263px; object-position: 54% 70%"
+                /><span class="tag">Cached</span>
+                <figcaption>The saved view has no moving dragon.</figcaption>
+              </figure>
+              <figure>
+                <img
+                  src="expedition/shallows.jpg"
+                  alt="Dragon reflected in water"
+                  style="height: 263px; object-position: 54% 70%"
+                /><span class="tag">Live</span>
+                <figcaption>Live color and depth show the submerged paws.</figcaption>
+              </figure>
+            </div>
+            <table class="above">
+              <thead>
+                <tr>
+                  <th>Median GPU time</th>
+                  <th>Cached</th>
+                  <th>Live</th>
+                  <th>Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Wading</td>
+                  <td>5.10 ms</td>
+                  <td>7.33 ms</td>
+                  <td>+2.23 ms</td>
+                </tr>
+                <tr>
+                  <td>River bend</td>
+                  <td>6.03 ms</td>
+                  <td>7.44 ms</td>
+                  <td>+1.41 ms</td>
+                </tr>
+                <tr>
+                  <td>Opening trail</td>
+                  <td>6.83 ms</td>
+                  <td>6.92 ms</td>
+                  <td>+0.09 ms</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="caption">
+              M1 Pro, 1280 × 960. The mirror is inactive on the trail. Its small difference illustrates
+              run-to-run variation.
+            </p>
+          </div>
+        </div>
+        <div class="stack">
+          <div>
+            <h3>Make a cheap version first</h3>
+            <p>
+              Bake three panoramic views without the cast or water. Adjust the reflected direction for the
+              bridge and the viewer's position. We use this path on mobile and for distant water on Mac.
+            </p>
+          </div>
+          <div>
+            <h3>Mirror nearby water on Mac</h3>
+            <p>
+              When water is close and in view, mirror the camera across the surface. Use half the width and
+              height, capped at 960 pixels on the long side. Skip water, fine grass and a second shadow pass.
+            </p>
+          </div>
+          <div>
+            <h3>Keep the interaction either way</h3>
+            <p>
+              A planted foot starts a ring. A landing makes a stronger one. The normal and a small white crest
+              move out together. A player can still disturb the water when their reflection is missing.
+            </p>
+          </div>
+          <p class="note little screenonly">
+            Wading cost 5.10 ms with cached reflections and 7.33 ms live on the Mac GPU. Device timings on
+            iPad remain open.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Lagoon.cs">Lagoon.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/Lagoon.shader"
+            >Lagoon.shader</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/Art/Effects.cs">Effects.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/IslandPhotography.cs"
+            >IslandPhotography.cs</a
+          ><a href="expedition/render.csv">GPU samples</a>
+        </div>
+        <b>06</b>
+      </footer>
+    </section>
+    <section class="" id="trees">
+      <header>
+        <span><b>07</b> Vegetation</span><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Build the silhouette before the bark</h2>
+      <p class="lead">
+        A tree needs to look convincing from underneath, through its neighbors and in a moving reflection. We
+        drew it at three scales, then removed work in the distance.
+      </p>
+      <div class="trio">
+        <div>
+          <figure>
+            <img
+              src="expedition/grove.jpg"
+              alt="Low branching trunk leaning across the player"
+              style="height: 244px; object-position: 50% 50%"
+            /><span class="tag">01 &nbsp; Structure</span>
+          </figure>
+          <h3 class="above">Grow from the ground</h3>
+          <p>
+            Place roots against the actual slope. Sweep rings along curved branches and carry the previous
+            ring's axis into the next bend. The bark grain follows the wood around a crooked trunk.
+          </p>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="expedition/crown.jpg"
+              alt="Sun seen through a flowering tree"
+              style="height: 244px; object-position: 50% 50%"
+            /><span class="tag">02 &nbsp; Crown</span>
+          </figure>
+          <h3 class="above">Leave pieces of sky</h3>
+          <p>
+            Scatter shoots around clumps, each pointing outward. Bend strips over a small atlas of laurel,
+            fern, blossom and palm shapes. Anchor each base and let gusts move the tips. Leave gaps for
+            sunlight.
+          </p>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="expedition/litter.jpg"
+              alt="Mushrooms growing from a tree trunk"
+              style="height: 244px; object-position: 50% 50%"
+            /><span class="tag">03 &nbsp; Close detail</span>
+          </figure>
+          <h3 class="above">Attach the small things</h3>
+          <p>
+            Use a point and normal on the actual trunk triangle for fungi or vines. Give shelf mushrooms a
+            pale underside. They reward the player who stops without crowding the path.
+          </p>
+        </div>
+      </div>
+      <p class="note above little">
+        <b>When a tree gets small,</b> reuse its vertices with a shorter list of triangles. Preserve branch
+        ends and leaf bends. At the bridge, this cut the live shot from 3,082,093 to 2,876,991 submitted
+        triangles at the same 764 draw calls. Check the skyline in motion for sudden changes.
+      </p>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Woodland.cs">Woodland.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/TreeMesh.cs">TreeMesh.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/BranchAtlas.cs"
+            >BranchAtlas.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/Canopy.shader"
+            >Canopy.shader</a
+          ><a href="https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/mesh/setlods"
+            >Unity SetLods</a
+          ><a href="expedition/before-lod.csv">First run</a><a href="expedition/render.csv">Rerun</a>
+        </div>
+        <b>07</b>
+      </footer>
+    </section>
+    <section class="sand" id="ground">
+      <header>
+        <span><b>08</b> Terrain and materials</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Make the path look used</h2>
+      <p class="lead">
+        The eye catches a tidy border between grass and dirt faster than it catches a missing flower. We start
+        with the route, then use irregular edges and contact shadows to make the surface feel walked on.
+      </p>
+      <div class="aside">
+        <div class="stack">
+          <div>
+            <h3>Put the big shapes in the mesh</h3>
+            <p>
+              Give each terrain vertex four values. Red records closeness to the trail, green marks sand, blue
+              varies the glade color and alpha carries shade from nearby obstacles. The simulation supplies
+              the trail and stream positions.
+            </p>
+          </div>
+          <div>
+            <h3>Let the materials overlap</h3>
+            <p>
+              Sample grass, dirt, grit and sand at different scales. Use the texture variation to break up the
+              transition. Keep the path warm and smooth down the middle. Darken the sand near water.
+            </p>
+          </div>
+          <div>
+            <h3>Save geometry for the edge</h3>
+            <p>
+              Place grass in clumps. Scatter gravel and fallen leaves where a foot might push them. Use a
+              separate 2048² single-channel texture for soft root shadows. Cull fine detail in tiles as the
+              camera moves away.
+            </p>
+          </div>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="expedition/bank.jpg"
+              alt="The bridge meets a sandy, pebbled bank with grass and flowering plants"
+              style="height: 391px; object-position: 50% 65%"
+            />
+            <figcaption>
+              <b>Read the joins.</b> Trace the wet band at the water's edge, the foot of the pier and the
+              grass just behind the sand.
+            </figcaption>
+          </figure>
+          <p class="note above little">
+            <b>Our material kit.</b> Six 1K color and normal pairs cover bark, wood, path, sand, river stones
+            and rocky ground. We reused them across the worlds. Match the physical scale of grain and stones
+            to the size of a foot before tuning color.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Surface.cs">Surface.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Meadow.cs">Meadow.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/Trail.shader">Trail.shader</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/Understory.shader"
+            >Understory.shader</a
+          ><a href="../ASSET-COSTS.md">Material sources</a>
+        </div>
+        <b>08</b>
+      </footer>
+    </section>
+    <section class="night" id="heroes">
+      <header>
+        <span><b>09</b> Characters / Shape and finish</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Give every hero a readable outline</h2>
+      <p class="lead">
+        At play distance, the wings and brush tell you who is running. In a close-up, a blink and a glint
+        across the eyes do more than another layer of surface noise.
+      </p>
+      <div class="wide">
+        <div>
+          <figure>
+            <img
+              src="expedition/friends.jpg"
+              alt="The dragon and fox, on the same bridge, sharing the same animation rig"
+              style="height: 421px; object-position: 50% 50%"
+            />
+            <figcaption>
+              <b>One skeleton, different jobs.</b> The fox's scarf tips use the dragon's wing joints. The two
+              shapes need to read from the back, where the player spends most of a run.
+            </figcaption>
+          </figure>
+          <p class="note above little">
+            Test a costume change halfway through a stride. The foot should remain planted. Check the same
+            swap in the air, from behind and in shadow.
+          </p>
+        </div>
+        <div class="stack">
+          <div>
+            <h3>Build a family of silhouettes</h3>
+            <p>
+              We generate 12 original GLB models locally. Each has one skinned mesh, the same 15 joints and a
+              blink shape. Swapping the skin leaves the pose intact. Start your next rig with two very
+              different bodies.
+            </p>
+          </div>
+          <div>
+            <h3>Keep one material flexible</h3>
+            <p>
+              The integer part of the first texture coordinate identifies the dye region and surface finish.
+              The remaining fraction carries pattern detail. A single shader can treat a glassy eye, matte fur
+              and a polished clasp differently.
+            </p>
+          </div>
+          <div>
+            <h3>Protect the face in shade</h3>
+            <p>
+              Shape the eyelids and catchlights. Add a soft edge light that follows the camera. Keep the
+              muzzle legible in the darkest grove, then check that the sun still leaves color on the cheeks.
+            </p>
+          </div>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span><a href="dragon.js">dragon.js</a><a href="fox.js">fox.js</a
+          ><a href="skin.js">skin.js</a><a href="verify.js">verify.js</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/Art/Actor.cs">Actor.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/Hero.shader">Hero.shader</a>
+        </div>
+        <b>09</b>
+      </footer>
+    </section>
+    <section class="" id="draw">
+      <header>
+        <span><b>10</b> Characters / Creature Lab</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Turn a doodle into something wearable</h2>
+      <p class="lead">
+        A child draws a curl once. The matching pair appears while the finger is still moving. The drawing
+        follows the creature through a jump and into another world.
+      </p>
+      <div class="pair">
+        <figure>
+          <img
+            src="expedition/stroke.jpg"
+            alt="The gold stroke and its mirrored partner appear as antennae on a capybara"
+            style="height: 306px; object-position: 50% 45%"
+          />
+          <figcaption>
+            <b>Draw once.</b> Either gold dot is a starting point. The cyan line mirrors the other side. A
+            curl can cross itself.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="expedition/lights.jpg"
+            alt="A capybara with three tails jumping in the creature editor"
+            style="height: 306px; object-position: 50% 43%"
+          />
+          <figcaption>
+            <b>Turn and jump.</b> Three tails, one illuminated center. A back view makes it easy to tell which
+            tail reacted.
+          </figcaption>
+        </figure>
+      </div>
+      <div class="trio above">
+        <div class="step">
+          <h3>Keep the stroke</h3>
+          <p class="little">
+            Resample at 24 equal distances along the line. Encode each X and Y in six bits. That is 48
+            printable characters for the whole curve. A slow loop and a quick flick get the same budget.
+          </p>
+        </div>
+        <div class="step">
+          <h3>Make it solid</h3>
+          <p class="little">
+            Round the corners, mirror the curve and add depth. Sweep 12-sided rings along the spine. Use the
+            last tangent to point a teardrop tip. Keep the roots on the head joint and leave room for ears or
+            a hat.
+          </p>
+        </div>
+        <div class="step">
+          <h3>Let the child revise it</h3>
+          <p class="little">
+            Offer undo, erase, rotate and a jump preview. Save the curve, colors, tail count and lights in the
+            local album. A later prompt can change just the cape. The shape stays theirs.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/UI/SketchPad.cs">SketchPad.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Simulation/Sketch.cs">Sketch.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/Art/Anatomy.cs">Anatomy.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Input/DesignPrompt.cs"
+            >DesignPrompt.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/LocalProfile.cs">LocalProfile.cs</a>
+        </div>
+        <b>10</b>
+      </footer>
+    </section>
+    <section class="night" id="jump">
+      <header>
+        <span><b>11</b> Characters / Motion</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Let the tips arrive a little late</h2>
+      <p class="lead">
+        This is one jump, photographed every five ticks. Compare the tail angle on the way up and on the way
+        down. The two poses have the same height and a different direction.
+      </p>
+      <div class="motion-study screenonly" id="jump-study">
+        <img hidden src="expedition/jump.webp" alt="" />
+        <canvas
+          width="384"
+          height="480"
+          aria-label="Side view of the capybara jumping, rendered in Unity"
+          role="img"
+        ></canvas>
+        <div>
+          <div class="readout"></div>
+          <h3></h3>
+          <p class="comment"></p>
+          <svg
+            viewBox="0 0 630 122"
+            fill="none"
+            aria-label="Height above the ground from takeoff to landing"
+            role="img"
+          >
+            <path
+              d="M80 18H480 M280 18V110 M0 110H630"
+              stroke="var(--rule)"
+              stroke-dasharray="6 5"
+              stroke-width="2"
+            />
+            <path d="M0 110H80Q280 -74 480 110H630" stroke="var(--ocean)" stroke-width="3" />
+            <circle r="9" fill="var(--gold)" stroke="var(--day)" stroke-width="3" />
+          </svg>
+          <input type="range" min="0" max="63" value="28" step="1" aria-label="Jump frame" />
+          <div class="controls">
+            <button type="button">Play jump</button>
+            <button type="button" aria-pressed="true">Quarter speed</button>
+          </div>
+          <p class="caption">
+            Drag or use the arrow keys. Compare frames 18 and 38. Each frame is 1/60 of a second. The dashed
+            line marks the 1.35 m peak.
+          </p>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const study = document.getElementById('jump-study');
+          const sprite = study.querySelector('img');
+          const slider = study.querySelector('input');
+          const ctx = study.querySelector('canvas').getContext('2d');
+          const cursor = study.querySelector('circle');
+          const info = study.querySelector('.readout');
+          const phase = study.querySelector('h3');
+          const note = study.querySelector('.comment');
+          const [play, slow] = study.querySelectorAll('button');
+          const phases = [
+            [8, 'Before takeoff', 'The chest rises and the antennae sway. Keep both feet planted.'],
+            [24, 'Push off', 'The legs tuck as the body rises. At frame 18 the tails trail behind.'],
+            [32, 'Hang in the air', 'The body slows. The tails spread and the center tip shines.'],
+            [47, 'On the way down', 'The feet reach down. The tails ride higher here than on the way up.'],
+            [
+              56,
+              'Absorb the landing',
+              'At frame 48 the feet touch down. The body compresses and the tips dip.',
+            ],
+            [63, 'Settle', 'Release the stretch. Keep a little sway as the creature settles.'],
+          ];
+          let request = 0;
+          let paused = false;
+          function show(f) {
+            const t = Math.max(0, Math.min(1, (f - 8) / 40));
+            const y = 4 * t * (1 - t);
+            const height = (1.35 * y).toFixed(2);
+            const [, heading, text] = phases.find(([end]) => f <= end);
+            slider.value = f;
+            slider.setAttribute('aria-valuetext', 'Frame ' + f + ', ' + heading + ', ' + height + ' meters');
+            cursor.setAttribute('cx', f * 10);
+            cursor.setAttribute('cy', 110 - y * 92);
+            info.textContent = 'FRAME ' + String(f).padStart(2, '0') + '   /   ' + height + ' m above ground';
+            if (heading !== phase.textContent) {
+              phase.textContent = heading;
+              note.textContent = text;
+            }
+            if (sprite.naturalWidth)
+              ctx.drawImage(sprite, (f % 8) * 384, Math.floor(f / 8) * 480, 384, 480, 0, 0, 384, 480);
+          }
+          function stop(resume) {
+            cancelAnimationFrame(request);
+            request = 0;
+            paused = resume && Number(slider.value) < 63;
+            play.textContent = paused ? 'Resume' : 'Play jump';
+          }
+          function run() {
+            const start = paused ? Number(slider.value) : 0;
+            const rate = slow.getAttribute('aria-pressed') === 'true' ? 15 : 60;
+            const origin = performance.now();
+            function animate(now) {
+              const frame = Math.min(63, start + Math.floor((Math.max(0, now - origin) * rate) / 1000));
+              show(frame);
+              if (frame === 63) stop(false);
+              else request = requestAnimationFrame(animate);
+            }
+            play.textContent = 'Pause';
+            request = requestAnimationFrame(animate);
+          }
+          play.addEventListener('click', () => (request ? stop(true) : run()));
+          slow.addEventListener('click', () => {
+            slow.setAttribute('aria-pressed', slow.getAttribute('aria-pressed') === 'false');
+            if (request) {
+              stop(true);
+              run();
+            }
+          });
+          slider.addEventListener('input', () => {
+            stop(false);
+            show(Number(slider.value));
+          });
+          sprite.addEventListener('load', () => show(Number(slider.value)));
+          show(Number(slider.value));
+        })();
+      </script>
+      <div class="series">
+        <figure>
+          <img
+            src="expedition/jump-00.jpg"
+            alt="Rest pose of the capybara with antennae"
+            style="height: 301px; object-position: 50% 50%"
+          />
+          <figcaption><b>Rest</b><br />Tick 00</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="expedition/jump-05.jpg"
+            alt="Rising pose of the capybara with antennae"
+            style="height: 301px; object-position: 50% 50%"
+          />
+          <figcaption><b>Rising</b><br />Tick 05</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="expedition/jump-10.jpg"
+            alt="Apex pose of the capybara with antennae"
+            style="height: 301px; object-position: 50% 50%"
+          />
+          <figcaption><b>Apex</b><br />Tick 10</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="expedition/jump-15.jpg"
+            alt="Falling pose of the capybara with antennae"
+            style="height: 301px; object-position: 50% 50%"
+          />
+          <figcaption><b>Falling</b><br />Tick 15</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="expedition/jump-20.jpg"
+            alt="Contact pose of the capybara with antennae"
+            style="height: 301px; object-position: 50% 50%"
+          />
+          <figcaption><b>Contact</b><br />Tick 20</figcaption>
+        </figure>
+      </div>
+      <div class="trio above">
+        <div class="step">
+          <h3>01 &nbsp; Track the arc</h3>
+          <p class="little">
+            The simulation runs at 30 ticks per second. A jump takes 20 ticks and peaks at 1.35 m. Let
+            <code>t</code> run from 0 to 1. Use <code>4t(1 - t)</code> for normalized height and
+            <code>sin(2πt)</code> for rise versus fall.
+          </p>
+        </div>
+        <div class="step">
+          <h3>02 &nbsp; Pose from the bones</h3>
+          <p class="little">
+            Sample the run or idle pose first. Tuck the legs, nod the head and rotate the tail and wings.
+            Start from the clip each frame so repeated jumps cannot accumulate an unwanted twist.
+          </p>
+        </div>
+        <div class="step">
+          <h3>03 &nbsp; Bend the ends</h3>
+          <p class="little">
+            Pin each root. Increase the response toward the tip. Fan the tails at the apex, light the selected
+            tips and compress the body on landing. Reuse the mesh buffers throughout the jump.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Simulation/Rules.cs">Rules.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/IslandView.cs"
+            >IslandView.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/Art/Actor.cs">Actor.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/Art/Tailoring.cs">Tailoring.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/Art/Anatomy.cs">Anatomy.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/Firefly.shader"
+            >Firefly.shader</a
+          >
+        </div>
+        <b>11</b>
+      </footer>
+    </section>
+    <section class="" id="worlds">
+      <header>
+        <span><b>12</b> World building</span><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Give each world its own light</h2>
+      <p class="lead">
+        Use the same little purple creature as a reference. You should be able to tell where it is from a
+        narrow strip of the background, and still find its silhouette in both places.
+      </p>
+      <div class="pair">
+        <div>
+          <figure>
+            <img
+              src="expedition/reef.jpg"
+              alt="A capybara facing translucent jellyfish under a stone arch"
+              style="height: 323px; object-position: 50% 46%"
+            />
+            <figcaption>
+              <b>Reef.</b> A pale sand channel stays legible under moving bands of light.
+            </figcaption>
+          </figure>
+          <h3 class="above">Filter the distance through water</h3>
+          <p>
+            Project two patterns of moving light across the floor and rocks. Sample them in world space so
+            they continue across seams. Let distant forms dissolve into blue. Place warm corals against that
+            blue and drift a few jellyfish through the arch.
+          </p>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="expedition/city.jpg"
+              alt="A capybara on the tram tracks in an overgrown street"
+              style="height: 323px; object-position: 50% 45%"
+            />
+            <figcaption><b>City.</b> Rails and a clock face lead the eye through broken facades.</figcaption>
+          </figure>
+          <h3 class="above">Set a rhythm, then interrupt it</h3>
+          <p>
+            Repeat windows, awnings and paving along a street. Break the roofline, leave a lot open, pull ivy
+            across a frame. Turn the warm sun across the facades so each balcony casts a small shadow. Keep a
+            continuous line of pavement to the station.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/ReefView.cs">ReefView.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Resources/Shaders/ReefCaustics.hlsl"
+            >ReefCaustics.hlsl</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/ReefWildlife.cs"
+            >ReefWildlife.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/CityArchitecture.cs"
+            >CityArchitecture.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/CityDamage.cs"
+            >CityDamage.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/CityStation.cs"
+            >CityStation.cs</a
+          >
+        </div>
+        <b>12</b>
+      </footer>
+    </section>
+    <section class="sand" id="scale">
+      <header>
+        <span><b>13</b> World building / Gameplay</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Expand the land, keep the landmarks</h2>
+      <p class="lead">
+        We took each island from 62 m to 136 m across. That gives roughly 4.8 times the area. The original
+        bridge still takes the same number of steps to cross.
+      </p>
+      <div class="pair">
+        <figure>
+          <img
+            src="expedition/parade.jpg"
+            alt="Six named rivals in the same city clearing"
+            style="height: 305px; object-position: 50% 33%"
+          />
+          <figcaption>
+            <b>Crowd test.</b> We gathered all six computer rivals at the entrance to check face, name and
+            health visibility.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="expedition/map.jpg"
+            alt="Larger forest map with six numbered opponents, names and equipped weapons"
+            style="height: 305px; object-position: 50% 51%"
+          />
+          <figcaption>
+            <b>Map test.</b> The forest roster pairs each name with a colored number, held weapon and health
+            bar.
+          </figcaption>
+        </figure>
+      </div>
+      <div class="trio above">
+        <div class="step">
+          <h3>Extend the routes</h3>
+          <p class="little">
+            Two irregular rings and eight spokes lead into new forest and reef terrain. The city has new
+            blocks around the center. Generate collision, paint, pickups and the map from the same layout.
+          </p>
+        </div>
+        <div class="step">
+          <h3>Let players find things</h3>
+          <p class="little">
+            Each world starts with 142 coins, a crystal and five weapon finds. You begin with the sword. Match
+            the bow, hammer, wand, rifle and bazooka by shape across the shop, map and hand.
+          </p>
+        </div>
+        <div class="step">
+          <h3>Design for a crowd</h3>
+          <p class="little">
+            Reserve a spare name in case a player chooses a rival's. When markers overlap, try nearby
+            positions in a bounded spiral. Draw a short line to the true spot. Keep map taps in world
+            coordinates.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Simulation/Outskirts.cs">Outskirts.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Simulation/Worlds.cs">Worlds.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Simulation/Navigation.cs">Navigation.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/Art/Arsenal.cs">Arsenal.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/UI/Hud.cs">Hud.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/UI/IslandMap.cs">IslandMap.cs</a>
+        </div>
+        <b>13</b>
+      </footer>
+    </section>
+    <section class="night" id="timing">
+      <header>
+        <span><b>14</b> Evidence / GPU work</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Measure the same picture twice</h2>
+      <p class="lead">
+        We lock the camera and hide the interface. After 46 warm-up frames we record 120 GPU samples for each
+        setting. The expensive view changes as the camera turns.
+      </p>
+      <div class="row">
+        <div>
+          <figure>
+            <img
+              src="expedition/crown.jpg"
+              alt="Looking up at the blossoms and the sky"
+              style="height: 198px; object-position: 54% 28%"
+            /><span class="tag">Canopy</span>
+            <figcaption>
+              <b>View 19.</b> Looking up costs 3.40 ms at the median. The mirror is idle.
+            </figcaption>
+          </figure>
+          <figure>
+            <img
+              src="expedition/shallows.jpg"
+              alt="Dragon making wakes in river"
+              style="height: 198px; object-position: 50% 57%"
+            /><span class="tag">Wading</span>
+            <figcaption>
+              <b>View 15.</b> Wading costs 7.33 ms. Try turning the live reflection off here to see whether
+              the saving is worth it.
+            </figcaption>
+          </figure>
+        </div>
+        <div>
+          <h3>Time per view in milliseconds</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Camera</th>
+                <th>Live<br />median</th>
+                <th>Live<br />p95</th>
+                <th>Cached<br />median</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>06 &nbsp; Bridge</td>
+                <td>7.60</td>
+                <td>12.94</td>
+                <td>7.44</td>
+              </tr>
+              <tr>
+                <td>02 &nbsp; Deck</td>
+                <td>7.54</td>
+                <td>11.32</td>
+                <td>6.58</td>
+              </tr>
+              <tr>
+                <td>03 &nbsp; River</td>
+                <td>7.44</td>
+                <td>11.23</td>
+                <td>6.03</td>
+              </tr>
+              <tr>
+                <td>15 &nbsp; Wading</td>
+                <td>7.33</td>
+                <td>11.16</td>
+                <td>5.10</td>
+              </tr>
+              <tr>
+                <td>12 &nbsp; Trail</td>
+                <td>6.92</td>
+                <td>10.85</td>
+                <td>6.83</td>
+              </tr>
+              <tr>
+                <td>13 &nbsp; Grove</td>
+                <td>5.65</td>
+                <td>9.19</td>
+                <td>5.93</td>
+              </tr>
+              <tr>
+                <td>04 &nbsp; Shore</td>
+                <td>4.27</td>
+                <td>6.24</td>
+                <td>3.55</td>
+              </tr>
+              <tr>
+                <td>19 &nbsp; Crown</td>
+                <td>3.40</td>
+                <td>4.56</td>
+                <td>3.48</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="caption">
+            Apple M1 Pro, Metal, 1280 × 960. About 95% of samples finish by p95. Live mode can skip its
+            mirror.
+          </p>
+          <p class="note above little">
+            Switching the bridge reflections saves just 0.17 ms here. Check pixel cost and shadows as well as
+            geometry.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/IslandPhotography.cs"
+            >IslandPhotography.cs</a
+          ><a href="../../native/Tools/forest-art.sh">forest-art.sh</a
+          ><a href="expedition/render.csv">All measurements</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Lagoon.cs">Lagoon.cs</a>
+        </div>
+        <b>14</b>
+      </footer>
+    </section>
+    <section class="" id="play">
+      <header>
+        <span><b>15</b> Evidence / Gameplay</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>A beautiful frame has to arrive on time</h2>
+      <p class="lead">
+        The review player steers with the same input as a player, collects coins, fights and restarts. Each
+        route heads south to the new outer district before touring the central landmarks.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>World</th>
+            <th>Seconds</th>
+            <th>Avg fps</th>
+            <th>Median ms</th>
+            <th>p95 ms</th>
+            <th>Over 33 ms</th>
+            <th>Worst ms</th>
+            <th>GPU median</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Forest</td>
+            <td>900</td>
+            <td>56.11</td>
+            <td>16.95</td>
+            <td>24.69</td>
+            <td>270</td>
+            <td>82.02</td>
+            <td>6.86 ms</td>
+          </tr>
+          <tr>
+            <td>Reef</td>
+            <td>90</td>
+            <td>55.38</td>
+            <td>17.04</td>
+            <td>26.14</td>
+            <td>31</td>
+            <td>55.69</td>
+            <td>4.39 ms</td>
+          </tr>
+          <tr>
+            <td>City</td>
+            <td>90</td>
+            <td>56.06</td>
+            <td>17.04</td>
+            <td>24.71</td>
+            <td>26</td>
+            <td>131.55</td>
+            <td>4.43 ms</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="caption">
+        Apple M1 Pro on AC power, 1280 × 960, Metal. Frame intervals include input, simulation, UI and
+        presentation. GPU time is sampled every tenth frame. The late count uses a 33.33 ms threshold. Loading
+        is excluded.
+      </p>
+      <div class="pair spaced">
+        <div>
+          <h3>Read the distribution</h3>
+          <p>
+            At 60 fps a frame has about 16.67 ms. An average near 55 can hide a bump you feel in the thumb.
+            Compare the median with the slowest 5% and the longest frame. Keep one-off stalls in the report.
+          </p>
+          <p>
+            Across <strong>50,497 forest frames</strong>, median GPU time was 6.86 ms. The main thread
+            typically waited 13.88 ms for presentation. These times can overlap. Neither median explains the
+            82 ms stall.
+          </p>
+        </div>
+        <div>
+          <h3>Test the actual device</h3>
+          <p>
+            The touch and keyboard route passed 203 checks at each of three Mac window sizes, including 1152 ×
+            864. A crowded map check catches colliding labels.
+          </p>
+          <p>
+            Next, run on the actual iPad. Test both landscape orientations, two thumbs, heat after 15 minutes
+            and a jump among enemies near water. The cheaper reflection path was checked on Mac. Its iPad
+            frame rate is still unknown.
+          </p>
+        </div>
+      </div>
+      <p class="callout above">Before cutting detail, capture the slow frame in the Unity Profiler.</p>
+      <footer>
+        <div>
+          <span>Sources</span><a href="../../native/IslandSurvival/Assets/Island/Runtime/Soak.cs">Soak.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/FramePacing.cs">FramePacing.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/ReviewRoute.cs">ReviewRoute.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/ReviewExpedition.cs"
+            >ReviewExpedition.cs</a
+          ><a href="expedition/gameplay.csv">Gameplay runs</a>
+        </div>
+        <b>15</b>
+      </footer>
+    </section>
+    <section class="sand" id="plan">
+      <header>
+        <span><b>16</b> For the next project</span
+        ><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Finish one walk before growing the map</h2>
+      <p class="lead">
+        Pick a 20-second walk with one place to stop, one interaction and one hard camera turn. Use the
+        following sequence as a production plan. Repeat a step if its check fails.
+      </p>
+      <div class="wide" style="grid-template-columns: 1.25fr 1fr">
+        <div class="stack">
+          <div>
+            <h3>1 &nbsp; Block the route</h3>
+            <p>
+              Use simple shapes. Lock the player height, field of view, horizon and speed. Save the walk as a
+              repeatable input sequence. <strong>Check</strong> whether a new player can point to the
+              destination without a label.
+            </p>
+          </div>
+          <div>
+            <h3>2 &nbsp; Paint the light</h3>
+            <p>
+              Set the sun, sky, ground bounce and fog. Add three large values for foreground, route and
+              distance. <strong>Check</strong> a small grayscale capture. The face, path and landmark should
+              still be distinct.
+            </p>
+          </div>
+          <div>
+            <h3>3 &nbsp; Finish one interaction</h3>
+            <p>
+              Choose one signature, such as a boot entering a stream. Connect the surface, reflection, wake,
+              foot shadow and sound to the same contact. <strong>Check</strong> from the side, below and
+              behind.
+            </p>
+          </div>
+          <div>
+            <h3>4 &nbsp; Multiply only what works</h3>
+            <p>
+              Turn one tree into a family. Turn one rig into a cast. Add a less expensive distance version.
+              <strong>Check</strong> motion and cost in the busiest shot before generating the second
+              district.
+            </p>
+          </div>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="expedition/sea.jpg"
+              alt="A distant sea arch framed by two islands"
+              style="height: 287px; object-position: 50% 50%"
+            />
+            <figcaption>
+              <b>Pick a destination.</b> Here the negative space inside the arch is as important as the rock.
+            </figcaption>
+          </figure>
+          <p class="note above">
+            A useful brief for the first review asks for three matched pictures, one uninterrupted run and one
+            decision. What would you keep if the device had half the graphics budget?
+          </p>
+          <p class="little above">
+            <b>Our first cuts</b> would be the second camera and distant detail. Keep the recognizable
+            silhouette, contact at the feet and a clear route.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/FollowCamera.cs"
+            >FollowCamera.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/IslandPhotography.cs"
+            >IslandPhotography.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/ReviewRoute.cs">ReviewRoute.cs</a
+          ><a href="../../native/Tools/review.sh">review.sh</a>
+        </div>
+        <b>16</b>
+      </footer>
+    </section>
+    <section class="night" id="brief">
+      <header>
+        <span><b>17</b> Reusable brief</span><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>A starting brief for your next game</h2>
+      <p class="lead">
+        Fill in the brackets. Share this with a collaborator or paste it into a coding session with a
+        reference image of your own.
+      </p>
+      <div class="wide" style="grid-template-columns: 1.65fr 1fr">
+        <div id="starter" class="little">
+          <p>
+            Build [game] for [audience] on [device and orientation] at [resolution and frame budget]. Give the
+            player a clear silhouette, a visible goal and one repeatable interaction.
+          </p>
+          <h3>First playable</h3>
+          <p>
+            Build a 20-second route with a stop, a jump or equivalent action, a tight camera turn and a view
+            into the distance. Save the camera positions, input sequence, seed and time of day for comparison.
+            Keep the controls visible for at least one pass.
+          </p>
+          <h3>Art pass</h3>
+          <p>
+            Frame the route with a dark foreground, a clear middle distance and a softer horizon. Finish one
+            hero, one patch of ground and the interaction at playable scale. Match light direction, contact
+            shadows and surface scale. Let the action leave a trace. Add secondary motion that settles.
+          </p>
+          <h3>Proof</h3>
+          <p>
+            Show the same three views before and after, one uninterrupted run and one crowded scene. Include a
+            low-cost setting for the most expensive effect. Measure median and 95th-percentile frame times,
+            the worst frame, GPU time and memory on the intended device. Label any untested device. Record
+            asset sources, licenses and spend.
+          </p>
+          <h3>Decision</h3>
+          <p>
+            Show the most effective visual change. Which detail would you cut first on a slower device? Which
+            must survive? Expand when the route reads at thumbnail size and feels responsive.
+          </p>
+        </div>
+        <div>
+          <figure>
+            <img
+              src="expedition/gate.jpg"
+              alt="A school of fish swimming below a broad reef arch"
+              style="height: 266px; object-position: 50% 50%"
+            />
+            <figcaption>
+              <b>Example destination.</b> A school of fish under the arch shows the scale of the opening and
+              draws the eye through.
+            </figcaption>
+          </figure>
+          <h4 class="above">Example target</h4>
+          <p class="little">
+            A small explorer in a reef at noon. Travel from a cool, shadowed grotto into a bright channel. A
+            kick scatters fish and releases bubbles. Keep that response even on the lowest setting.
+          </p>
+          <p class="caption">At 30 fps you have 33.33 ms per frame. At 60 fps you have 16.67 ms.</p>
+          <a href="NEXT-GAME.md" download class="getfile screenonly">Save the editable brief</a>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span><a href="NEXT-GAME.md">Copy the brief</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/ReefWildlife.cs"
+            >ReefWildlife.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Soak.cs">Soak.cs</a>
+        </div>
+        <b>17</b>
+      </footer>
+    </section>
+    <section class="night" id="index">
+      <header>
+        <span><b>18</b> Field reference</span><span>Island Survival &nbsp; / &nbsp; Graphics playbook</span>
+      </header>
+      <h2>Rebuild the evidence</h2>
+      <p class="lead">
+        Keep the camera numbers, scene seed, material sources and timing logs beside the game. The web edition
+        of this guide links to the implementation on each page.
+      </p>
+      <div class="pair">
+        <div>
+          <h3>From the repository root</h3>
+          <p>
+            Use the project’s Node 22 environment and Unity 6000.7.0f1. Build the isolated Touch Review player
+            using the Island menu. These commands use that player and keep its saves separate.
+          </p>
+          <pre>
+mise exec -- native/Tools/check.sh
+native/Tools/forest-art.sh views
+native/Tools/forest-art.sh measure
+native/Tools/review.sh --expedition
+native/Tools/review.sh
+native/Tools/review.sh --timings</pre>
+          <p class="caption">
+            Find the results under <code>native/Reports</code>. Open <code>Forest</code> and
+            <code>Baked</code> for pictures, <code>Timing</code> for rendering costs and
+            <code>1280x960</code> for the crowd, jump and longer run.
+          </p>
+          <p class="note above little">
+            When geometry or lighting changes, regenerate depth and panoramas with
+            <code>native/Tools/forest-art.sh bake</code>. This updates project assets and rebuilds the Mac
+            players. Review the diff.
+          </p>
+        </div>
+        <div>
+          <h3>Files worth carrying forward</h3>
+          <ul class="links">
+            <li>
+              <a href="../../native/README.md">native/README.md</a><br /><span
+                >Build, controls, test routes and iPad checklist.</span
+              >
+            </li>
+            <li>
+              <a href="GRAPHICS.md">docs/native/GRAPHICS.md</a><br /><span
+                >Original river experiment and scene costs.</span
+              >
+            </li>
+            <li>
+              <a href="FOREST-ART.md">docs/native/FOREST-ART.md</a><br /><span
+                >Forest workflow, character generation and camera IDs.</span
+              >
+            </li>
+            <li>
+              <a href="WORLDS.md">docs/native/WORLDS.md</a><br /><span
+                >The reef, city and original wardrobe.</span
+              >
+            </li>
+            <li>
+              <a href="../ASSET-COSTS.md">docs/ASSET-COSTS.md</a><br /><span
+                >Six <a href="https://polyhaven.com/license">CC0</a> material sets from Poly Haven. $0 in paid
+                assets or generation services for the native work.</span
+              >
+            </li>
+          </ul>
+          <p class="caption above">
+            Images come from our Unity players. The early river pair predates the expansion. Scenic views and
+            the posed jump strip use fixed cameras. The crowded map uses staged positions. Gameplay timings
+            are separate live runs.
+          </p>
+        </div>
+      </div>
+      <footer>
+        <div>
+          <span>Sources</span
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/IslandPhotography.cs"
+            >IslandPhotography.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Runtime/Render/World/Surface.cs">Surface.cs</a
+          ><a href="../../native/IslandSurvival/Assets/Island/Editor/IslandArt.cs">IslandArt.cs</a
+          ><a href="print-playbook.js">print-playbook.js</a>
+        </div>
+        <b>18</b>
+      </footer>
+    </section>
+  </body>
+</html>

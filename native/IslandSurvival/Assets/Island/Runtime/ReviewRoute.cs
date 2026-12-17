@@ -78,9 +78,12 @@ namespace Island
                 Application.Quit(0);
                 yield break;
             }
-            if (Array.IndexOf(args, "-islandJourney") >= 0 || Array.IndexOf(args, "-islandDouble") >= 0)
+            bool expedition = Array.IndexOf(args, "-islandExpedition") >= 0;
+            if (expedition || Array.IndexOf(args, "-islandJourney") >= 0 || Array.IndexOf(args, "-islandDouble") >= 0)
             {
-                if (Array.IndexOf(args, "-islandDouble") >= 0)
+                if (expedition)
+                    yield return Expedition();
+                else if (Array.IndexOf(args, "-islandDouble") >= 0)
                     yield return DoubleTouch();
                 else
                     yield return Journeys();
@@ -90,6 +93,9 @@ namespace Island
                 Application.Quit(0);
                 yield break;
             }
+            // Keep the route reproducible through the first battle and the
+            // wardrobe checks. Soak separately measures the real frame clock.
+            game.ReviewDelta = 1f / Rules.Rate;
             yield return Take("01-home");
             yield return Tap("Next");
             Require(game.Home.Selected == Outfit.Fox && game.View.actors[0].Costume == Outfit.Fox, "fox preview");
@@ -176,7 +182,6 @@ namespace Island
             yield return Tap("Close");
             yield return Tap("Resume");
             Require(game.ScreenPage == Page.Play, "resumed");
-            game.ReviewDelta = 1f / 30;
             yield return ContinueRoute();
             yield return Finish();
             yield return Desktop();
@@ -184,6 +189,7 @@ namespace Island
             yield return TouchRun();
             yield return DoubleTouch();
             yield return Journeys();
+            yield return Equipment();
             Application.focusChanged -= OnFocus;
             Application.logMessageReceived -= OnLog;
             File.WriteAllText(Path.Combine(output, "passed.txt"), "All checks passed.\n");
@@ -212,7 +218,7 @@ namespace Island
             yield return Tap("Gear");
             Require(Me.gear == Gear.Hammer, "switch back to purchase");
 
-            yield return Earn(9, Rules.FoxCost);
+            yield return Earn(Rules.FoxCost);
             yield return Tap("Shop");
             yield return Take("17-fox-price");
             before = Me.coins;
@@ -239,7 +245,8 @@ namespace Island
             Contact(4, up, TouchPhase.Began);
             for (int i = 0; i < 13; i++)
                 yield return null;
-            Require((Me.position - start).Length > 1, "stick is held before changing costumes");
+            float moved = (Me.position - start).Length;
+            Require(moved > 1, $"held stick before costume change, moved {moved:F2} m from {start.x:F1},{start.z:F1} at tick {State.tick}, hp={Me.hp}, stun={Me.stun}");
             yield return Take("20-fox-running");
             // Cycle the full wardrobe from the fox back to the dragon.
             for (int i = 0; i < (int)Outfit.Custom - 1; i++)
@@ -268,26 +275,76 @@ namespace Island
             yield return Take("22-fox-restored");
         }
 
-        // Walk both loops on the actual map. The faster test clock just batches
-        // three ordinary simulation ticks into each rendered frame.
-        IEnumerator Earn(int first, int cost)
+        // The original route assumed no one else had taken the next coin.
+        // Recheck the nearest reachable find as rivals collect or restock
+        // items. Drive only the stick, star and the player's existing crystal.
+        IEnumerator Earn(int cost)
         {
             game.ReviewDelta = .1f;
-            var trail = Forest.TrailPoints;
-            for (int i = first; i < trail.Count && Me.coins < cost; i++)
-                yield return Walk(trail[i]);
-            foreach (var p in Forest.ShorePoints)
+            int progress = State.tick, coins = Me.coins;
+            for (int frame = 0; frame < 1100 && Me.coins < cost && game.ScreenPage == Page.Play; frame++)
             {
-                if (Me.coins >= cost)
-                    break;
-                yield return Walk(p);
+                if (!Me.Alive)
+                {
+                    yield return null;
+                    continue;
+                }
+                if (Me.coins > coins)
+                {
+                    progress = State.tick;
+                    coins = Me.coins;
+                }
+                bool warp = Me.hasTeleport && Me.teleportCooldown == 0 && State.tick - progress > 3 * Rules.Rate;
+                Point goal = default;
+                float best = float.MaxValue;
+                foreach (var p in State.pickups)
+                {
+                    if (!p.active || p.kind != PickupKind.Coin) continue;
+                    Point delta = p.at - Me.position;
+                    float d = delta.LengthSquared;
+                    if (d >= best || (!warp && !Forest.Clear(State.obstacles, Me.position, p.at, Rules.Body))) continue;
+                    best = d;
+                    goal = delta;
+                }
+                if (warp && best != float.MaxValue)
+                {
+                    game.Dialogs.Warp(Me.position + goal);
+                    progress = State.tick;
+                }
+                bool close = Threat(State, 3.3f, out var rival);
+                if (close) goal = rival;
+                var forward = World.Surface.Direction(game.View.camera.Yaw);
+                game.Hud.Sprint(!close && best > 4);
+                game.Hud.Strike(close);
+                game.Hud.Move(new Vector2(forward.Right.Dot(goal.Unit), forward.Dot(goal.Unit)));
+                yield return null;
             }
-            for (int i = 9; i >= 6 && Me.coins < cost; i--)
-                yield return Walk(trail[i]);
             game.Hud.Move(default);
+            game.Hud.Sprint(false);
             game.Hud.Strike(false);
-            Require(Me.coins >= cost, $"earned {cost} on foot, balance {Me.coins}");
-            game.ReviewDelta = 1f / 30;
+            Require(Me.coins >= cost, $"earned {cost} on the map, balance {Me.coins}, lives {Me.lives}, tick {State.tick}");
+            game.ReviewDelta = 1f / Rules.Rate;
+        }
+
+        // Both the coin route and the performance run defend themselves
+        // against the nearest visible rival, regardless of the rival's slot.
+        internal static bool Threat(GameState state, float range, out Point near)
+        {
+            var me = state.players[0];
+            near = default;
+            float closest = range * range;
+            bool found = false;
+            for (int i = 1; i < state.players.Length; i++)
+            {
+                var rival = state.players[i];
+                Point offset = rival.position - me.position;
+                if (!me.Alive || !rival.Alive || offset.LengthSquared >= closest ||
+                    !Forest.Clear(state.obstacles, me.position, rival.position, 0)) continue;
+                near = offset;
+                closest = offset.LengthSquared;
+                found = true;
+            }
+            return found;
         }
 
         IEnumerator Walk(Point destination)
@@ -297,9 +354,7 @@ namespace Island
                 var delta = destination - Me.position;
                 if (delta.Length < .41f)
                     break;
-                var foe = State.players[1];
-                var rival = foe.position - Me.position;
-                bool close = foe.Alive && rival.Length < 3.3f && Forest.Clear(State.obstacles, Me.position, foe.position, 0);
+                bool close = Threat(State, 3.3f, out var rival);
                 game.Hud.Strike(close);
                 Point goal = close ? rival : delta;
                 var forward = World.Surface.Direction(game.View.camera.Yaw);
@@ -489,7 +544,7 @@ namespace Island
 
         IEnumerator RefillHeart()
         {
-            yield return Earn(5, Rules.LifeCost);
+            yield return Earn(Rules.LifeCost);
             game.ReviewDelta = .1f;
             yield return Until(() => Me.lives < Rules.Lives && Me.Alive, 1400, "lost a heart and respawned");
             game.ReviewDelta = 1f / 30;

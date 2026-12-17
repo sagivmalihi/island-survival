@@ -24,19 +24,26 @@ namespace Island.Simulation
         public Eyewear glasses;
         public int coat, belly, trim, eyes, hatColor, backColor, patternColor, garmentColor;
         public int variation;
+        public string antennae;
+        public int tailCount;
+        public TailLight tailLight;
+        public bool HasAntennae => !string.IsNullOrEmpty(antennae);
 
         public bool Equals(Design d) => version == d.version && body == d.body && hat == d.hat && back == d.back &&
             garment == d.garment && garmentColor == d.garmentColor && pattern == d.pattern && aura == d.aura && glasses == d.glasses && coat == d.coat && belly == d.belly &&
             trim == d.trim && eyes == d.eyes && hatColor == d.hatColor && backColor == d.backColor &&
-            patternColor == d.patternColor && variation == d.variation;
+            patternColor == d.patternColor && variation == d.variation && tailCount == d.tailCount &&
+            tailLight == d.tailLight && (antennae ?? "") == (d.antennae ?? "");
 
         public bool Valid => version == 1 && body >= Outfit.Dragon && body < Outfit.Custom &&
             hat >= Hat.None && hat <= Hat.Tangerine && garment >= Garment.None && garment <= Garment.Tutu &&
             back >= Back.None && back <= Back.Pack &&
             pattern >= Pattern.None && pattern <= Pattern.Scales && aura >= Aura.None && aura <= Aura.Lightning &&
             glasses >= Eyewear.None && glasses <= Eyewear.Mask && variation >= 0 && variation <= 255 &&
+            Sketch.Valid(antennae) && (uint)tailCount <= Sketch.MaxTails &&
+            (uint)tailLight <= (uint)TailLight.All && (tailCount != 0 || tailLight == TailLight.Off) &&
             (uint)(coat | belly | trim | eyes | hatColor | backColor | patternColor | garmentColor) <= 0xffffff &&
-            (body != Outfit.Fox || (coat | belly | trim | eyes) != 0 || hat != Hat.None || back != Back.None ||
+            (body != Outfit.Fox || HasAntennae || tailCount != 0 || (coat | belly | trim | eyes) != 0 || hat != Hat.None || back != Back.None ||
              garment != Garment.None || pattern != Pattern.None || glasses != Eyewear.None || aura != Aura.None);
     }
 

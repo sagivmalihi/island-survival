@@ -29,7 +29,7 @@ namespace Island.World
         // transition up to the pavement as the rendered road.
         void Roads(GameState state)
         {
-            const int span = 264, stride = span + 1, tiles = 4, cells = span / tiles;
+            const int span = 560, stride = span + 1, tiles = 8, cells = span / tiles;
             const float step = .25f, edge = span * step * .5f;
             var shade = new float[stride * stride];
             foreach (var o in state.obstacles)
@@ -62,7 +62,7 @@ namespace Island.World
                             float edgeShade = .64f * Clamp01(1 - d / .91f);
                             float ao = 1 - Max(edgeShade, shade[iz * stride + ix]);
                             float wear = Clamp01(City.TrailDistance(p) * .34f);
-                            float grass = Max(Clamp01(1 - d * .79f), Clamp01((p.Length - 26.1f) * .19f));
+                            float grass = Max(Clamp01(1 - d * .79f), Clamp01((p.Length - Forest.Radius + 4.9f) * .19f));
                             int k = b.Vertex(new Vector3(p.x, h, p.z), up, new Color(h / .106f, wear, grass, ao));
                             if (i > 0 && j > 0)
                                 b.Quad(k - cells - 2, k - 1, k, k - cells - 1);

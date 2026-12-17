@@ -26,14 +26,16 @@ namespace Island.Tests
                 Color Read(float x, float z) =>
                     map.GetPixelBilinear(.5f+x/Lagoon.ChartSpan,.5f+z/Lagoon.ChartSpan);
                 float Decode(Color c) => (256*c.r+c.g)*(4f/257)-.25f;
-                for (int x = -27; x <= 27; x++)
+                Assert.That(map.width, Is.EqualTo(Lagoon.ChartSpan * 8), "eight depth samples per metre");
+                for (int x = -(int)Forest.Radius + 4; x <= Forest.Radius - 4; x++)
                 {
                     var p = new Point(x, Forest.StreamZ(x));
                     float depth = Surface.SeaLevel - Surface.Ground(p);
                     Assert.That(Decode(Read(p.x,p.z)),Is.EqualTo(depth).Within(.004f));
                 }
                 Assert.That(Decode(Read(0, Forest.Start.z)), Is.Negative);
-                Assert.That(Decode(Read(0, 54)), Is.GreaterThan(3));
+                Assert.That(Decode(Read(0, 54)), Is.Negative, "the former open ocean is now land");
+                Assert.That(Decode(Read(0, Forest.Radius + 23)), Is.GreaterThan(3));
                 Assert.That(Read(0, Forest.BridgeZ).b, Is.LessThan(.03f));
                 for (int k = -1; k <= 1; k++)
                 {
@@ -74,7 +76,7 @@ namespace Island.Tests
             Assert.That(LayerMask.LayerToName(Lagoon.Layer), Is.EqualTo("Water"));
             Assert.That(LayerMask.LayerToName(Meadow.DetailLayer), Is.EqualTo("Ground detail"));
             var inland = Quaternion.Euler(11,7,0);
-            var shore = new Vector3(-.98f, 2.46f, -27.25f);
+            var shore = new Vector3(-.98f, 2.46f, 3.75f - Forest.Radius);
             const float aspect = 4f/3;
             Assert.That(Lagoon.ReflectionWeight(shore,inland,50,aspect), Is.Zero, "toward trail");
             Assert.That(Lagoon.ReflectionWeight(shore,Quaternion.Euler(11,180,0),50,aspect),

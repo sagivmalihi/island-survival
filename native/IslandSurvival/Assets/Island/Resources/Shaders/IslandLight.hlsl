@@ -4,7 +4,7 @@
 float3 _IslandEye;
 float3 _IslandTarget;
 float _IslandTime;
-float _IslandWorld;
+float _IslandWorld, _IslandRadius;
 
 half3 ReefFogColor(float3 ray)
 {

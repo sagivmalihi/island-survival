@@ -2,7 +2,7 @@ Shader "Island/Lagoon"
 {
     Properties
     {
-        _ChartSpan("Depth map width", Float) = 128
+        _ChartSpan("Depth map width", Float) = 256
         _Reach0("West stream", Cube) = "grey" {}
         _Reach1("East stream", Cube) = "grey" {}
         _Reach2("Falls", Cube) = "grey" {}
@@ -42,7 +42,7 @@ Shader "Island/Lagoon"
             TEXTURE2D(_Waves); SAMPLER(sampler_Waves);
             TEXTURE2D(_Pebble); SAMPLER(sampler_Pebble);
             TEXTURE2D(_PebbleN); TEXTURE2D(_Sand);
-            float _IslandTime;
+            float _IslandTime, _IslandRadius;
             CBUFFER_START(UnityPerMaterial)
                 float _ChartSpan, _MirrorAmount, _RingTime;
                 float4 _Ripples[8];
@@ -63,13 +63,14 @@ Shader "Island/Lagoon"
                 float t = _IslandTime;
                 float2 p = o.w.xz;
                 float r = length(p);
-                float sea = smoothstep(30.3, 35.9, r);
+                float coast = r - _IslandRadius;
+                float sea = smoothstep(-.7, 4.9, coast);
                 float2 radial = p / max(1, r);
                 float2 dirs = float2(.87, .48);
                 float3 phase = float3(dot(p, dirs) * 1.81 - 2.57*t,
                     dot(p, float2(-.51,1.21)) + 1.92*t, r * 4.56 + 3.13*t + .22*sin(.8*p.y));
-                float3 amp = float3(.071 * sea, .103 * sea, .024 * smoothstep(29.8,31.68,r) *
-                    (1-smoothstep(32,39,r)));
+                float3 amp = float3(.071 * sea, .103 * sea, .024 * smoothstep(-1.2,.68,coast) *
+                    (1-smoothstep(1,8,coast)));
                 float3 gradient = amp * cos(phase);
                 float displacement = dot(sin(phase), amp);
                 o.w.y += displacement;
@@ -137,14 +138,14 @@ Shader "Island/Lagoon"
                         float3(-28,-1,-12.55), float3(-1.2,5.73,-5.05));
                     float3 east = ProjectReach(world, ray, float3(7,-.24,-7.05),
                         float3(1.2,-1,-10.95), float3(28,5.73,-3.45));
-                    float3 north = ProjectReach(world, ray, float3(3.75,-.24,33.6),
-                        float3(-30,-1,29.75), float3(30,13,42));
+                    float3 north = ProjectReach(world, ray, float3(3.75,-.24,_IslandRadius + 2.6),
+                        float3(-30,-1,_IslandRadius - 1.25), float3(30,13,_IslandRadius + 11));
                     half3 left = SAMPLE_TEXTURECUBE_LOD(_Reach0,sampler_Reach0,west,1).rgb;
                     half3 right = SAMPLE_TEXTURECUBE_LOD(_Reach1,sampler_Reach0,east,1).rgb;
                     half3 falls = SAMPLE_TEXTURECUBE_LOD(_Reach2,sampler_Reach0,north,1).rgb;
-                    half band = smoothstep(21,30,world.z) * (1-smoothstep(12,27,abs(world.x)));
+                    half band = smoothstep(-10,-1,world.z - _IslandRadius) * (1-smoothstep(12,27,abs(world.x)));
                     result = lerp(left, right, smoothstep(-1.16,1.16,world.x));
-                    result = lerp(result, sky, smoothstep(28,35,length(world.xz)));
+                    result = lerp(result, sky, smoothstep(-3,4,length(world.xz) - _IslandRadius));
                     result = lerp(result, falls, band);
                 #endif
                 #if defined(RIVER_LIVE)
@@ -192,7 +193,7 @@ Shader "Island/Lagoon"
                 half3 pebbles = SAMPLE_TEXTURE2D(_Pebble,sampler_Pebble,uv).rgb;
                 half2 bedSlope = SAMPLE_TEXTURE2D(_PebbleN,sampler_Pebble,uv).rg*2-1;
                 half3 sand = SAMPLE_TEXTURE2D(_Sand,sampler_Pebble,bed*.216).rgb;
-                half rock = lerp(.92,.10,smoothstep(29.9,32.4,length(p)));
+                half rock = lerp(.92,.10,smoothstep(-1.1,1.4,length(p) - _IslandRadius));
                 half3 bottom = lerp(sand*half3(2.4,2.55,2.54),pebbles*half3(1.42,1.53,1.65),rock);
                 bottom *= .84 + rock*dot(bedSlope,sun.direction.xz)*.68;
                 float2 c = bed*.223 + sw.rg*.019;
@@ -227,7 +228,7 @@ Shader "Island/Lagoon"
 
                 // Two irregular wash lines, breaking foam and white pockets
                 // building up against rocks, piers and waterfall splash pools.
-                half beach = smoothstep(28.7,31.7,length(p));
+                half beach = smoothstep(-2.3,.7,length(p) - _IslandRadius);
                 float lip = abs(d-.027-.032*sin(t*2.3+sw.a*4));
                 half front = (1-smoothstep(.006,.059,lip))*smoothstep(.38,.82,fine.a+rw.a*.32);
                 half shore = 1-smoothstep(.003,.07+.133*beach,d);
@@ -235,7 +236,7 @@ Shader "Island/Lagoon"
                 half fizz = smoothstep(.43,.82, sw.a*.58 + fine.a*.52 + rw.b*.63)*lace;
                 half spume = smoothstep(.45,.79,chart.b+.31*(fine.a-.5));
                 float surf = d+.087*sw.r-.058*sin(3.6*t+1.61*rw.r);
-                half wash = (1-smoothstep(.01,.17,abs(surf-.19))) * smoothstep(30,32,length(p));
+                half wash = (1-smoothstep(.01,.17,abs(surf-.19))) * smoothstep(-1,1,length(p) - _IslandRadius);
                 half pockets = smoothstep(.86,1.09,fine.b+rw.a*.43) * smoothstep(.57,.88,sw.a);
                 half spray = smoothstep(.32,.78,.64*sw.a+.31*rw.a+.26*fine.b+.29*sw.b);
                 half foamLine = smoothstep(.08,.87,chart.a+.38*(rw.a-sw.r));

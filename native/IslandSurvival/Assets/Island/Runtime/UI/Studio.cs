@@ -15,7 +15,14 @@ namespace Island.UI
         public readonly VisualElement root;
         public readonly TextField field;
         readonly Kit kit;
-        readonly VisualElement sheet, carousel, pad, save, reroll;
+        readonly VisualElement sheet, carousel, pad, save, reroll, tools, draw, reverse;
+        readonly SketchPad sketch;
+        Design basis, restore;
+        bool hasAlbum, painted, turnBack;
+        float restoreSpin;
+        public bool Drawing { get; private set; }
+        public bool Editing => field.panel?.focusController?.focusedElement is VisualElement current && (current == field || field.Contains(current));
+        public float JumpTick { get; private set; }
         readonly Label status, sentence, heading;
         readonly Label[] ideas = new Label[3];
         public Action<string, int> Describe;
@@ -71,7 +78,7 @@ namespace Island.UI
                         latin = c < 128;
                         break;
                     }
-                Set(sentence, empty ? Original.Valid ? Hebrew.Saved + Hebrew.OutfitName(Original.body) : Hebrew.Prompt : text);
+                Set(sentence, empty ? Original.Valid ? (painted ? Hebrew.MyDrawing : Hebrew.Saved) + Hebrew.OutfitName(Original.body) : Hebrew.Prompt : text);
                 sentence.style.color = empty ? Original.Valid ? Violet : C(0x85759c) : Ink;
                 sentence.style.fontSize = text.Length > 70 ? 21 : text.Length > 43 ? 24 : 26;
                 foreach (var element in writing)
@@ -127,10 +134,80 @@ namespace Island.UI
                 () => Describe?.Invoke(field.value, ++variant), 25);
             carousel = Make(root, "My album");
             Pos(carousel, 0, 0, 531, 115);
+            tools = Make(root, "Design tools");
+            Pos(tools, 0, 0, 488, 83);
+            draw = kit.Button(tools, "Draw antennae", 334, 41, 278, 70, Hebrew.Sketch, Violet, Draw, 28, Icon.Antennae);
+            reverse = kit.Button(tools, "Turn design", 334, 41, 210, 70, Hebrew.Turn, Violet, () =>
+            {
+                turnBack = !turnBack;
+                Spin = turnBack ? 164 : 13;
+            }, 28, Icon.Right);
+            Show(reverse, false);
+            kit.Button(tools, "Try jump", 96, 41, 175, 70, Hebrew.TryJump, Teal, Jump, 26, Icon.Jump);
+            sketch = new SketchPad(kit, root, (candidate, tails) =>
+            {
+                Preview = candidate;
+                turnBack = tails;
+                Spin = tails ? 164 : 13;
+                if (tails) Jump();
+            }, Finish);
             Show(root, false);
         }
 
         public void Turn(float delta) => Spin += delta;
+
+        public void Jump()
+        {
+            field.Blur();
+            JumpTick = .01f;
+        }
+
+        public bool Advance(float dt)
+        {
+            if (JumpTick <= 0) return false;
+            JumpTick += Rules.Rate * dt;
+            if (JumpTick < Rules.JumpTicks) return false;
+            JumpTick = 0;
+            return true;
+        }
+
+        void Draw()
+        {
+            field.Blur();
+            Drawing = true;
+            restore = Preview;
+            restoreSpin = Spin;
+            Show(sheet, false);
+            Show(carousel, false);
+            Show(draw, false);
+            Show(reverse, true);
+            sketch.Open(Preview.Valid ? Preview : basis);
+        }
+
+        public void CancelSketch() => sketch.Exit(false);
+
+        void Finish(bool apply)
+        {
+            Drawing = false;
+            Show(sheet, true);
+            Show(carousel, hasAlbum);
+            Show(draw, true);
+            Show(reverse, false);
+            JumpTick = 0;
+            if (apply && Preview.Valid)
+            {
+                // Subsequent typed changes start from the drawing, just as
+                // they do when the child selects a design from the album.
+                var angle = Spin;
+                Clear(Preview, true);
+                Spin = angle;
+            }
+            else
+            {
+                Preview = restore;
+                Spin = restoreSpin;
+            }
+        }
 
         void Examples()
         {
@@ -138,8 +215,10 @@ namespace Island.UI
                 Set(ideas[i], Hebrew.Ideas[(firstIdea + i) % Hebrew.Ideas.Length]);
         }
 
-        public void Open(IReadOnlyList<Design> designs, IReadOnlyList<Texture2D> portraits)
+        public void Open(IReadOnlyList<Design> designs, IReadOnlyList<Texture2D> portraits, Design start)
         {
+            basis = start;
+            hasAlbum = designs.Count > 0;
             Clear();
             Examples();
             carousel.Clear();
@@ -158,9 +237,11 @@ namespace Island.UI
             }
         }
 
-        public void Clear(Design saved = default)
+        public void Clear(Design saved = default, bool fromPad = false)
         {
             field.Blur();
+            painted = fromPad;
+            JumpTick = 0;
             Original = saved;
             Set(heading, saved.Valid ? Hebrew.Change : Hebrew.Describe);
             field.textEdition.placeholder = saved.Valid ? Hebrew.ChangeHint : Hebrew.Prompt;
@@ -203,6 +284,10 @@ namespace Island.UI
             Center(sheet, .736f * w, h * .495f, 594, 676);
             float fit = Mathf.Min((.51f * w - 15) / 594f, (h - 61) / 676f);
             Scale(sheet, Mathf.Min(1, fit));
+            Center(sketch.sheet, .736f * w, h * .495f, 594, 676);
+            Scale(sketch.sheet, Mathf.Min(1, fit));
+            Center(tools, .253f * w, 62, 488, 83);
+            Scale(tools, Mathf.Min(1, .47f * w / 488f));
             Center(carousel, .253f * w, h - 84, 531, 115);
             Scale(carousel, Mathf.Min(1, .47f * w / 531f));
         }

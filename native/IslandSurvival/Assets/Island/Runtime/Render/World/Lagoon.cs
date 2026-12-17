@@ -11,7 +11,7 @@ namespace Island.World
     // keep very small ripples, while the open sea has an actual moving silhouette.
     public sealed class Lagoon : IDisposable
     {
-        public const float ChartSpan = 128;
+        public const float ChartSpan = 256;
         public const int Layer = 4;
         const float Level = Surface.SeaLevel;
         const int MaxRings = 8;
@@ -22,7 +22,7 @@ namespace Island.World
         static readonly Vector3[] Perches = {
             new(-7, Level + .09f, -8.95f),
             new(7, Level + .09f, -7.05f),
-            new(3.75f, Level + .09f, 33.6f)
+            new(3.75f, Level + .09f, Forest.Radius + 2.6f)
         };
         public static int ReflectionCount => Perches.Length;
         public static Vector3 ReflectionPosition(int index) => Perches[index];
@@ -64,12 +64,12 @@ namespace Island.World
             // A denser band out to the sandbar, progressively larger cells
             // toward the horizon. Omit cells completely under dry land.
             const int cells = 40;
-            const int tiles = 6;
+            const int tiles = 11;
             const int half = cells * tiles / 2;
             float Sample(int i)
             {
                 float signed = i - half;
-                float far = Max(0, Abs(signed) - 91);
+                float far = Max(0, Abs(signed) - 182);
                 return signed * .41f + Sign(signed) * far * far * .099f;
             }
             var sea = Island.Shared.Palette.Group(parent, "Turquoise lagoon");
@@ -84,10 +84,11 @@ namespace Island.World
                             int k = mesh.Vertex(new Vector3(x, Level, z), Vector3.up, Color.white);
                             if (row == 0 || col == 0)
                                 continue;
-                            if (x * x + z * z < 29.4f * 29.4f && Abs(z - Forest.StreamZ(x)) > 4.75f)
+                            if (x * x + z * z < (Forest.Radius - 1.6f) * (Forest.Radius - 1.6f) && Abs(z - Forest.StreamZ(x)) > 4.75f)
                                 continue;
                             mesh.Quad(k - cells - 2, k - 1, k, k - cells - 1);
                         }
+                    if (!mesh.HasFaces) continue;
                     var patch = mesh.Bake(paint, "Water surface");
                     var bounds = patch.bounds;
                     bounds.Expand(new Vector3(.4f, .66f, .4f));
@@ -190,7 +191,7 @@ namespace Island.World
                     float dist = (Level - eye.y) / d.y;
                     if (dist > 15) continue;
                     var p = Surface.Project(eye+d*dist);
-                    float dry = Min(Forest.StreamDistance(p)-2.32f, 31.32f-p.Length);
+                    float dry = Min(Forest.StreamDistance(p)-2.32f, Forest.Radius + .32f - p.Length);
                     float visible = 1 - Max((dist-8.8f)/6.2f, dry/(.69f+.074f*dist));
                     if (visible >= 1) return 1;
                     best = Max(best, visible);

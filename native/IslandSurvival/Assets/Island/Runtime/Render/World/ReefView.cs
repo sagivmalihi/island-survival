@@ -33,7 +33,7 @@ namespace Island.World
             float dune = .34f * Sin(p.x * .21f - .14f * p.z) +
                 .19f * Cos(.41f * p.z) + .12f * Sin(.52f * p.x + p.z * .24f);
             float swale = .043f * Sin(1.24f * p.x + .61f * p.z + .55f * Sin(.8f * p.z));
-            float shelf = Max(0, distance - 31.4f);
+            float shelf = Max(0, distance - Forest.Radius - .4f);
             return slope * dune + swale - shelf * shelf * .065f;
         }
 
@@ -43,7 +43,7 @@ namespace Island.World
     // The builder and its temporary vertex buffers are only needed once.
     sealed partial class ReefGarden
     {
-        const int Tiles = 4, Cells = 56, Span = Tiles * Cells;
+        const int Tiles = 8, Cells = 53, Span = Tiles * Cells;
         const float Step = .375f, Half = Span * Step / 2;
         static readonly Vector3 Up = Vector3.up;
         static readonly Vector3 Forward = Vector3.forward;
@@ -79,8 +79,8 @@ namespace Island.World
 
         static Batch Cell(Batch[] group, Vector3 at)
         {
-            int x = Clamp(FloorToInt(at.x / 17) + 2, 0, Tiles - 1);
-            int z = Clamp(FloorToInt(at.z / 17) + 2, 0, Tiles - 1);
+            int x = Clamp(FloorToInt(at.x / 17) + Tiles / 2, 0, Tiles - 1);
+            int z = Clamp(FloorToInt(at.z / 17) + Tiles / 2, 0, Tiles - 1);
             return group[x + z * Tiles] ??= new Batch();
         }
 
@@ -99,7 +99,7 @@ namespace Island.World
             {
                 foreach (var batch in group)
                     if (batch != null && batch.Count > 0)
-                        batch.Draw(paint, root, label, material, cast);
+                        batch.Draw(paint, root, label, material, cast).gameObject.layer = Meadow.DetailLayer;
             }
             Draw(stone, rock, "Limestone", true);
             Draw(reef, life, "Coral gardens", true);
@@ -139,15 +139,15 @@ namespace Island.World
                             var p = new Point(gx * Step - Half, gz * Step - Half);
                             float edge = PerlinNoise(p.x * .49f + 63, p.z * .48f + 114);
                             float track = Reef.TrailDistance(p) + edge * 1.16f - .58f;
-                            float shelf = Clamp01((p.Length - 27.5f) * .18f);
+                            float shelf = Clamp01((p.Length - Forest.Radius + 3.5f) * .18f);
                             float pool = PerlinNoise(p.x * .18f + 53, p.z * .21f + 46);
                             var color = new Color(Clamp01(1 - track / 4.36f), pool, shelf,
                                 1 - shade[gx + (Span + 1) * gz]);
                             int k = tile.Vertex(At(p), Normal(p), color);
-                            if (row != 0 && col != 0 && p.LengthSquared < 41.6f * 41.6f)
+                            if (row != 0 && col != 0 && p.LengthSquared < (Forest.Radius + 10.6f) * (Forest.Radius + 10.6f))
                                 tile.Quad(k - Cells - 2, k - 1, k, k - Cells - 1);
                         }
-                    tile.Draw(paint, root, "Sand waves", sand, false);
+                    if (tile.HasFaces) tile.Draw(paint, root, "Sand waves", sand, false);
                 }
         }
     }

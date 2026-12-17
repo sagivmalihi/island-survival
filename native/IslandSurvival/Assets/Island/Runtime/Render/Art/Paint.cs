@@ -12,7 +12,7 @@ namespace Island.Art
     {
         readonly List<Object> assets = new List<Object>();
         public readonly Material land, cord, wood, water, sky, gold, cloud, pet, magic, unlit;
-        public readonly Material shadow, silk;
+        public readonly Material shadow, silk, firefly;
         readonly Material previousSky;
 
         public Paint()
@@ -34,6 +34,7 @@ namespace Island.Art
             unlit = Surface("Light", glow: 0.47f);
             pet = Material("Hero");
             shadow = Material("SoftSpot");
+            firefly = Material("Firefly");
             RenderSettings.skybox = sky;
         }
 

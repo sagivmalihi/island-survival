@@ -14,13 +14,23 @@ namespace Island.UI
         readonly float radius;
         public readonly VisualElement root;
         readonly VisualElement finds, ink;
-        readonly Stamp player, rival;
+        readonly Stamp player;
+        readonly VisualElement[] rivals = new VisualElement[Rules.Rivals];
+        // Large map only. Short leaders let a group share a location without
+        // obscuring the player arrow, the loot or another rival's number.
+        readonly Vector2[] labels = new Vector2[Rules.Rivals];
+        readonly Vector2[] loot = new Vector2[Weapons.Count];
+        int lootCount;
+        readonly VisualElement[] tools = new VisualElement[Weapons.Count - 1];
+        readonly Stamp[] symbols = new Stamp[Weapons.Count - 1];
+        static readonly int[] Colors = { 0x8144bc, 0xb53d50, 0x2360ad, 0x087446, 0xb35313, 0xa63189 };
+        internal static Color RivalColor(int index) => C(Colors[index]);
         readonly bool large;
         GameState current;
         int lastTick = -1;
         public Action<Point> Pick;
 
-        public IslandMap(VisualElement parent, Texture2D chart, float size, bool large)
+        public IslandMap(VisualElement parent, Texture2D chart, float size, bool large, Kit kit = null)
         {
             this.large = large;
             radius = size / 2;
@@ -31,7 +41,26 @@ namespace Island.UI
             finds = Make(root, "Pickups");
             Fill(finds);
             finds.generateVisualContent += Draw;
-            rival = IconAt(root, Icon.Robot, 0, 0, large ? 41 : 24);
+            if (large)
+                for (int i = 0; i < tools.Length; i++)
+                {
+                    var marker = Box(root, -17, -17, 34, 34, Pearl, 17);
+                    Edge(marker, 2.5f, C(0x7b4ab8));
+                    symbols[i] = IconAt(marker, Icon.Hammer, 14.5f, 14.5f, 28);
+                    tools[i] = marker;
+                    Show(marker, false);
+                }
+            for (int i = 0; i < rivals.Length; i++)
+            {
+                int r = large ? 14 : 8;
+                var marker = Box(root, -r, -r, r * 2, r * 2, RivalColor(i), r);
+                Edge(marker, large ? 2 : 1.5f, Cream);
+                if (large && kit != null)
+                    kit.Text(marker, Hebrew.Number(i + 1), 12, 11.5f, 24, 26, 18, Pearl);
+                else IconAt(marker, Icon.Robot, r - 1.5f, r - 1.5f, r * 1.9f);
+                marker.name = "Rival pin " + i;
+                rivals[i] = marker;
+            }
             player = IconAt(root, Icon.Target, 0, 0, large ? 43 : 31);
             if (!large)
                 return;
@@ -83,21 +112,64 @@ namespace Island.UI
 
         public void Refresh(GameState state)
         {
-            if (current != state || lastTick != state.tick / 4)
+            if (large || current != state || lastTick != state.tick / 4)
             {
                 lastTick = state.tick / 4;
                 current = state;
+                if (large)
+                {
+                    int count = 0;
+                    lootCount = 0;
+                    foreach (var item in state.pickups)
+                    {
+                        if (!item.active || item.kind == PickupKind.Coin) continue;
+                        var p = Pixel(item.at);
+                        if (lootCount < loot.Length) loot[lootCount++] = p;
+                        var gear = Weapons.For(item.kind);
+                        if (gear == Gear.Sword || count == tools.Length) continue;
+                        symbols[count].Change(Stamp.WeaponIcon(gear));
+                        tools[count].style.translate = new Translate(p.x, p.y, 0);
+                        Show(tools[count++], true);
+                    }
+                    for (; count < tools.Length; count++) Show(tools[count], false);
+                }
                 finds.MarkDirtyRepaint();
             }
             var me = state.players[0];
-            var other = state.players[1];
             Vector2 a = Pixel(me.position);
-            Vector2 b = Pixel(other.position);
             // Move markers as transforms without laying out the whole map on every tick.
             player.style.translate = new Translate(a.x, a.y, 0);
             Tilt(player, Mathf.Rad2Deg * Mathf.Atan2(me.facing.x, me.facing.z));
-            rival.style.translate = new Translate(b.x, b.y, 0);
-            Show(rival, other.Alive);
+            for (int i = 0; i < rivals.Length; i++)
+            {
+                var other = state.players[i + 1];
+                Vector2 b = Pixel(other.position);
+                if (large && other.Alive) labels[i] = b = FreeLabel(b, a, i);
+                rivals[i].style.translate = new Translate(b.x, b.y, 0);
+                Show(rivals[i], other.Alive);
+            }
+        }
+
+        Vector2 FreeLabel(Vector2 point, Vector2 me, int index)
+        {
+            var middle = new Vector2(radius, radius);
+            float limit = radius - 19;
+            // Sample an outward spiral with a hard bound even if every rival
+            // occupies the same point at the edge of the map.
+            for (int step = 0; step < 320; step++)
+            {
+                float angle = step * 2.399963f + index;
+                var p = point + 5.6f * Mathf.Sqrt(step) * new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                if ((p - middle).sqrMagnitude > limit * limit || (p - me).sqrMagnitude < 34 * 34) continue;
+                bool fits = true;
+                for (int j = 0; fits && j < lootCount; j++)
+                    fits = (p - loot[j]).sqrMagnitude >= 32 * 32;
+                for (int j = 0; fits && j < index; j++)
+                    if (current.players[j + 1].Alive)
+                        fits = (p - labels[j]).sqrMagnitude >= 30 * 30;
+                if (fits) return p;
+            }
+            return point;
         }
 
         void Draw(MeshGenerationContext ctx)
@@ -107,10 +179,11 @@ namespace Island.UI
             var pen = ctx.painter2D;
             foreach (var item in current.pickups)
             {
-                if (!item.active || (!large && item.kind == PickupKind.Coin))
+                if (!item.active || (!large && item.kind == PickupKind.Coin) ||
+                    (large && Weapons.For(item.kind) != Gear.Sword))
                     continue;
                 Vector2 p = Pixel(item.at);
-                float r = item.kind == PickupKind.Coin ? 5.8f : large ? 12 : 6.8f;
+                float r = item.kind == PickupKind.Coin ? 4.2f : large ? 10 : 5.4f;
                 pen.BeginPath();
                 if (item.kind == PickupKind.Teleport)
                 {
@@ -125,12 +198,37 @@ namespace Island.UI
                 pen.fillColor = item.kind switch
                 {
                     PickupKind.Teleport => C(0x02b9ff),
-                    PickupKind.Hammer => C(0x794ad1),
-                    _ => C(0xffc416)
+                    PickupKind.Coin => C(0xffc416),
+                    _ => C(0x794ad1)
                 };
                 pen.Fill();
                 pen.strokeColor = item.kind == PickupKind.Coin ? C(0xbd6813) : Color.white;
                 pen.lineWidth = large ? 2.6f : 1.75f;
+                pen.Stroke();
+            }
+            if (!large) return;
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var rival = current.players[i + 1];
+                if (!rival.Alive) continue;
+                Vector2 origin = Pixel(rival.position);
+                if ((origin - labels[i]).sqrMagnitude < 15 * 15) continue;
+                pen.BeginPath();
+                pen.MoveTo(origin);
+                pen.LineTo(labels[i]);
+                pen.strokeColor = Pearl;
+                pen.lineWidth = 5;
+                pen.Stroke();
+                pen.strokeColor = RivalColor(i);
+                pen.lineWidth = 2.5f;
+                pen.Stroke();
+                pen.BeginPath();
+                pen.Arc(origin, 4, 0, 360);
+                pen.ClosePath();
+                pen.fillColor = RivalColor(i);
+                pen.Fill();
+                pen.strokeColor = Pearl;
+                pen.lineWidth = 1.6f;
                 pen.Stroke();
             }
         }

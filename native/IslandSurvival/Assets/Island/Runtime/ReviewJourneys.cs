@@ -118,6 +118,8 @@ namespace Island
             yield return Tap("Idea 0");
             for (int i = 0; i < 15; i++) yield return null;
             yield return Take("36-design");
+            yield return TestDrawing();
+            candidate = game.Studio.Preview;
             yield return Tap("Use design");
             Require(game.Home.Selected == Outfit.Custom && game.Home.HasCustom &&
                 game.Studio.field.value.Length == 0, "keep design without its prompt");
@@ -135,6 +137,8 @@ namespace Island
             Require(changed.body == candidate.body && changed.coat == candidate.coat && changed.hat == Hat.None &&
                 changed.back == Back.Cape && changed.backColor == 0xe33856, "revise an album design from the Hebrew keyboard");
             Require(game.Studio.Original.Equals(candidate), "editing keeps the saved version intact");
+            Require(changed.antennae == candidate.antennae && changed.tailLight == TailLight.Middle &&
+                changed.tailCount == 3, "typed edits keep drawn anatomy");
             Require(string.IsNullOrEmpty(game.Dialogs.Draft), "closing the Hebrew keyboard discards its text");
             for (int i = 0; i < 12; i++) yield return null;
             yield return Take("36c-changed");
@@ -155,6 +159,62 @@ namespace Island
             Require(Me.outfit == Outfit.Custom && Me.design.Equals(candidate) && State.realm == Realm.Forest &&
                 game.View.water != null && game.View.water.HasPanoramas, "restore forest with custom outfit");
             yield return Take("40-back");
+        }
+
+        IEnumerator TestDrawing()
+        {
+            var studio = game.Studio;
+            var initial = studio.Preview;
+            yield return Tap("Draw antennae");
+            Require(studio.Drawing, "open drawing pad");
+            yield return Take("36d-ink");
+            yield return Tap("Curl example");
+            Require(studio.Preview.HasAntennae, "live example");
+            yield return Tap("Cancel sketch");
+            Require(!studio.Drawing && studio.Preview.Equals(initial), "cancel keeps the draft intact");
+            yield return Tap("Draw antennae");
+            var surface = Root.Q<VisualElement>("Ink");
+            Vector2 ToScreen(Vector2 p) => Device(surface.LocalToWorld(p));
+            var center = new Vector2(302, 195);
+            int pen = ++id;
+            Contact(pen, ToScreen(center), TouchPhase.Began);
+            yield return null;
+            yield return null;
+            Vector2 tip = center;
+            for (int k = 1; k <= 32; k++)
+            {
+                float t = k / 32f;
+                const float tau = 2 * Mathf.PI;
+                tip = center + new Vector2(77 * t + 91 * Mathf.Pow(Mathf.Sin(t * Mathf.PI), 2),
+                    -131 * t - 61 * Mathf.Sin(t * tau));
+                Contact(pen, ToScreen(tip), TouchPhase.Moved);
+                yield return null;
+            }
+            Require(studio.Preview.HasAntennae && studio.Preview.antennae != Sketch.Curl, "preview follows the finger before release");
+            Contact(pen, ToScreen(tip), TouchPhase.Ended);
+            for (int i = 0; i < 4; i++) yield return null;
+            var line = studio.Preview.antennae;
+            yield return Take("36e-drawn");
+            yield return Tap("Erase stroke");
+            Require(!studio.Preview.HasAntennae, "remove both feelers");
+            yield return Tap("Undo stroke");
+            Require(studio.Preview.antennae == line, "undo restores the stroke");
+            yield return Tap("Tails 3");
+            yield return Tap("Lights 1");
+            Require(studio.Preview.tailCount == 3 && studio.Preview.tailLight == TailLight.Middle, "select middle jump light");
+            yield return Tap("Try jump");
+            yield return Until(() => studio.JumpTick > 8, 23, "jump on turntable");
+            yield return Take("36f-lights");
+            yield return Until(() => studio.JumpTick == 0, 30, "land on turntable");
+            yield return Tap("Turn design");
+            yield return Tap("Apply sketch");
+            Require(!studio.Drawing && studio.Preview.antennae == line, "accept the drawing");
+            using var album = new LocalProfile(true);
+            album.Keep(studio.Preview);
+            using var fresh = new LocalProfile(true);
+            fresh.RestoreDesigns(album.EncodeDesigns());
+            Require(fresh.Latest.Equals(studio.Preview), "drawn design survives an album round trip");
+            yield return Take("36g-ready");
         }
 
         IEnumerator Destination(Realm realm, Design design, string prefix)

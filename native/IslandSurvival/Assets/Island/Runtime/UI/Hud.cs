@@ -24,7 +24,13 @@ namespace Island.UI
         readonly Stamp[] lives = new Stamp[Rules.Lives];
         readonly Stamp gearIcon;
         readonly Label balance, toastText, counter, cooldown, helpText;
-        readonly Badge player, npc;
+        readonly Badge player;
+        readonly Badge[] rivals = new Badge[Rules.Rivals];
+        readonly Vector2[] visibleTags = new Vector2[Rules.Slots];
+        readonly VisualElement[] slots = new VisualElement[Weapons.Count];
+        int lastInventory = -1;
+        Gear lastGear;
+        public Action<Gear> SelectWeapon;
         float width, height;
         int stickId = -1, panId = -1;
         int cachedCoins = -1, cachedLives = -1;
@@ -46,7 +52,7 @@ namespace Island.UI
             Fill(hitArea);
             OrbitInput();
 
-            npc = new Badge(kit, root, true);
+            for (int i = 0; i < rivals.Length; i++) rivals[i] = new Badge(kit, root, true, i);
             player = new Badge(kit, root, false);
             behind = Box(root, 0, 0, 57, 57, C(0x643987), 29, "Rival direction");
             Edge(behind, 3, Cream);
@@ -93,6 +99,15 @@ namespace Island.UI
             releaseJump = Hit(jump, null, () => Jump?.Invoke(true), () => Jump?.Invoke(false));
             gear = kit.Round(root, "Gear", 0, 0, 75, Icon.Sword, Teal, () => Equip?.Invoke(), .72f);
             gearIcon = gear.Q<Stamp>();
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var arm = (Gear)i;
+                var tile = Box(root, 0, 0, 69, 69, Deep, 22, "Choose " + arm);
+                IconAt(tile, Stamp.WeaponIcon(arm), 31, 31, 53);
+                kit.Tap(tile, () => SelectWeapon?.Invoke(arm));
+                Show(tile, false);
+                slots[i] = tile;
+            }
             wardrobe = kit.Round(root, "Wardrobe", 0, 0, 72, Icon.Shirt, Teal, () => Wear?.Invoke(), .68f);
 
             toast = Box(root, 0, 0, 500, 62, new Color(.035f, .2f, .275f, .91f), 33, "Toast");
@@ -108,6 +123,7 @@ namespace Island.UI
 
         public void Layout(float w, float h)
         {
+            lastInventory = -1;
             width = w;
             height = h;
             Pos(mini.root, 26, 23, 182, 182);
@@ -142,12 +158,10 @@ namespace Island.UI
 
         public void Photo(Texture2D texture) => player.SetPhoto(texture);
 
-        public void Refresh(GameState state, Vector3 humanAnchor, Vector3 otherAnchor, Point forward, float dt)
+        public void Refresh(GameState state, Vector3[] anchors, Point forward, float dt)
         {
             var me = state.players[0];
-            var other = state.players[1];
-            Point delta = other.position - me.position;
-            float distance = delta.Length;
+
             mini.Refresh(state);
             if (me.lives != cachedLives)
             {
@@ -160,27 +174,86 @@ namespace Island.UI
             Show(warp, me.hasTeleport);
             if (me.hasTeleport)
                 Set(cooldown, me.teleportCooldown > 0 ? Mathf.CeilToInt(me.teleportCooldown / (float)Rules.Rate).ToString() : "");
-            Show(gear, me.hasHammer);
-            gearIcon.Change(me.gear == Gear.Hammer ? Icon.Hammer : Icon.Sword);
+            if (lastInventory != me.weapons || lastGear != me.gear)
+            {
+                lastInventory = me.weapons;
+                lastGear = me.gear;
+                Show(gear, me.weapons != 0);
+                gearIcon.Change(Stamp.WeaponIcon(me.gear));
+                int n = 0;
+                for (int i = 0; i < slots.Length; i++) if (Weapons.Owns(me, (Gear)i)) n++;
+                // The round switch is enough for a pair. More choices get direct touch buttons.
+                float space = Mathf.Clamp((width - 666) / n, 60, 80);
+                int tile = 0;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    bool show = n >= 3 && Weapons.Owns(me, (Gear)i);
+                    Show(slots[i], show);
+                    if (!show) continue;
+                    bool selected = i == (int)me.gear;
+                    float x = (width - 124) * .5f + (tile++ - (n - 1) * .5f) * space;
+                    Center(slots[i], x, height - (width < 1030 ? 155 : 71), 69, 69);
+                    Scale(slots[i], Mathf.Min(1, space / 76));
+                    Edge(slots[i], 3, selected ? Cream : C(0x8cbbb7));
+                    slots[i].style.backgroundColor = selected ? Teal : new Color(.043f, .134f, .197f, .85f);
+                }
+            }
             Show(respawning, !me.Alive && me.lives > 0);
             if (!me.Alive)
                 Set(counter, Mathf.CeilToInt(me.respawn / (float)Rules.Rate).ToString());
-            // A close opponent projects onto the player. Separate the two name tags before
-            // displaying them so neither health bar can hide the other during an encounter.
-            float xGap = (otherAnchor.x - humanAnchor.x) * width;
-            float overlap = 183 - Mathf.Abs(xGap);
-            float yGap = (humanAnchor.y - otherAnchor.y) * height + 17;
-            if (me.Alive && other.Alive && otherAnchor.z > 0 && distance < 24 && width > 0 &&
-                overlap > 0 && Mathf.Abs(yGap) < 62)
+            Vector3 human = anchors[0];
+            player.Move(me, human, width, height, 1);
+            int shown = 0;
+            if (me.Alive) visibleTags[shown++] = new Vector2(human.x * width, human.y * height + 17);
+            bool near = false, warn = false;
+            Point delta = default;
+            float closest = 9;
+            for (int i = 0; i < rivals.Length; i++)
             {
-                float shift = (xGap < 0 ? -1 : 1) * overlap / (2 * width);
-                otherAnchor.x += shift;
-                humanAnchor.x -= shift;
+                var other = state.players[i + 1];
+                var d = other.position - me.position;
+                float distance = d.Length;
+                var screen = anchors[i + 1];
+                bool outside = screen.z <= 0 || screen.y < .04f || screen.y > 1 || screen.x < .04f || screen.x > .96f;
+                if (other.Alive && me.Alive)
+                {
+                    if (distance < 6.3f) near = true;
+                    if (outside && distance < closest)
+                    {
+                        closest = distance;
+                        delta = d;
+                        warn = true;
+                    }
+                }
+                bool visible = other.Alive && distance <= 25 && !outside && width > 0 && height > 0;
+                if (visible)
+                {
+                    var tag = new Vector2(Mathf.Clamp(screen.x * width, 86, width - 86), screen.y * height);
+                    // In a crowd, put the next badge above its neighbour. Hide
+                    // labels that would otherwise cover health or map controls.
+                    // Each pass clears at least one lower row. Leave a
+                    // small margin for rounding at fractional UI scales.
+                    for (int row = 0; row < shown; row++)
+                    {
+                        float next = tag.y;
+                        for (int j = 0; j < shown; j++)
+                            if (Mathf.Abs(visibleTags[j].x - tag.x) < 170 && Mathf.Abs(visibleTags[j].y - tag.y) < 55)
+                                next = Mathf.Max(next, visibleTags[j].y + 58);
+                        if (next <= tag.y) break;
+                        tag.y = next;
+                    }
+                    visible = tag.y < height - 49 && (tag.x > 286 || tag.y < height - 190) &&
+                        (tag.x < width - 465 || tag.y < height - 88);
+                    if (visible)
+                    {
+                        visibleTags[shown++] = tag;
+                        screen.x = tag.x / width;
+                        screen.y = tag.y / height;
+                    }
+                }
+                rivals[i].Move(other, screen, width, height,
+                    visible ? Mathf.Lerp(.98f, .75f, Mathf.InverseLerp(5, 19, distance)) : 0);
             }
-            player.Move(me, humanAnchor, width, height, 1);
-            bool outOfView = otherAnchor.z <= 0 || otherAnchor.y < .04f || otherAnchor.y > 1 || otherAnchor.x < .04f || otherAnchor.x > .96f;
-            npc.Move(other, otherAnchor, width, height, distance > 24 || outOfView ? 0 : Mathf.Lerp(.98f, .75f, Mathf.InverseLerp(5, 19, distance)));
-            bool warn = other.Alive && me.Alive && distance < 9 && outOfView;
             Show(behind, warn);
             Show(bearing, warn);
             if (warn)
@@ -204,9 +277,8 @@ namespace Island.UI
                 impact.style.opacity = impactClock / .19f;
                 impactClock -= dt;
             }
-            bool near = me.Alive && other.Alive && distance < 6.3f && me.knockouts == 0;
             // Players returning with the fox unlocked still need to see the new controls.
-            Show(help, me.Alive && me.knockouts == 0 && !me.hasHammer && (near || state.tick < Rules.Rate * 5));
+            Show(help, me.Alive && me.knockouts == 0 && me.weapons == 0 && (near || state.tick < Rules.Rate * 5));
             Set(helpText, kit.TouchUsed ? near ? Hebrew.Hold : Hebrew.TouchRun : near ? Hebrew.Fight : Hebrew.Keys);
         }
 
@@ -333,11 +405,11 @@ namespace Island.UI
             readonly Label name;
             readonly bool computer;
             int health = -1;
-            public Badge(Kit kit, VisualElement parent, bool npc)
+            public Badge(Kit kit, VisualElement parent, bool npc, int index = 0)
             {
                 computer = npc;
                 badge = Box(parent, 0, 0, 164, 47, new Color(.043f, .139f, .193f, .88f), 24, npc ? "Rival badge" : "Player badge");
-                var ring = Box(badge, 118, -3, 53, 53, npc ? C(0x8642ac) : Teal, 27);
+                var ring = Box(badge, 118, -3, 53, 53, npc ? IslandMap.RivalColor(index) : Teal, 27);
                 Edge(ring, 3, Cream);
                 IconAt(badge, npc ? Icon.Robot : Icon.Person, 144.5f, 23, 39, Cream);
                 portrait = Box(badge, 121, 0, 47, 47, Color.clear, 24);

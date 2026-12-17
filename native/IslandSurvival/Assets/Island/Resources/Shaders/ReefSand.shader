@@ -67,7 +67,7 @@ Shader "Island/ReefSand"
                 color *= i.layers.a * (1 - i.layers.b * .68);
                 half3 lit = ReefLight(i.world, n, color, .018, 0);
                 return half4(lerp(lit, ReefFogColor(normalize(i.world - _WorldSpaceCameraPos)),
-                    smoothstep(33, 41.25, length(p))), 1);
+                    smoothstep(2, 10.25, length(p) - _IslandRadius)), 1);
             }
             ENDHLSL
         }

@@ -22,10 +22,10 @@ namespace Island.World
         {
             var b = new Batch();
             var rng = new Scatter(2073);
-            var previous = Track(-31);
-            for (int i = 1; i < 79; i++)
+            var previous = Track(-Forest.Radius + .4f);
+            for (int i = 1; i < 133; i++)
             {
-                var p = Track(-31 + i * .68f);
+                var p = Track(-Forest.Radius + .4f + i * .68f);
                 var tangent = (p - previous).normalized;
                 var across = Cross(up, tangent);
                 var turn = Turn(up, Atan2(tangent.x, tangent.z) * Rad2Deg);
