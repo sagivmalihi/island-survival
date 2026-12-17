@@ -154,9 +154,44 @@ xcodebuild -project native/Builds/iOS/Unity-iPhone.xcodeproj -scheme Unity-iPhon
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" build
 ```
 
-Use Xcode for a device build later. Pick the signing team locally. Keep credentials, profiles and
-build products outside Git. Check both landscape orientations on the target iPad, especially the
-safe area, real keyboard, camera permission and interruption, two thumbs and sustained frame times.
+### Install the game on one iPad
+
+On the prepared Mac, open **Install Island on iPad** in `native/Builds`. Connect one unlocked
+iPad with a USB data cable. Check its name, then click **Install and open**. Xcode may register
+that iPad on the configured developer team and create a development profile. Keep the cable
+connected and allow signing on the Mac if prompted. The installer never submits the game to Apple
+for distribution.
+
+On first use, tap **Trust** on the iPad. In **Settings → Privacy & Security → Developer Mode**,
+enable [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device),
+restart and confirm after unlocking. If the setting is missing, start pairing in Xcode’s Device Hub.
+The installer waits up to 15 minutes for the same iPad. The game needs Developer Mode enabled
+while you use this build. Reinstall when the development signature needs renewing.
+
+On the real iPad, try both landscape orientations, two thumbs together for run and jump, the Hebrew
+keyboard, denying camera access, and returning from the lock screen. Play long enough to check
+heat and sustained frame rates. The simulator cannot verify those device conditions.
+
+#### Prepare or refresh the Mac installer
+
+Use macOS 14 or later with full Xcode, an Apple Development identity and a local development
+profile. After exporting the iOS project from Unity, run these from the repository root.
+
+```sh
+native/Tools/iPad/check.sh
+native/Tools/iPad/prepare.sh
+open "native/Builds/Install Island on iPad.app"
+```
+
+On a new Mac, set `ISLAND_APPLE_TEAM` to the team ID for the first preparation. The installer
+uses Xcode’s account unless the private `~/.local/share/island-survival/ipad/Setup.plist`
+specifies both `keyFile` (an absolute path to an existing signing API key) and `issuer` (its
+issuer ID). Keep this file owner-only and outside Git. The app contains no key or device list.
+
+`prepare.sh` stages the Unity export privately, compiles the Mac utility, then warms and verifies
+a local iPad build before switching to it. It does not register devices. Run `build.sh` in
+`native/Tools/iPad` to refresh just the utility. The bundled `Contents/MacOS/IslandPad` accepts
+`--check` for a read-only check and `--install` for the same explicit install action as the button.
 
 ## Verify
 

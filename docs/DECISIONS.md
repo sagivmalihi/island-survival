@@ -327,3 +327,6 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   of its curve, the number of tails and the jump-light choice in the local album.
   Movement of antennae and tails follows the character's pose. It has no effect on reach,
   collision, movement or damage. Preserve old designs with empty defaults.
+- **2026-12-17 · Family iPad installation.** Use a direct Xcode development build. Prepare it
+  locally and register the selected USB iPad only when installation starts. Keep signing
+  credentials and device identifiers outside the repository and the Mac installer.
