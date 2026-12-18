@@ -1,6 +1,8 @@
 # מבוך האוצרות (Treasure Maze) · scope
 
-Scoped with Sagiv on 2026-12-18. Nothing is built yet. The name is a working title; Arielle
+Scoped with Sagiv on 2026-12-18. Nothing is built yet. **We build the whole game in one go:
+third-person 3D, all three maze worlds, every screen and sound. There is no prototype, no flat
+test version and no stage where the work stops to decide whether to go on.** The name is a working title; Arielle
 names it. `BRIEF.md` stays as it is: this is a second way to play, with its own rules.
 
 ## The idea
@@ -29,8 +31,9 @@ that happens in real time are ours.
 | How you get to it | Three new maze worlds you can pick, next to the three existing deathmatch islands                                                                |
 | How it looks      | 3D, third person, walking through the maze. Tiles are logic only: they show on the map and decide where you can walk. The landscape has no seams |
 | Treasures         | Shared. Whoever gets to a treasure first takes it. No cards and no personal targets                                                              |
-| Who plays first   | One person and 3 computer hunters. Computer hunters cannot change the maze                                                                       |
-| Multiplayer       | Part of v1.0. The first playable is built ready for it (see "Ready for multiplayer")                                                             |
+| What gets built   | The whole game in one build, not a prototype and not a test version first                                                                        |
+| Who plays         | One person and 3 computer hunters. Computer hunters cannot change the maze                                                                       |
+| Multiplayer       | Part of v1.0, the version after this build. This build is made ready for it (see "Ready for multiplayer")                                        |
 | How a round ends  | A fixed number of treasures. Play until all are found. The most treasures wins, and a tie is a tie                                               |
 | Later, not now    | Treasures worth different amounts                                                                                                                |
 
@@ -127,8 +130,9 @@ spare > [A][B][C][D][E][F][G][H][I][J]          before
 | A tile edge shows in 3D, or a push leaves a seam | Ground and walls are joined again after every push. The Touch Review journey takes pictures along a row that has just moved, and they are looked at |
 | In multiplayer, one person freezes everyone      | The meter, plus a time limit on planning (about 12 s, with a countdown)                                                                             |
 
-The first thing to find out is whether stop, push, run is fun for an 8-year-old. That is why
-the build starts with a quick top-down test of the rules (see "Build order").
+Whether stop, push, run is fun for an 8-year-old is answered by Arielle playing the finished
+game. The meter time, the number of treasures and the hunters' speed are settings, so changing
+them after she plays is cheap.
 
 ## Computer hunters
 
@@ -136,7 +140,7 @@ They send the same Intent a person does, and the rules are the same for every sl
 simply never asks for a push. A hunter walks to the nearest treasure it can reach. When it can
 reach none, it walks to the reachable spot nearest a treasure and waits for the maze to change.
 Walking speed and a short pause before it sets off again after the maze changes are the
-difficulty dials; the first playable has one easy setting.
+difficulty dials; this build has one easy setting.
 
 ## How it fits the Unity project
 
@@ -172,8 +176,8 @@ difficulty dials; the first playable has one easy setting.
 
 ## Ready for multiplayer
 
-v1.0 has people playing each other. The first playable does not build the network, but it is
-built so that adding it changes no rule:
+v1.0 has people playing each other. This build does not include the network, but it is built
+so that adding it changes no rule:
 
 1. **Every slot is a person or a computer.** The maze code is given "my slot" and never assumes
    the person is slot 0 (the survival runtime does: `Player => State.players[0]`).
@@ -192,9 +196,9 @@ Left for v1.0 to decide: how devices find each other (same Wi-Fi or over the int
 the app gets onto a second iPad (today it is one USB install through Xcode), how many people
 play, and whether the photo is shared (Sagiv's decision, as in the brief).
 
-## The first playable
+## What gets built
 
-In:
+The whole game, in one build:
 
 1. The rules above, with checks and bot measurements.
 2. Three maze worlds in third-person 3D, each one seamless landscape: the forest (thick hedges
@@ -206,28 +210,29 @@ In:
 5. About 5 kinds of treasure, each with a Hebrew name, a map icon and a small 3D model.
 6. Sounds for the slide, a find and the end of the round.
 
-Out, until it has been played:
+Not in this build:
 
-- The network (v1.0).
+- The network (v1.0, the version after this one).
 - Treasures worth different amounts.
 - Coins, the shop, weapons and the map teleport.
 - Special tiles and powers (a locked row, a double push, a trap).
 - Difficulty levels and other board sizes.
 
-## Build order
+## Order of work
 
-1. **Rules and the map first.** The rules, their checks, and the map as a top-down view you
-   can play in the app. This is a quick test of the rules, not the game: the game is third
-   person in 3D. The view stays on as the map and the push view, so nothing is thrown away.
-   Arielle plays it. If stop, push, run is not fun here, 3D will not fix it, and the rules
-   change here, cheaply.
-2. **3D.** The seamless landscape built from the tiles, the third-person camera with fading
-   walls, the treasures and their beams. The forest maze comes first; the reef and the city
-   follow once it plays well, as new looks on the same rules.
-3. **Screens and words.** Play screen, push view, result screen, Hebrew.
-4. **Tuning.** Bots measure round length, time spent frozen and how often a child-like player
-   wins. Then Arielle plays on the iPad and says what to change.
-5. **v1.0: multiplayer.** Starts from the list in "Ready for multiplayer".
+This is the order the work is done in. It is not a list of stages: nothing is dropped if an
+earlier part runs long, and the game goes to Arielle when all of it works.
+
+1. **Rules.** The simulation, its checks, and the bots that play it.
+2. **The map and the push view.** Every later part needs them to be played.
+3. **The 3D mazes.** The seamless landscape built from the tiles, the third-person camera with
+   fading walls, the treasures and their beams, for the forest, the reef and the city.
+4. **Screens, words and sounds.** The way in, the play screen, the result screen, Hebrew.
+5. **Tuning.** Bots measure round length, time spent frozen and how often a child-like player
+   wins. Then Arielle plays the whole game on the iPad and says what to change.
+
+After this build comes v1.0 with multiplayer, starting from the list in "Ready for
+multiplayer".
 
 ## Defaults picked here (change any)
 
@@ -237,4 +242,4 @@ Out, until it has been played:
 - Hunters do not block each other.
 - A treasure that falls off the board waits on the spare.
 - The maze never moves by itself. Only a person's push changes it.
-- Treasures pay no coins in the first playable.
+- Treasures pay no coins.

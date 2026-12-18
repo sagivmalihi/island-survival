@@ -334,7 +334,8 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   tiles where hunters collect treasures and nobody fights. Treasures are shared: the first
   hunter to touch one takes it. It is played in 3D and third person; the tiles show only on the
   map and the landscape has no seams. Build it in the Unity app as three maze worlds (forest,
-  reef, city) in the picker, next to the three deathmatch islands. Start with one person and
-  three computer hunters that cannot push. Play until every treasure is found; the most
-  treasures wins and a tie stands. Multiplayer is part of v1.0, so the freeze is a phase of the
-  simulation. The rules, defaults and build order are in [MAZE-SCOPE.md](MAZE-SCOPE.md).
+  reef, city) in the picker, next to the three deathmatch islands. Build the whole game in one
+  go, with no prototype or test version first. One person plays three computer hunters that
+  cannot push. Play until every treasure is found; the most treasures wins and a tie stands.
+  Multiplayer is part of v1.0, so the freeze is a phase of the simulation. The rules, defaults
+  and order of work are in [MAZE-SCOPE.md](MAZE-SCOPE.md).
