@@ -26,6 +26,7 @@ namespace Island
         bool firstShop;
         bool review;
         bool photoFailed;
+        Page albumOrigin;
 
         public IslandView View { get; private set; }
         public GameState State { get; private set; }
@@ -83,6 +84,8 @@ namespace Island
             Home.Browse = () => Navigate(Page.Cast);
             Home.Create = () => Navigate(Page.Studio);
             Studio.Back = Back;
+            Studio.ManageAlbum = () => Navigate(Page.Album);
+            Dialogs.DeleteDesign = DeleteDesign;
             Studio.Keyboard = () => Navigate(Page.PromptKeys);
             Studio.Describe = (line, variant) =>
             {
@@ -159,6 +162,21 @@ namespace Island
                 Destroy(image);
             };
             Dialogs.Forget = () => StorePhoto(null);
+        }
+
+        Design StudioBasis => Home.Wearable == Outfit.Custom ? profile.Latest :
+            new Design { version = 1, body = Home.Wearable };
+
+        void DeleteDesign(Design design)
+        {
+            if (ScreenPage != Page.Album || !profile.RemoveDesign(design)) return;
+            var selected = Home.Selected == Outfit.Custom && !profile.Latest.Valid ? Outfit.Dragon : Home.Selected;
+            Home.Profile(Home.field.value, selected, profile.Fox, profile.Latest.Valid);
+            State = Rules.Start(Home.PlayerName, 72, profile.Fox, profile.Look, State.realm, profile.Latest);
+            // Discard an unchanged preview of the deleted character. Keep unsaved edits.
+            if (Studio.Preview.Equals(design)) Studio.Clear();
+            Studio.RefreshAlbum(profile.Designs, View.portraits.Album(profile.Designs), StudioBasis);
+            Navigate(albumOrigin);
         }
 
         bool StorePhoto(Texture2D photo)
@@ -248,12 +266,16 @@ namespace Island
                 View.Reset(State);
                 View.actors[0].ResetPose(Forest.Start, 153 + Home.Spin, Home.Selected, profile.Latest);
             }
-            if (page == Page.Worlds || page == Page.Cast)
+            if (page == Page.Album)
+            {
+                if ((ScreenPage != Page.Cast && ScreenPage != Page.Studio) || !profile.Latest.Valid) return;
+                albumOrigin = ScreenPage;
+            }
+            if (page == Page.Worlds || page == Page.Cast || page == Page.Album)
                 foreach (var actor in View.actors)
                     actor.root.gameObject.SetActive(false);
-            if (page == Page.Studio && ScreenPage != Page.PromptKeys)
-                Studio.Open(profile.Designs, View.portraits.Album(profile.Designs),
-                    Home.Wearable == Outfit.Custom ? profile.Latest : new Design { version = 1, body = Home.Wearable });
+            if (page == Page.Studio && ScreenPage != Page.PromptKeys && ScreenPage != Page.Album)
+                Studio.Open(profile.Designs, View.portraits.Album(profile.Designs), StudioBasis);
             if (page == Page.Home && ScreenPage == Page.Studio)
                 Studio.Clear();
             ScreenPage = page;
@@ -263,7 +285,9 @@ namespace Island
             Kit.Show(Home.root, page == Page.Home);
             Kit.Show(Studio.root, page == Page.Studio);
             Kit.Show(Hud.root, page == Page.Play);
-            Dialogs.Display(page, State, page == Page.PromptKeys ? Studio.field.value : Home.field.value, profile.Sound, profile.Photo != null);
+            Dialogs.Display(page, State, page == Page.PromptKeys ? Studio.field.value : Home.field.value,
+                profile.Sound, profile.Photo != null, profile.Designs,
+                page == Page.Album ? View.portraits.Album(profile.Designs) : null);
             if (page == Page.Photo)
             {
                 photoFailed = false;
@@ -295,6 +319,9 @@ namespace Island
                     break;
                 case Page.PromptKeys:
                     Navigate(Page.Studio);
+                    break;
+                case Page.Album:
+                    Navigate(albumOrigin);
                     break;
                 case Page.Cast:
                 case Page.Studio:

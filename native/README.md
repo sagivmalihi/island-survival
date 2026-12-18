@@ -36,6 +36,10 @@ stay in the editor while you work and are discarded when you leave. Only the des
 The offline creator matches familiar Hebrew and English words to bodies, colors, markings and
 accessories. Use the suggested ideas for examples of combinations it understands.
 
+To delete a saved character, tap **מחיקת דמות** in the character grid or **מחיקה** beside the
+studio album. Pick a portrait, then choose **מוחקים** to delete it or **ביטול** to keep it.
+Deleting the selected character switches to the next saved design, or the dragon if none remain.
+
 ### Draw a new pair of antennae
 
 1. In **יוצרים דמות**, choose a saved design or try **קפיברה סגולה עם מחושים ושלושה זנבות זוהרים**.

@@ -105,11 +105,25 @@ namespace Island
             designs.Insert(0, design);
             if (designs.Count > Capacity)
                 designs.RemoveAt(Capacity);
-            if (!temporary)
-            {
-                PlayerPrefs.SetString(LibraryKey, EncodeDesigns());
-                PlayerPrefs.Save();
-            }
+            SaveAlbum();
+        }
+
+        // Match the confirmed design, never the position of a shifting thumbnail.
+        public bool RemoveDesign(Design design)
+        {
+            if (!design.Valid || !designs.Remove(design)) return false;
+            if (Look == Outfit.Custom && designs.Count == 0)
+                Look = Outfit.Dragon;
+            SaveAlbum();
+            return true;
+        }
+
+        void SaveAlbum()
+        {
+            if (temporary) return;
+            PlayerPrefs.SetString(LibraryKey, EncodeDesigns());
+            PlayerPrefs.SetString(LookKey, Look.ToString());
+            PlayerPrefs.Save();
         }
 
         public void Store(string name, Outfit outfit, bool fox)

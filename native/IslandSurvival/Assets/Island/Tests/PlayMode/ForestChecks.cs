@@ -140,6 +140,41 @@ namespace Island.Tests
             Assert.That(restored.Look, Is.EqualTo(Outfit.Dragon));
         }
 
+        [Test]
+        public void AlbumRemovalPersistsOnlyTheChosenVersionAndFallsBackAfterTheLast()
+        {
+            using var local = new LocalProfile(true);
+            var cat = new Design { version = 1, body = Outfit.Cat, hat = Hat.Crown };
+            var twin = cat;
+            twin.antennae = Sketch.Curl;
+            var bunny = new Design { version = 1, body = Outfit.Bunny };
+            local.Keep(cat);
+            local.Keep(twin);
+            local.Keep(bunny);
+            local.Store("test", Outfit.Custom, true);
+            local.Mute();
+            Assert.That(local.RemoveDesign(twin), Is.True);
+            Assert.That(local.RemoveDesign(twin), Is.False);
+            Assert.That(local.RemoveDesign(default), Is.False);
+            using var restored = new LocalProfile(true);
+            restored.RestoreDesigns(local.EncodeDesigns());
+            CollectionAssert.AreEqual(new[] { bunny, cat }, restored.Designs);
+            Assert.That(local.RemoveDesign(bunny), Is.True);
+            Assert.That(local.Latest.Equals(cat), Is.True);
+            Assert.That(local.Look, Is.EqualTo(Outfit.Custom));
+            Assert.That(local.RemoveDesign(cat), Is.True);
+            restored.RestoreDesigns(local.EncodeDesigns());
+            Assert.That(restored.Designs, Is.Empty);
+            Assert.That(local.Look, Is.EqualTo(Outfit.Dragon));
+            Assert.That(local.Name, Is.EqualTo("test"));
+            Assert.That(local.Fox, Is.True);
+            Assert.That(local.Sound, Is.False);
+            local.Keep(cat);
+            local.Store("test", Outfit.Fox, true);
+            Assert.That(local.RemoveDesign(cat), Is.True);
+            Assert.That(local.Look, Is.EqualTo(Outfit.Fox));
+        }
+
         [UnityTest]
         public IEnumerator ChangingDesignReleasesPiecesAndRestoresTheStockColors()
         {

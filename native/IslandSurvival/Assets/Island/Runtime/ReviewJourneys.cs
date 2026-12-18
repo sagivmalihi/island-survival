@@ -57,6 +57,59 @@ namespace Island
             yield return Tap("Done");
         }
 
+        IEnumerator AlbumRemoval()
+        {
+            if (game.ScreenPage == Page.Play) yield return LeaveRun();
+            var saved = new Design[6];
+            for (int i = 0; i < saved.Length; i++)
+            {
+                yield return Tap("Create");
+                game.Studio.Propose(Hebrew.Ideas[i]);
+                saved[i] = game.Studio.Preview;
+                yield return Tap("Use design");
+            }
+            yield return Tap("Create");
+            yield return Tap("Saved 2");
+            Require(game.Studio.Preview.Equals(saved[3]), "third portrait from the right");
+            yield return Take("album-full");
+            yield return Tap("Delete from album");
+            yield return Take("album-pick");
+            yield return Tap("Remove saved 2");
+            yield return Take("album-confirm");
+            yield return Tap("Keep character");
+            yield return Tap("Cancel album");
+            Require(game.ScreenPage == Page.Studio && game.Studio.Preview.Equals(saved[3]) &&
+                Root.Q("Saved 5") != null, "cancel keeps the draft and all six portraits");
+            yield return Tap("Delete from album");
+            yield return Tap("Remove saved 2");
+            yield return Tap("Confirm delete");
+            Require(game.ScreenPage == Page.Studio && !game.Studio.Preview.Valid &&
+                Root.Q("Saved 5") == null && Me.design.Equals(saved[5]), "remove an older design without changing the active one");
+            yield return Tap("Saved 2");
+            Require(game.Studio.Preview.Equals(saved[2]), "portrait and design still match after removal");
+            yield return Tap("Close studio");
+            yield return Tap("Costume");
+            yield return Take("album-cast");
+            yield return Tap("Delete from cast");
+            yield return Tap("Remove saved 0");
+            yield return Tap("Confirm delete");
+            Require(game.ScreenPage == Page.Cast && Me.design.Equals(saved[4]) && game.Home.HasCustom,
+                "deleting active design selects the next saved one");
+            for (int i = 3; i >= 0; i--)
+            {
+                yield return Tap("Delete from cast");
+                if (i == 0) yield return Take("album-last");
+                yield return Tap("Remove saved " + i);
+                yield return Tap("Confirm delete");
+            }
+            Require(!game.Home.HasCustom && !Me.design.Valid && game.Home.Selected == Outfit.Dragon &&
+                Root.Q("Delete from cast") == null && Root.Q("My design") == null, "empty album leaves built-in characters");
+            yield return Tap("Close");
+            yield return Tap("Create");
+            Require(Root.Q("Saved 0") == null && Root.Q("Delete from album") == null, "studio reopens with no stale designs");
+            yield return Tap("Close studio");
+        }
+
         IEnumerator Journeys()
         {
             game.ReviewDelta = 1f / 30;

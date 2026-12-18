@@ -9,7 +9,7 @@ namespace Island.UI
     {
         Coin, Heart, EmptyHeart, Star, Diamond, Left, Right, Play, Pause, Close,
         Camera, Shop, Fox, Shirt, Speaker, Mute, Person, Robot, Home, Check,
-        Sword, Hammer, Lock, Spark, Keys, Target, Leaf, Jump, Sprint, Wand, Grid, Dice, Bow, Rifle, Bazooka, Antennae
+        Sword, Hammer, Lock, Spark, Keys, Target, Leaf, Jump, Sprint, Wand, Grid, Dice, Bow, Rifle, Bazooka, Antennae, Trash
     }
 
     // Vector art uses the same 100 by 100 view box for every target.
@@ -115,6 +115,13 @@ namespace Island.UI
             Color cream = C(0xfff4cb), navy = C(0x123852), gold = C(0xffbc24);
             switch (kind)
             {
+                case Icon.Trash:
+                    Block(35, 6, 30, 18, 7, ink);
+                    Block(10, 19, 80, 11, 5, ink);
+                    Begin(21, 40); Line(26, 87); Line(74, 87); Line(79, 40); Stroke(ink, 9);
+                    Begin(40, 46); Line(42, 71); Stroke(ink, 7);
+                    Begin(60, 46); Line(58, 71); Stroke(ink, 7);
+                    break;
                 case Icon.Grid:
                     for (int i = 0; i < 4; i++)
                         Block(8 + 46 * (i % 2), 8 + 46 * (i / 2), 38, 38, 10, ink);

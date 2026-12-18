@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Island.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -64,11 +65,47 @@ namespace Island.UI
                 }
                 kit.Tap(card, () => Dress?.Invoke(outfit));
             }
-            kit.Button(window, "New design", player.design.Valid ? 817 : 610, 599, 365, 73,
+            kit.Button(window, "New design", player.design.Valid ? 967 : 610, 599, 342, 73,
                 Hebrew.Create, C(0x8053cb), () => Navigate?.Invoke(Page.Studio), 32, Icon.Wand);
             if (player.design.Valid)
-                kit.Button(window, "My design", 403, 599, 365, 73, Hebrew.Mine, Sun,
+            {
+                kit.Button(window, "My design", 601, 599, 342, 73, Hebrew.Mine, Sun,
                     () => Dress?.Invoke(Outfit.Custom), 32, Icon.Spark);
+                kit.Button(window, "Delete from cast", 253, 599, 286, 73, Hebrew.DeleteDesign, Red,
+                    () => Navigate?.Invoke(Page.Album), 29, Icon.Trash);
+            }
+        }
+
+        void DeleteGallery(IReadOnlyList<Design> designs, Texture2D[] portraits)
+        {
+            window?.RemoveFromHierarchy();
+            float w = Mathf.Max(640, 54 + 170 * designs.Count);
+            Window(Hebrew.PickDelete, w, 436);
+            for (int i = 0; i < designs.Count; i++)
+            {
+                var design = designs[i];
+                var picture = portraits[i];
+                float x = w * .5f + ((designs.Count - 1) * .5f - i) * 170;
+                var tile = Plate(window, "Remove saved " + i, x, 211, 154, 196, Teal, 28, 3);
+                Box(tile, 5, 5, 144, 144, Teal, 24).style.backgroundImage = picture;
+                kit.Text(tile, Hebrew.OutfitName(design.body), 77, 169, 148, 42, 25, Pearl);
+                kit.Tap(tile, () =>
+                {
+                    window.RemoveFromHierarchy();
+                    Window(Hebrew.ConfirmDelete, 640, 492, false);
+                    var frame = Plate(window, "Delete portrait", 320, 204, 190, 190, Teal, 45);
+                    Box(frame, 6, 6, 178, 178, Teal, 39).style.backgroundImage = picture;
+                    kit.Text(window, Hebrew.GoneForever, 320, 346, 588, 55, 27, Ink);
+                    kit.Button(window, "Keep character", 464, 419, 252, 75, Hebrew.Cancel, Teal,
+                        () => DeleteGallery(designs, portraits), 32);
+                    kit.Button(window, "Confirm delete", 176, 419, 252, 75, Hebrew.Remove, Red,
+                        () => DeleteDesign?.Invoke(design), 31, Icon.Trash);
+                    Layout(width, height);
+                });
+            }
+            kit.Button(window, "Cancel album", w * .5f, 371, 259, 69, Hebrew.Cancel, Teal,
+                () => Back?.Invoke(), 30);
+            Layout(width, height);
         }
     }
 }

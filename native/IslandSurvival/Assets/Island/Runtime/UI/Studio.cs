@@ -27,7 +27,7 @@ namespace Island.UI
         readonly Label[] ideas = new Label[3];
         public Action<string, int> Describe;
         public Action<Design> Keep;
-        public Action Back, Keyboard;
+        public Action Back, Keyboard, ManageAlbum;
         readonly Action UpdateSentence;
         public Design Preview { get; private set; }
         public Design Original { get; private set; }
@@ -217,14 +217,22 @@ namespace Island.UI
 
         public void Open(IReadOnlyList<Design> designs, IReadOnlyList<Texture2D> portraits, Design start)
         {
-            basis = start;
-            hasAlbum = designs.Count > 0;
             Clear();
             Examples();
+            RefreshAlbum(designs, portraits, start);
+        }
+
+        public void RefreshAlbum(IReadOnlyList<Design> designs, IReadOnlyList<Texture2D> portraits, Design start)
+        {
+            basis = start;
+            hasAlbum = designs.Count > 0;
             carousel.Clear();
-            var caption = kit.Text(carousel, Hebrew.Recent, 265, 19, 517, 41, 25, Pearl);
+            Show(carousel, hasAlbum);
+            if (!hasAlbum) return;
+            var caption = kit.Text(carousel, Hebrew.Recent, 352, 6, 329, 44, 25, Pearl);
             Outline(caption, 2, Ink);
-            Show(carousel, designs.Count > 0);
+            kit.Button(carousel, "Delete from album", 99, 5, 154, 56, Hebrew.Erase, Red,
+                () => { field.Blur(); ManageAlbum?.Invoke(); }, 24, Icon.Trash);
             for (int i = 0; i < designs.Count; i++)
             {
                 var item = designs[i];

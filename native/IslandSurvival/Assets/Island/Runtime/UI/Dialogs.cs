@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Island.Simulation;
 using UnityEngine;
@@ -8,7 +9,7 @@ using static Island.UI.Kit;
 
 namespace Island.UI
 {
-    public enum Page { Home, Play, Map, Shop, Pause, Confirm, Keyboard, Photo, End, Worlds, Cast, Studio, PromptKeys, Loading }
+    public enum Page { Home, Play, Map, Shop, Pause, Confirm, Keyboard, Photo, End, Worlds, Cast, Studio, PromptKeys, Loading, Album }
 
     public sealed partial class Dialogs
     {
@@ -24,6 +25,7 @@ namespace Island.UI
         public Action<string> SetName, SetPrompt;
         public Action<Realm> Travel;
         public Action<Outfit> Dress;
+        public Action<Design> DeleteDesign;
         public Action Photo, Forget;
         Label photoStatus;
         VisualElement feed, shutter;
@@ -56,7 +58,8 @@ namespace Island.UI
             }
         }
 
-        public void Display(Page page, GameState state, string draft, bool sound, bool photo)
+        public void Display(Page page, GameState state, string draft, bool sound, bool photo,
+            IReadOnlyList<Design> designs, Texture2D[] portraits)
         {
             // A dismissed keyboard must not retain the last description.
             Draft = string.Empty;
@@ -75,6 +78,9 @@ namespace Island.UI
             {
                 case Page.Cast:
                     Gallery(state.players[0]);
+                    break;
+                case Page.Album:
+                    DeleteGallery(designs, portraits);
                     break;
                 case Page.Worlds:
                     Worlds();

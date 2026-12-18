@@ -15,6 +15,9 @@ namespace Island.UI
         public const string Create = "יוצרים דמות", Describe = "איך הדמות תיראה?", Prompt = "למשל, חתול סגול עם כתר";
         public const string NoMatch = "נסו חיה, צבע או כובע", More = "עוד רעיונות", Choose = "זו הדמות שלי!";
         public const string Recent = "היצירות האחרונות שלי", TryOne = "אפשר גם לנסות";
+        public const string DeleteDesign = "מחיקת דמות", PickDelete = "איזו דמות למחוק?";
+        public const string ConfirmDelete = "למחוק את הדמות?", Cancel = "ביטול";
+        public const string GoneForever = "אי אפשר להחזיר אותה אחרי המחיקה";
         public const string Change = "מה נשנה בדמות?", ChangeHint = "למשל, גלימה אדומה";
         public const string Saved = "מהאלבום שלי • ";
         public const string Other = "עוד גרסה", DefaultLook = "ננסה את זה על ";

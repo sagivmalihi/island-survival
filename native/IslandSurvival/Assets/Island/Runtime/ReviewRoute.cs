@@ -79,9 +79,12 @@ namespace Island
                 yield break;
             }
             bool expedition = Array.IndexOf(args, "-islandExpedition") >= 0;
-            if (expedition || Array.IndexOf(args, "-islandJourney") >= 0 || Array.IndexOf(args, "-islandDouble") >= 0)
+            bool album = Array.IndexOf(args, "-islandAlbum") >= 0;
+            if (album || expedition || Array.IndexOf(args, "-islandJourney") >= 0 || Array.IndexOf(args, "-islandDouble") >= 0)
             {
-                if (expedition)
+                if (album)
+                    yield return AlbumRemoval();
+                else if (expedition)
                     yield return Expedition();
                 else if (Array.IndexOf(args, "-islandDouble") >= 0)
                     yield return DoubleTouch();
@@ -188,6 +191,7 @@ namespace Island
             yield return RefillHeart();
             yield return TouchRun();
             yield return DoubleTouch();
+            yield return AlbumRemoval();
             yield return Journeys();
             yield return Equipment();
             Application.focusChanged -= OnFocus;
