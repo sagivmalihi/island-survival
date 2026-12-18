@@ -14,8 +14,9 @@ namespace Island.Input
         Vector2 motion;
         bool button, click, attackKey, latched;
         bool jumpButton, jumpKey, run;
-        public bool escape, map, shop, accept, keyboardUsed, previewJump;
-        public Realm? world;
+        public bool escape, map, shop, accept, keyboardUsed, previewJump, push;
+        // Number keys in the world picker: 1 to 3 are the islands, 4 to 6 the mazes.
+        public Realm? world, hunt;
         Intent once;
 
         // UI Toolkit can report the other finger's last position when a
@@ -54,9 +55,13 @@ namespace Island.Input
             shop = keys != null && keys.bKey.wasPressedThisFrame;
             previewJump = !playing && keys != null && keys.spaceKey.wasPressedThisFrame;
             accept = keys != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame);
-            world = null;
+            world = hunt = null;
+            push = playing && keys != null && keys.eKey.wasPressedThisFrame;
             if (keys != null && !playing)
             {
+                if (keys.digit4Key.wasPressedThisFrame || keys.numpad4Key.wasPressedThisFrame) hunt = Realm.Forest;
+                if (keys.digit5Key.wasPressedThisFrame || keys.numpad5Key.wasPressedThisFrame) hunt = Realm.Reef;
+                if (keys.digit6Key.wasPressedThisFrame || keys.numpad6Key.wasPressedThisFrame) hunt = Realm.City;
                 if (keys.digit1Key.wasPressedThisFrame || keys.numpad1Key.wasPressedThisFrame) world = Realm.Forest;
                 if (keys.digit2Key.wasPressedThisFrame || keys.numpad2Key.wasPressedThisFrame) world = Realm.Reef;
                 if (keys.digit3Key.wasPressedThisFrame || keys.numpad3Key.wasPressedThisFrame) world = Realm.City;

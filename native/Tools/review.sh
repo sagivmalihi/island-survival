@@ -45,6 +45,13 @@ elif [[ $# == 1 && $1 == --worlds ]]; then
   done
   run_review 1280 960 postcards ISLAND_WORLDS_PASSED -islandWorlds "$PWD/Reports/Destinations"
   run_review 1152 864 designs ISLAND_CAST_PASSED -islandCast "$PWD/Reports/Characters"
+elif [[ $# == 1 && $1 == --maze ]]; then
+  # A stand-in child plays one whole round in each treasure maze. Look at the pictures.
+  run_review 1280 960 maze ISLAND_MAZE_PASSED -islandMaze "$PWD/Reports/Mazes"
+  # The same screens on a wide laptop window, in one maze.
+  run_review 1366 768 maze-wide ISLAND_MAZE_PASSED -islandMaze "$PWD/Reports/Mazes/wide" -islandRealm Forest
+elif [[ $# == 1 && $1 == --maze-timings ]]; then
+  run_review 1280 960 maze-timings ISLAND_MAZE_TIMED -islandMazeTimings 90
 elif [[ $# == 1 && $1 == --timings ]]; then
   for realm in Reef City; do
     run_review 1280 960 "$realm" ISLAND_SOAK_PASSED -islandSoak 90 -islandRealm "$realm"
@@ -53,6 +60,6 @@ elif [[ $# == 1 && $1 == --timings ]]; then
 elif [[ $# == 1 && $1 == --soak ]]; then
   run_review 1280 960 soak ISLAND_SOAK_PASSED -islandSoak 900
 else
-  echo 'Use review.sh for the input checks, --expedition for anatomy, weapons and maps, --motion for the jump study, --worlds for the areas and studio, --soak for 15 minutes in the forest or --timings for all three measured routes.' >&2
+  echo 'Use review.sh for the input checks, --expedition for anatomy, weapons and maps, --motion for the jump study, --worlds for the areas and studio, --maze for a round in each treasure maze, --maze-timings for their frame times, --soak for 15 minutes in the forest or --timings for all three measured routes.' >&2
   exit 2
 fi

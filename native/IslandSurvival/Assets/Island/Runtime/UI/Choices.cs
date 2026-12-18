@@ -9,28 +9,55 @@ namespace Island.UI
 {
     public sealed partial class Dialogs
     {
+        // Two groups of three: the islands where you fight, then the treasure mazes. Each row
+        // opens with a ribbon on the right, where Hebrew reading begins, and the forest is the
+        // first card after it.
         void Worlds()
         {
-            Window(Hebrew.PickWorld, 1132, 614);
-            void Card(Realm realm, float x, Color color)
+            const float w = 1226, card = 334, tall = 300, gap = 16, ribbon = 124, edge = 26;
+            Window(Hebrew.PickWorld, w, 748);
+            void Group(string title, Icon mark, Color accent, float y, bool maze)
             {
-                var card = Plate(window, "World " + realm, x, 344, 341, 469, color, 39, 4);
-                var picture = Box(card, 8, 8, 325, 376, color, 33);
-                picture.style.backgroundImage = Resources.Load<Texture2D>("UI/Worlds/" + realm);
-                var band = Box(card, 6, 364, 329, 95, color, 33);
-                var title = kit.Text(band, Hebrew.WorldName(realm), 181, 46, 264, 80, 36, Pearl);
+                var tag = Plate(window, maze ? "Mazes" : "Islands", w - edge - ribbon * .5f, y, ribbon, tall, accent, 30, 4);
+                IconAt(tag, mark, ribbon * .5f, tall * .36f, 66, Pearl);
+                var label = kit.Text(tag, title, ribbon * .5f, tall * .68f, ribbon - 14, 92, title.Length > 6 ? 28 : 34, Pearl);
+                label.style.whiteSpace = WhiteSpace.Normal;
+                Outline(label, 1.4f, Dye(accent, .6f));
+                for (int i = 0; i < 3; i++)
+                    Card((Realm)i, w - edge - ribbon - gap - card * .5f - i * (card + gap), y, maze, accent);
+            }
+            void Card(Realm realm, float x, float y, bool maze, Color accent)
+            {
+                var color = RealmColor(realm);
+                var plate = Plate(window, (maze ? "Maze " : "World ") + realm, x, y, card, tall, color, 36, 4);
+                if (maze)
+                    Edge(plate.Q("Face"), 5, accent);
+                var picture = Box(plate, 8, 8, card - 16, tall - 74, color, 30);
+                // The maze pictures are made later. Until then a maze shows its island.
+                var art = maze ? Resources.Load<Texture2D>("UI/Worlds/Maze" + realm) : null;
+                if (!art)
+                    art = Resources.Load<Texture2D>("UI/Worlds/" + realm);
+                picture.style.backgroundImage = art;
+                picture.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+                var band = Box(plate, 6, tall - 82, card - 12, 74, color, 30);
+                var title = kit.Text(band, maze ? Hebrew.MazeName(realm) : Hebrew.WorldName(realm), 179, 37, 234, 66, 34, Pearl);
                 Outline(title, 1.7f, Ink);
-                IconAt(band, Icon.Play, 42, 48, 36, Cream);
+                IconAt(band, Icon.Play, 38, 38, 32, Cream);
+                if (maze)
+                {
+                    var badge = Box(plate, card - 78, 18, 60, 60, accent, 30, "Maze badge");
+                    Edge(badge, 3, Cream);
+                    IconAt(badge, Icon.Maze, 27, 27, 40, Pearl);
+                }
                 if (!kit.TouchUsed)
                 {
-                    var key = Box(card, 25, 25, 44, 44, Ink, 15);
-                    kit.Text(key, ((int)realm + 1).ToString(), 22, 21, 42, 41, 27, Cream, true, false);
+                    var key = Box(plate, 22, 22, 44, 44, Ink, 15);
+                    kit.Text(key, ((int)realm + (maze ? 4 : 1)).ToString(), 22, 21, 42, 41, 27, Cream, true, false);
                 }
-                kit.Tap(card, () => Travel?.Invoke(realm));
+                kit.Tap(plate, () => (maze ? Hunt : Travel)?.Invoke(realm));
             }
-            Card(Realm.Forest, 930, C(0x388453));
-            Card(Realm.Reef, 566, C(0x017ba4));
-            Card(Realm.City, 202, C(0xb65e36));
+            Group(Hebrew.Islands, Icon.Sword, Teal, 254, false);
+            Group(Hebrew.Mazes, Icon.Maze, C(0x8053cb), 572, true);
         }
 
         void Loading()

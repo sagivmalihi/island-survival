@@ -53,6 +53,21 @@ namespace Island
                 game.StartCoroutine(new WorldPhotography(game, wardrobe).Wardrobe());
                 return true;
             }
+            string mazes = Option("-islandMaze");
+            if (mazes != null)
+            {
+                // With -islandRealm, one maze only: enough to look at the screens at another window size.
+                string one = Option("-islandRealm");
+                game.StartCoroutine(new WorldPhotography(game, mazes).Mazes(
+                    one == null ? null : (Realm)Enum.Parse(typeof(Realm), one, true)));
+                return true;
+            }
+            string timed = Option("-islandMazeTimings");
+            if (timed != null)
+            {
+                game.StartCoroutine(new WorldPhotography(game, Application.temporaryCachePath).MazeTimings(int.Parse(timed)));
+                return true;
+            }
             string survey = Option("-islandWorlds");
             if (survey != null)
             {

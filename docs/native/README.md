@@ -1,5 +1,9 @@
 # Island Survival on iPad · Mac handover
 
+**Update on 2026-12-18.** The world picker has a second row: three
+[treasure mazes](MAZE.md) with sliding tiles, played against three computer hunters. They run
+in the Mac review player and have not been tried on an iPad yet.
+
 **Update on 2026-12-17.** Each native world now has six named rivals, six weapon choices and a
 68 m radius. [Draw and test your own antennae](../../native/README.md#draw-a-new-pair-of-antennae)
 in the character studio. See the illustrated [graphics playbook](Island-Graphics-Playbook.pdf),

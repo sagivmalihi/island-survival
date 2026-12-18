@@ -47,6 +47,9 @@ namespace Island.Art
             sounds[Cue.Land] = Pop("Landing", .12f, 159, 61);
             sounds[Cue.Purchase] = Bell("Shop", .7f, 523, 659, 784, 1046);
             sounds[Cue.Upgrade] = Bell("Found", .53f, 523, 784, 986);
+            sounds[Cue.Treasure] = Bell("Treasure", .62f, 784, 1046, 1318, 1568);
+            sounds[Cue.Slide] = Pop("Stones slide", .8f, 131, 49);
+            sounds[Cue.Finish] = Bell("Fanfare", 1.5f, 523, 659, 784, 1046, 1318);
         }
 
         public void In(Realm realm)
@@ -83,6 +86,10 @@ namespace Island.Art
             if (effect.cue == Cue.Shot) sound = shots[(int)effect.gear];
             else if (!sounds.TryGetValue(effect.cue, out sound)) return;
             float strength = effect.slot == 0 ? 1 : .61f * Mathf.InverseLerp(20, 3, distance);
+            // The whole maze hears a push and the end of a round, and a rival's find is
+            // news even from the far side.
+            if (effect.cue is Cue.Slide or Cue.Finish) strength = 1;
+            if (effect.cue == Cue.Treasure) strength = Mathf.Max(strength, .3f);
             if (effect.cue is Cue.Swing or Cue.Shot or Cue.Impact)
                 strength *= .34f;
             if (effect.cue == Cue.Jump || effect.cue == Cue.Land)

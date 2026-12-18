@@ -135,15 +135,16 @@ namespace Island.Simulation
 
         // Each tile is three bands by three: the corner posts are always solid, the middle is
         // always open and each side is either a stub of path or a piece of wall.
-        static int Band(float v)
+        // The landscape reads the same bands, so what you see is what stops you.
+        public static int Band(float v)
         {
             float t = v + Half;
             int tile = Math.Min(Side - 1, Math.Max(0, (int)Math.Floor(t / Tile)));
             float local = t - tile * Tile;
             return tile * 3 + (local < Wall ? 0 : local < Tile - Wall ? 1 : 2);
         }
-        static float Low(int band) => band / 3 * Tile - Half + (band % 3 == 0 ? 0 : band % 3 == 1 ? Wall : Tile - Wall);
-        static float High(int band) => band / 3 * Tile - Half + (band % 3 == 0 ? Wall : band % 3 == 1 ? Tile - Wall : Tile);
+        public static float Low(int band) => band / 3 * Tile - Half + (band % 3 == 0 ? 0 : band % 3 == 1 ? Wall : Tile - Wall);
+        public static float High(int band) => band / 3 * Tile - Half + (band % 3 == 0 ? Wall : band % 3 == 1 ? Tile - Wall : Tile);
 
         public static bool Solid(MazeBoard b, int bandX, int bandZ)
         {
@@ -420,7 +421,13 @@ namespace Island.Simulation
                     if (title == person) title = Worlds.Name(look, Rules.Rivals);
                 }
                 var c = Rules.Create(title, Centre(Home(i)), npc);
-                c.facing = (default(Point) - c.position).Unit;
+                // Look down a way out of the home bend, not at the wall between its two paths.
+                for (int side = 0; side < 4; side++)
+                    if (Opens(board.tiles[Home(i)], side))
+                    {
+                        c.facing = Step(side);
+                        break;
+                    }
                 c.protection = 0;
                 c.lives = 1;
                 if (npc)

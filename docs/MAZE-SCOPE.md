@@ -1,6 +1,7 @@
 # מבוך האוצרות (Treasure Maze) · scope
 
-Scoped with Sagiv on 2026-12-18. Nothing is built yet. **We build the whole game in one go:
+Scoped with Sagiv on 2026-12-18 and built the same day. The [maze notes](native/MAZE.md) show
+the build and what was checked; the iPad has not been tried yet. **We build the whole game in one go:
 third-person 3D, all three maze worlds, every screen and sound. There is no prototype, no flat
 test version and no stage where the work stops to decide whether to go on.** The name is a working title; Arielle
 names it. `BRIEF.md` stays as it is: this is a second way to play, with its own rules.

@@ -15,8 +15,14 @@ namespace Island.World
         readonly Horizon horizon;
         readonly CityView city;
         readonly ReefView reef;
+        readonly MazeView maze;
         readonly Landscape floor;
         public Realm Realm => floor.realm;
+        public bool Maze => floor.maze;
+        // Places of the maze whose land still has to follow the last push.
+        public int MazeWaiting => maze?.Waiting ?? 0;
+        // The slot whose hunter the camera follows. An island is always played from slot 0.
+        public int Seat;
         readonly Treasure treasure;
         readonly Flights flights;
         readonly TreeCover cover = new TreeCover();
@@ -31,8 +37,9 @@ namespace Island.World
         public IslandView(Transform parent, Camera view, GameState state)
         {
             paint = new Paint();
-            floor = new Landscape(state.realm);
+            floor = new Landscape(state.realm, state.mode == Mode.Maze);
             Shader.SetGlobalFloat("_IslandWorld", (float)state.realm);
+            Shader.SetGlobalFloat("_IslandMaze", floor.maze ? 1 : 0);
             Shader.SetGlobalFloat("_IslandRadius", Forest.Radius);
             scene = Group(parent, state.realm.ToString());
             var sun = Group(scene, "Afternoon").gameObject.AddComponent<Light>();
@@ -49,11 +56,22 @@ namespace Island.World
                 Realm.Reef => Quaternion.Euler(63, 142, 0),
                 _ => SunAngle
             };
+            // Between walls a low sun would leave every path in shade. In a maze the sun
+            // stands higher and across the grid, so each path keeps a lit side.
+            if (floor.maze)
+                sun.transform.rotation = state.realm switch
+                {
+                    Realm.City => Quaternion.Euler(57, 38, 0),
+                    Realm.Reef => Quaternion.Euler(66, 142, 0),
+                    _ => Quaternion.Euler(54, 128, 0)
+                };
             if (floor.Submerged)
                 sun.color = C(0xd2fbff);
             RenderSettings.sun = sun;
             camera = new FollowCamera(view, floor);
-            switch (state.realm)
+            if (floor.maze)
+                maze = new MazeView(scene, paint, state);
+            else switch (state.realm)
             {
                 case Realm.Forest:
                     Surface.Build(scene, paint, state);
@@ -75,7 +93,7 @@ namespace Island.World
             var wardrobe = new Wardrobe(paint);
             portraits = new Portraits(paint, wardrobe);
             flights = new Flights(scene, paint, wardrobe.arsenal, floor);
-            actors = new Actor[Rules.Slots];
+            actors = new Actor[state.players.Length];
             for (int i = 0; i < actors.Length; i++)
                 actors[i] = new Actor(scene, paint, wardrobe, i == 0 ? "Player" : i == 1 ? "Rival" : "Rival " + i, floor);
             treasure = new Treasure(Group(scene, "Finds"), paint, wardrobe, state.pickups, floor);
@@ -92,13 +110,13 @@ namespace Island.World
                 var c = state.players[i];
                 actors[i].ResetPose(c.position, Yaw(c.facing), c.outfit, c.design);
             }
-            camera.Reset(state.players[0]);
+            camera.Reset(state.players[Seat]);
         }
 
         public void Show(GameState state, Point[] previous, float alpha, float dt)
         {
             Advance(dt);
-            var player = state.players[0];
+            var player = state.players[Seat];
             float nearest = 100 * 100;
             for (int i = 0; i < actors.Length; i++)
             {
@@ -111,15 +129,18 @@ namespace Island.World
                 float jumpTick = c.jumpTick > 0 ? c.jumpTick - 1 + alpha : 0;
                 actors[i].Show(floor.At(where), Yaw(c.facing), speed, c.Alive, dt, c.protection, jumpTick, c.gear);
                 float distance = (c.position - player.position).LengthSquared;
-                if (i != 0 && c.Alive) nearest = Mathf.Min(nearest, distance);
+                if (i != Seat && c.Alive) nearest = Mathf.Min(nearest, distance);
                 if (distance < 29 * 29) effects.Step(i, c, speed, dt);
             }
             flights.Show(state, alpha);
-            camera.Follow(actors[0].Position, actors[0].Lift, actors[0].Sprint, Yaw(player.facing),
-                (previous[0] - player.position).LengthSquared > .0004f, dt,
-                Mathf.Sqrt(nearest));
-            Scenery(Time, camera.Camera.transform.position, actors[0].Position);
+            // The island camera leans in when a rival comes close. Hunters do not fight.
+            var mine = actors[Seat];
+            camera.Follow(mine.Position, mine.Lift, mine.Sprint, Yaw(player.facing),
+                (previous[Seat] - player.position).LengthSquared > .0004f, dt,
+                floor.maze ? 100 : Mathf.Sqrt(nearest));
+            Scenery(Time, camera.Camera.transform.position, mine.Position);
             treasure.Present(state.pickups, Time, camera.Camera, false);
+            maze?.Present(state, Time, camera.Camera, mine.Position, Seat);
         }
 
         public void Welcome(GameState state, Outfit outfit, float yaw, float dt, Design design = default, bool studio = false, float previewJump = 0)
@@ -157,6 +178,7 @@ namespace Island.World
             water?.Advance(clock);
             Scenery(clock, eye, look);
             treasure.Present(state.pickups, clock, camera.Camera, false);
+            maze?.Present(state, clock, camera.Camera, look, Seat);
             scene.Find("Finds").gameObject.SetActive(pickups);
             water?.Frame();
         }
@@ -185,8 +207,10 @@ namespace Island.World
                 actor.Dispose();
             portraits.Dispose();
             water?.Dispose();
+            maze?.Dispose();
             paint.Dispose();
             Shader.SetGlobalFloat("_IslandWorld", 0);
+            Shader.SetGlobalFloat("_IslandMaze", 0);
             if (scene)
             {
                 scene.gameObject.SetActive(false);

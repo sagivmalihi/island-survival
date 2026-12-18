@@ -60,7 +60,7 @@ Shader "Island/CityRoad"
                 // Fragments of a sunburst mosaic survive in the old station forecourt.
                 float2 local = p - float2(0,1.2);
                 float radius = length(local);
-                half design = 1 - smoothstep(2.65,2.72,radius);
+                half design = (1 - smoothstep(2.65,2.72,radius)) * (1 - _IslandMaze);
                 if (design > 0)
                 {
                     float a = atan2(local.y,local.x) * 1.9098593;

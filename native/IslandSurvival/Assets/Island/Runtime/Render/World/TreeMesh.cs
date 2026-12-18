@@ -19,6 +19,8 @@ namespace Island.World
         readonly List<int> indices = new List<int>();
         readonly List<int> distant;
 
+        public bool Empty => points.Count == 0;
+
         public TreeMesh(bool useLod = false)
         {
             if (useLod) distant = new List<int>();

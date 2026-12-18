@@ -27,6 +27,16 @@ namespace Island
         bool review;
         bool photoFailed;
         Page albumOrigin;
+        // The maze: what the person asked for since the last tick, and the pause
+        // between the last treasure and the scores.
+        Plan plan;
+        Push? shove;
+        float finale;
+        // The slot this device plays in a maze. One person plays today and Maze.Start seats
+        // them first. A shared game gives each device its own.
+        int seat;
+        bool travelling;
+        bool Hunting => State.mode == Mode.Maze;
 
         public IslandView View { get; private set; }
         public GameState State { get; private set; }
@@ -36,7 +46,7 @@ namespace Island
         public Hud Hud { get; private set; }
         public Dialogs Dialogs { get; private set; }
         public Page ScreenPage { get; private set; }
-        public Character Player => State.players[0];
+        public Character Player => State.players[Hunting ? seat : 0];
 #if ISLAND_REVIEW || UNITY_EDITOR
         internal float ReviewDelta { get; set; }
 #endif
@@ -114,6 +124,9 @@ namespace Island
                 Navigate(Page.Home);
             };
             Dialogs.Travel = Travel;
+            Dialogs.Hunt = Hunt;
+            Dialogs.Shove = push => shove = push;
+            Hud.Push = () => plan = Plan.Open;
             Home.Camera = () => Navigate(Page.Photo);
             Home.Keyboard = () => Navigate(Page.Keyboard);
             Home.ToggleSound = Toggle;
@@ -133,7 +146,12 @@ namespace Island
             Hud.Wear = () => controls.Wear(Outfits.Next(Player.outfit, Player.hasFox, Player.design.Valid));
             Dialogs.Navigate = Navigate;
             Dialogs.Back = Back;
-            Dialogs.Again = () => Play(State.realm);
+            Dialogs.Again = () =>
+            {
+                // Every maze round has a new board, so its landscape is built again.
+                if (Hunting) StartCoroutine(ChangeWorld(State.realm, Mode.Maze));
+                else Play(State.realm);
+            };
             Dialogs.Mute = Toggle;
             Dialogs.SetName = text =>
             {
@@ -211,52 +229,113 @@ namespace Island
         {
             if (ScreenPage != Page.Worlds) return;
             profile.Store(Home.field.value, Home.Wearable, profile.Fox);
-            if (realm == State.realm)
+            if (realm == State.realm && !View.Maze)
                 Play(realm);
             else
                 StartCoroutine(ChangeWorld(realm));
         }
 
-        IEnumerator ChangeWorld(Realm realm)
+        void Hunt(Realm realm)
         {
-            // Show the destination change before generating the new terrain.
-            // At most one set of landscape meshes is retained between visits.
-            Navigate(Page.Loading);
-            yield return null;
-            yield return null;
-            Play(realm);
+            if (ScreenPage != Page.Worlds) return;
+            profile.Store(Home.field.value, Home.Wearable, profile.Fox);
+            StartCoroutine(ChangeWorld(realm, Mode.Maze));
         }
 
-        void Play(Realm realm)
+        IEnumerator ChangeWorld(Realm realm, Mode mode = Mode.Survival)
+        {
+            // Two fingers on two buttons ask for two worlds. The first one wins.
+            if (travelling) yield break;
+            travelling = true;
+            try
+            {
+                // Show the destination change before generating the new terrain.
+                // At most one set of landscape meshes is retained between visits.
+                Navigate(Page.Loading);
+                yield return null;
+                yield return null;
+                Play(realm, mode);
+            }
+            finally
+            {
+                travelling = false;
+            }
+        }
+
+        void Play(Realm realm, Mode mode = Mode.Survival)
         {
             pacing.Reset();
             Application.targetFrameRate = pacing.Target;
-            State = Rules.Start(Home.PlayerName, (uint)(72 + number++), profile.Fox, profile.Look, realm, profile.Latest);
-            for (int i = 0; i < from.Length; i++)
+            uint seed = (uint)(72 + number++);
+            State = mode == Mode.Maze
+                ? Maze.Start(Home.PlayerName, seed, realm, profile.Fox, profile.Look, profile.Latest)
+                : Rules.Start(Home.PlayerName, seed, profile.Fox, profile.Look, realm, profile.Latest);
+            for (int i = 0; i < State.players.Length; i++)
                 from[i] = State.players[i].position;
-            if (View.Realm == realm)
+            if (!Hunting && !View.Maze && View.Realm == realm)
                 View.Reset(State);
             else
-            {
-                var lens = View.camera.Camera;
-                View.Dispose();
-                View = new IslandView(transform, lens, State);
-                Destroy(chart);
-                chart = IslandMap.Chart(State);
-                Hud.mini.SetChart(chart);
-                Dialogs.Map.SetChart(chart);
-            }
+                Rebuild();
+            seat = 0;
+            View.Seat = Hud.Seat = Dialogs.Seat = Hunting ? seat : 0;
             sound.In(realm);
             View.Show(State, from, 1, 0);
             firstShop = false;
+            plan = Plan.None;
+            shove = null;
+            finale = 0;
+            Hud.Maze(Hunting);
             Hud.Reset();
             Navigate(Page.Play);
+        }
+
+        void Rebuild()
+        {
+            var lens = View.camera.Camera;
+            View.Dispose();
+            View = new IslandView(transform, lens, State);
+            // The island map is drawn from an island. A maze draws its own board.
+            if (Hunting) return;
+            Destroy(chart);
+            chart = IslandMap.Chart(State);
+            Hud.mini.SetChart(chart);
+            Dialogs.Map.SetChart(chart);
+        }
+
+        IEnumerator LeaveMaze()
+        {
+            if (travelling) yield break;
+            travelling = true;
+            try
+            {
+                // The home screen stands on an island, so the island comes back first.
+                Navigate(Page.Loading);
+                yield return null;
+                yield return null;
+                Home.Profile(profile.Name, profile.Look, profile.Fox, profile.Latest.Valid);
+                State = Rules.Start(Home.PlayerName, 72, profile.Fox, profile.Look, State.realm, profile.Latest);
+                Hud.Maze(false);
+                Rebuild();
+                View.actors[0].ResetPose(Forest.Start, 153 + Home.Spin, Home.Selected, profile.Latest);
+                Navigate(Page.Home);
+            }
+            finally
+            {
+                travelling = false;
+            }
         }
 
         void Navigate(Page page)
         {
             if (!Player.Alive && (page == Page.Shop || page == Page.Map))
                 return;
+            if (Hunting && (page == Page.Shop || page == Page.Map))
+                return;
+            if (page == Page.Home && View.Maze)
+            {
+                StartCoroutine(LeaveMaze());
+                return;
+            }
             if (ScreenPage == Page.Photo)
                 portrait.Close();
             if (page == Page.Home && (ScreenPage == Page.Confirm || ScreenPage == Page.End))
@@ -278,6 +357,9 @@ namespace Island
                 Studio.Open(profile.Designs, View.portraits.Album(profile.Designs), StudioBasis);
             if (page == Page.Home && ScreenPage == Page.Studio)
                 Studio.Clear();
+            // A tap on the push button that no step has taken yet does not wait out a pause.
+            if (page != Page.Play && page != Page.Plan)
+                plan = Plan.None;
             ScreenPage = page;
             Hud.CancelTouches();
             controls.Cancel();
@@ -313,6 +395,13 @@ namespace Island
                     break;
                 case Page.Confirm:
                     Navigate(Page.Pause);
+                    break;
+                case Page.Plan:
+                    // Backing out keeps the push. The maze decides when the view closes.
+                    if (State.maze.phase == Phase.Planning) plan = Plan.Close;
+                    break;
+                case Page.Finish:
+                    Navigate(Page.Home);
                     break;
                 case Page.Play:
                     Navigate(Page.Pause);
@@ -361,6 +450,8 @@ namespace Island
                 Navigate(ScreenPage == Page.Play ? Page.Shop : Page.Play);
             else if (controls.accept && ScreenPage == Page.Home && !Home.Editing)
                 Home.Begin();
+            else if (ScreenPage == Page.Worlds && controls.hunt.HasValue)
+                Hunt(controls.hunt.Value);
             else if (ScreenPage == Page.Worlds && (controls.accept || controls.world.HasValue))
                 Travel(controls.world ?? Realm.Forest);
 
@@ -387,6 +478,11 @@ namespace Island
                 View.Welcome(State, d.Valid ? Outfit.Custom : Home.Wearable,
                     Studio.Spin, dt, d.Valid ? d : profile.Latest, true, Studio.JumpTick);
             }
+            if (Hunting)
+            {
+                if (ScreenPage == Page.Play || ScreenPage == Page.Plan) Seek(dt);
+                return;
+            }
             if (ScreenPage != Page.Play)
                 return;
 
@@ -409,6 +505,78 @@ namespace Island
                 anchors[i] = Kit.BadgeAnchor(View.camera.Camera.WorldToViewportPoint(actor.Position + Vector3.up * actor.Height));
             }
             Hud.Refresh(State, anchors, Surface.Direction(View.camera.Yaw), dt);
+        }
+
+        // One frame of a maze round. The maze keeps its clock while the push view is open:
+        // that is where the countdown of a shared game and the slide of the tiles run.
+        void Seek(float dt)
+        {
+            pacing.Observe(Time.unscaledDeltaTime);
+            if (Application.targetFrameRate != pacing.Target)
+                Application.targetFrameRate = pacing.Target;
+            if (ScreenPage == Page.Play)
+            {
+                View.camera.Rotate(controls.TakeLook());
+                if (controls.push) plan = Plan.Open;
+            }
+            accumulator += dt;
+            while (accumulator >= StepTime && (ScreenPage == Page.Play || ScreenPage == Page.Plan))
+            {
+                accumulator -= StepTime;
+                Step();
+            }
+            if (ScreenPage != Page.Play && ScreenPage != Page.Plan)
+                return;
+            View.Show(State, from, accumulator / StepTime, dt);
+            if (ScreenPage == Page.Plan)
+            {
+                Dialogs.Planning(State, dt);
+                return;
+            }
+            for (int i = 0; i < View.actors.Length; i++)
+            {
+                var actor = View.actors[i];
+                anchors[i] = Kit.BadgeAnchor(View.camera.Camera.WorldToViewportPoint(actor.Position + Vector3.up * actor.Height));
+            }
+            Hud.Hunt(State, anchors, dt);
+            if (State.maze.phase != Phase.Over) return;
+            // Let the last treasure sparkle before the scores cover it.
+            finale += dt;
+            if (finale > 1.5f) Navigate(Page.Finish);
+        }
+
+        void Step()
+        {
+            var board = State.maze;
+            for (int i = 0; i < State.players.Length; i++)
+                from[i] = State.players[i].position;
+            Intent intent = default;
+            if (ScreenPage == Page.Play)
+            {
+                intent = controls.Take(View.camera.Yaw, Player, Player);
+                intent.attack = false;
+            }
+            intent.plan = plan;
+            intent.push = shove;
+            plan = Plan.None;
+            shove = null;
+            intents[seat] = intent;
+            var events = runner.Step(State, intents);
+            for (int i = 0; i < events.Count; i++)
+            {
+                var e = events[i];
+                sound.Sound(e, (e.at - Player.position).Length);
+                if (e.cue == Cue.Slide || e.cue == Cue.Finish) continue;
+                if ((e.at - Player.position).LengthSquared < 34 * 34) View.effects.Burst(e);
+                View.actors[e.slot].React(e.cue, e.gear);
+                if (e.cue == Cue.Treasure)
+                    Hud.Notify(e.slot == seat ? Hebrew.Found(e.loot) : Hebrew.FoundBy(State.players[e.slot].name, e.loot), 1.6f);
+            }
+            // The screen follows the maze: frozen for a push, back when the tiles settle.
+            if (board.phase == Phase.Planning && board.planner == seat && ScreenPage == Page.Play)
+                Navigate(Page.Plan);
+            else if (board.phase != Phase.Planning && board.phase != Phase.Sliding && ScreenPage == Page.Plan)
+                Navigate(Page.Play);
         }
 
         void Advance(Intent intent)

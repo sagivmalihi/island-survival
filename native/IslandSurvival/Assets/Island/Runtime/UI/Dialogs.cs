@@ -9,7 +9,9 @@ using static Island.UI.Kit;
 
 namespace Island.UI
 {
-    public enum Page { Home, Play, Map, Shop, Pause, Confirm, Keyboard, Photo, End, Worlds, Cast, Studio, PromptKeys, Loading, Album }
+    public enum Page { Home, Play, Map, Shop, Pause, Confirm, Keyboard, Photo, End, Worlds, Cast, Studio, PromptKeys, Loading, Album,
+        // The maze: the push view, and the scores when the last treasure is found.
+        Plan, Finish }
 
     public sealed partial class Dialogs
     {
@@ -98,10 +100,10 @@ namespace Island.UI
                     BigMap(state);
                     break;
                 case Page.Pause:
-                    Pause(sound);
+                    Pause(sound, state);
                     break;
                 case Page.Confirm:
-                    Confirm();
+                    Confirm(state);
                     break;
                 case Page.End:
                     End(state.players[0]);
@@ -111,6 +113,12 @@ namespace Island.UI
                     break;
                 case Page.Photo:
                     Portrait(photo);
+                    break;
+                case Page.Plan:
+                    Plan(state);
+                    break;
+                case Page.Finish:
+                    Finish(state);
                     break;
             }
             Layout(width, height);
@@ -129,25 +137,35 @@ namespace Island.UI
                 kit.Round(window, "Close", w - 54, 47, 62, Icon.Close, Red, () => Back?.Invoke(), .48f);
         }
 
-        void Pause(bool sound)
+        void Pause(bool sound, GameState state)
         {
             Window(Hebrew.Pause, 585, 550);
             var audio = kit.Round(window, "Sound", 53, 48, 63, Icon.Speaker, Ocean, () => Mute?.Invoke());
             speaker = audio.Q<Stamp>();
             SetSound(sound);
-            kit.Text(window, kit.TouchUsed ? Hebrew.TouchRun : Hebrew.Keys, 292, 147, 558, 50, kit.TouchUsed ? 25 : 28, Ink);
-            kit.Text(window, kit.TouchUsed ? Hebrew.Hold : Hebrew.Fight, 292, 194, 555, 48, 26, Ink);
-            kit.Text(window, kit.TouchUsed ? Hebrew.Aim : Hebrew.MouseLook, 292, 241, 555, 48, 26, Ink, false);
+            // Nobody fights in a maze, so its tips are about treasures and pushing.
+            if (state.mode == Mode.Maze)
+            {
+                kit.Text(window, kit.TouchUsed ? Hebrew.MazeHow : Hebrew.MazeKeys, 292, 147, 558, 50, 26, Ink);
+                kit.Text(window, Hebrew.MazePush, 292, 194, 555, 48, 26, Ink);
+                kit.Text(window, Hebrew.MazeLight, 292, 241, 555, 48, 25, Ink, false);
+            }
+            else
+            {
+                kit.Text(window, kit.TouchUsed ? Hebrew.TouchRun : Hebrew.Keys, 292, 147, 558, 50, kit.TouchUsed ? 25 : 28, Ink);
+                kit.Text(window, kit.TouchUsed ? Hebrew.Hold : Hebrew.Fight, 292, 194, 555, 48, 26, Ink);
+                kit.Text(window, kit.TouchUsed ? Hebrew.Aim : Hebrew.MouseLook, 292, 241, 555, 48, 26, Ink, false);
+            }
             kit.Button(window, "Resume", 292, 338, 398, 82, Hebrew.Resume, Sun, () => Back?.Invoke(), 39, Icon.Play);
             kit.Button(window, "Leave", 292, 447, 398, 76, Hebrew.Home, Teal, () => Navigate?.Invoke(Page.Confirm), 31, Icon.Home);
         }
 
         public void SetSound(bool sound) => speaker?.Change(sound ? Icon.Speaker : Icon.Mute);
 
-        void Confirm()
+        void Confirm(GameState state)
         {
             Window(Hebrew.Confirm, 640, 379);
-            kit.Text(window, Hebrew.Reset, 320, 176, 594, 57, 29, Ink);
+            kit.Text(window, state.mode == Mode.Maze ? Hebrew.MazeReset : Hebrew.Reset, 320, 176, 594, 57, 29, Ink);
             kit.Button(window, "Stay", 463, 277, 246, 74, Hebrew.Resume, Teal, () => Navigate?.Invoke(Page.Play), 33);
             kit.Button(window, "Home", 178, 277, 246, 74, Hebrew.Home, Red, () => Navigate?.Invoke(Page.Home), 31);
         }

@@ -348,3 +348,27 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   maze moves; at that speed the stand-in child wins or ties about two rounds in three, and a
   round takes it about 4 minutes. Running out of planning time (shared games only) spends the
   push. In the same tick the closer hunter takes a treasure, then the lower slot.
+- **2026-12-18 · Treasure Maze in 3D.** The land is a function of the board and the place, never
+  of a tile: the ground and the banks are sampled on one lattice that every tile place shares,
+  so borders match exactly, and a push rebuilds the moved line and its two neighbours while
+  the push view covers the screen. The push view is opaque for that reason. Plants, corals and
+  street furniture belong to a tile and ride with it; the walls they stand on do not. The
+  camera stays behind the hunter and rides higher than on the islands (about 4 m up, looking
+  down 27 degrees, a little more in the city) so the next turns show over the walls. Walls are
+  2.2 m in the forest, 2.05 m in the reef and 3 m in the city. The sun stands higher than on
+  the islands and across the grid, so every path keeps a lit side. Only the wall beside the
+  hunter is cut away; the banks under the camera stay whole. A maze round is built fresh each
+  time, behind the loading screen, and leaving a maze brings the island of that world back
+  for the home screen. The five treasures are named יהלום, כתר, טבעת, גביע and פנינה. Number
+  keys 4 to 6 pick a maze in the world picker and E opens the push view.
+- **2026-12-18 · Treasure Maze, after the review.** The camera rides at the height of the tree
+  crowns, so a tree near the line from the camera to the hunter fades whole, boughs with
+  leaves, by the size of its crown; tile kelp stays under 3.3 m for the same reason. A tile that
+  carries a treasure gets no awning and no tree over its middle. Each hunter starts looking
+  down a path out of its corner. A treasure that falls off the board with its tile has no beam
+  and no place on the map, so the play screen says "יש אוצר בחלק הנוסף. דחיפה מחזירה אותו!"
+  while it waits there. The game, the view, the map, the scores and the result screen are
+  given "my slot" and no longer read slot 0; the slot is 0 today because one person plays. The
+  three maze cards in the picker are stills from the review run, cropped 3:2. Leaving the play
+  screen forgets a tap on the push button that no step has taken yet, and a second world
+  change is ignored while one is under way.

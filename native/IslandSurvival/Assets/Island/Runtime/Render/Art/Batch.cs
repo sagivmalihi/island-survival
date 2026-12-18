@@ -159,10 +159,21 @@ namespace Island.Art
             }
         }
 
+        // Several small builders can share one draw.
+        public void Add(Batch other)
+        {
+            int start = Count;
+            vertices.AddRange(other.vertices);
+            normals.AddRange(other.normals);
+            colors.AddRange(other.colors);
+            foreach (int index in other.indices) indices.Add(start + index);
+        }
+
         public Mesh Bake(Paint palette, string name) => palette.Track(Bake(name));
 
         // Short-lived preview meshes have a different owner from the landscape.
-        internal Mesh Bake(string name)
+        // `keep` leaves a copy in memory so a test can read the mesh back.
+        internal Mesh Bake(string name, bool keep = false)
         {
             var mesh = new Mesh { name = name };
             if (Count > 65534)
@@ -172,7 +183,7 @@ namespace Island.Art
             mesh.SetColors(colors);
             mesh.SetTriangles(indices, 0);
             mesh.RecalculateBounds();
-            mesh.UploadMeshData(true);
+            mesh.UploadMeshData(!keep);
             return mesh;
         }
 

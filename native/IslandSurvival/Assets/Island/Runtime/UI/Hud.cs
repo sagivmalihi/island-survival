@@ -8,7 +8,7 @@ using static Island.UI.Kit;
 
 namespace Island.UI
 {
-    public sealed class Hud
+    public sealed partial class Hud
     {
         public readonly VisualElement root;
         public readonly IslandMap mini;
@@ -118,6 +118,7 @@ namespace Island.UI
             respawning = Plate(root, "Respawn", 0, 0, 428, 146, Teal, 39);
             kit.Text(respawning, Hebrew.LifeLost, 214, 45, 417, 68, 32, Pearl);
             counter = kit.Text(respawning, "", 214, 102, 415, 68, 48, C(0xffdc69));
+            MazeParts();
             Show(root, false);
         }
 
@@ -138,6 +139,7 @@ namespace Island.UI
             Center(toast, Mathf.Min(w * .5f, w - 697), 69, 500, 62);
             Center(respawning, w * .5f, h * .44f, 428, 146);
             Center(help, w * .5f, h - 52, 490, 52);
+            MazeLayout(w, h);
         }
 
         public void Notify(string text, float duration = 2.25f)
@@ -156,7 +158,14 @@ namespace Island.UI
             CancelTouches();
         }
 
-        public void Photo(Texture2D texture) => player.SetPhoto(texture);
+        public void Photo(Texture2D texture)
+        {
+            player.SetPhoto(texture);
+            selfie = texture;
+            // The photo belongs to this device's hunter and to nobody else's tag.
+            for (int i = 0; i < tags.Length; i++)
+                tags[i].SetPhoto(i == seat ? texture : null);
+        }
 
         public void Refresh(GameState state, Vector3[] anchors, Point forward, float dt)
         {
@@ -396,6 +405,7 @@ namespace Island.UI
             ReleasePan(panId);
             releaseAttack();
             releaseJump();
+            releasePush();
             Strike?.Invoke(false);
         }
 
@@ -425,6 +435,7 @@ namespace Island.UI
                     portrait.style.backgroundImage = photo;
                 Show(portrait, photo != null);
             }
+            public void Hide() => Show(badge, false);
             public void Move(Character c, Vector3 screen, float w, float h, float size)
             {
                 bool visible = c.Alive && screen.z > 0 && screen.x > 0 && screen.x < 1 && screen.y > 0 && screen.y < 1 && size > 0;

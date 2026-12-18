@@ -105,6 +105,37 @@ There is no finish line. Lose all three hearts to see the score. Restart with th
 starting sword, zero coins and zero knock-outs. A purchased costume stays unlocked. The map, shop
 and pause menu stop the simulation. Leaving for home during a run asks for confirmation.
 
+### Treasure mazes
+
+The second row of the picker holds three mazes: the forest, the reef and the city. Nobody fights
+there. Four hunters, you and three computer hunters, collect 24 treasures that lie in a maze of
+10 x 10 sliding tiles. Whoever touches a treasure first takes it. The round ends when the last one
+is found. The most treasures wins, and a tie stands.
+
+| Action             | Mac                             | Touch                         |
+| ------------------ | ------------------------------- | ----------------------------- |
+| Choose a maze      | 4 forest, 5 reef, 6 city        | Tap a picture in the 2nd row  |
+| Walk, run, jump    | As on the islands               | As on the islands             |
+| Open the push view | E, when the meter is full       | Tap the orange push button    |
+| Choose a push      | Click an arrow around the board | Tap an arrow around the board |
+| Turn the spare     | Click the turn button           | Tap the turn button           |
+| Push               | Click **דחיפה!**                | Tap **דחיפה!**                |
+| Back out           | Escape                          | Tap close                     |
+
+A beam of light stands over every treasure you can walk to right now, and the corner map lights
+the paths you can reach. When no beam is left, or a rival is closer, open the push view. Everything
+stops while it is open. Pick an arrow at the end of a row or column: the spare tile goes in there,
+the whole line moves one place and the tile at the far end drops off to become the next spare.
+The map shows what the push would open before you commit. The push meter then takes 10 seconds
+to fill again. Computer hunters never push, and the push that would undo the last one is greyed
+out. Hunters standing on the moved line ride with it. A treasure on the tile that drops off waits
+on the spare: the play screen says so, and the next push brings it back.
+
+In 3D the tiles do not show: the banks, hedges, coral and houses run on across their borders, and
+after a push the land has already joined up when the push view closes. The
+[maze notes](../docs/native/MAZE.md) have the pictures and measurements, and
+[MAZE-SCOPE.md](../docs/MAZE-SCOPE.md) has the rules.
+
 ### Photos and sound
 
 In the regular app, the camera button opens a local preview. The shutter keeps a 240 × 240 square.
@@ -232,6 +263,8 @@ native/Tools/review.sh
 native/Tools/review.sh --worlds
 native/Tools/review.sh --soak
 native/Tools/review.sh --expedition
+native/Tools/review.sh --maze
+native/Tools/review.sh --maze-timings
 ```
 
 The first exercises the real Unity input and rendering path at 1152 × 864, 1280 × 800 and 1366 × 768.
@@ -251,6 +284,12 @@ the regular player. Each timed route heads south to the outer district before th
 The fourth command draws and saves a character, buys and tries the entire arsenal, groups six
 opponents at each entrance, checks for overlapping map markers and photographs the new areas.
 Look at captures 36d-36h and 41-46 under `native/Reports/1280x960/`.
+
+`--maze` has a stand-in child play one whole round in each treasure maze through the stick, the
+push button and the push view. It saves pictures of every screen on the way in
+`native/Reports/Mazes/`, including a view along the line that has just moved. Look at them: no
+grid line, gap or tile edge may show. `--maze-timings` plays each maze for 90 seconds at normal
+speed with no pictures and logs frame and GPU times.
 
 To reproduce the [three real-time runs](../docs/native/expedition/gameplay.csv) in the graphics
 guide, run `native/Tools/review.sh --timings` in place of `--soak`. It drives the reef and city for

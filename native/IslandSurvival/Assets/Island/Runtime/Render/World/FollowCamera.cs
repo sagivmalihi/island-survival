@@ -11,6 +11,11 @@ namespace Island.World
         Vector3 focus;
         float tilt = 11;
         float freeTime, encounter;
+        // In a maze the camera rides higher and looks down, so the next turns of the
+        // path show over the walls.
+        // The houses of the city maze are taller than the banks, so there it rides higher still.
+        float Rest => !floor.maze ? 11 : floor.realm == Realm.City ? 31 : 27;
+        float Reach => !floor.maze ? 5.35f : floor.realm == Realm.City ? 6.2f : 5.6f;
         public float Yaw { get; private set; }
         public Camera Camera => camera;
 
@@ -32,7 +37,7 @@ namespace Island.World
         {
             Yaw = Surface.Yaw(c.facing);
             focus = floor.At(c.position);
-            tilt = 11;
+            tilt = Rest;
             freeTime = encounter = 0;
         }
 
@@ -41,7 +46,8 @@ namespace Island.World
             if (delta.sqrMagnitude <= 0)
                 return;
             Yaw = Mathf.Repeat(Yaw + delta.x, 360);
-            tilt = Mathf.Clamp(tilt + delta.y, floor.realm == Realm.Forest ? 2 : -12, 42);
+            tilt = floor.maze ? Mathf.Clamp(tilt + delta.y, 22, 58)
+                : Mathf.Clamp(tilt + delta.y, floor.realm == Realm.Forest ? 2 : -12, 42);
             freeTime = 1.6f;
         }
 
@@ -54,7 +60,7 @@ namespace Island.World
                 float forward = Mathf.Max(0, Mathf.Cos(delta * Mathf.Deg2Rad));
                 float turn = Mathf.Min(Mathf.Abs(delta) * 2.6f, 112 * forward);
                 Yaw = Mathf.MoveTowardsAngle(Yaw, facing, dt * turn);
-                tilt = Mathf.Lerp(tilt, 11, 1 - Mathf.Exp(-dt * 2.2f));
+                tilt = Mathf.Lerp(tilt, Rest, 1 - Mathf.Exp(-dt * 2.2f));
             }
             // Keep the horizon steady enough to read the jump and its landing.
             var target = position - Vector3.up * (.8f * lift);
@@ -64,7 +70,7 @@ namespace Island.World
             Camera.fieldOfView = 50 + 4 * sprint;
             encounter = Mathf.MoveTowards(encounter, Mathf.InverseLerp(5.3f, 1.3f, proximity), 2.7f * dt);
             var rotation = Quaternion.Euler(tilt + 12 * encounter, Yaw, 0);
-            Vector3 eye = focus + Vector3.up * 1.43f - rotation * Vector3.forward * (5.35f + .45f * encounter)
+            Vector3 eye = focus + Vector3.up * 1.43f - rotation * Vector3.forward * (Reach + .45f * encounter)
                 - rotation * Vector3.right * (.98f + .94f * encounter);
             eye.y = Mathf.Max(eye.y, floor.Ground(Project(eye)) + 1.14f);
             Pose(eye, rotation * Quaternion.Euler(0, 7.1f + 7.8f * encounter, 0), position + Vector3.up * .81f);

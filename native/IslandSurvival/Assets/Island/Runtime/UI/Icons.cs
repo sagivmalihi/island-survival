@@ -9,7 +9,9 @@ namespace Island.UI
     {
         Coin, Heart, EmptyHeart, Star, Diamond, Left, Right, Play, Pause, Close,
         Camera, Shop, Fox, Shirt, Speaker, Mute, Person, Robot, Home, Check,
-        Sword, Hammer, Lock, Spark, Keys, Target, Leaf, Jump, Sprint, Wand, Grid, Dice, Bow, Rifle, Bazooka, Antennae, Trash
+        Sword, Hammer, Lock, Spark, Keys, Target, Leaf, Jump, Sprint, Wand, Grid, Dice, Bow, Rifle, Bazooka, Antennae, Trash,
+        // The maze: five treasures, the push, turning the spare, and the mark of a maze world.
+        Gem, Crown, Ring, Goblet, Pearl, Push, Turn, Maze
     }
 
     // Vector art uses the same 100 by 100 view box for every target.
@@ -36,6 +38,16 @@ namespace Island.UI
             Gear.Rifle => Icon.Rifle,
             Gear.Bazooka => Icon.Bazooka,
             _ => throw new System.ArgumentOutOfRangeException(nameof(gear))
+        };
+
+        public static Icon LootIcon(Loot loot) => loot switch
+        {
+            Loot.Gem => Icon.Gem,
+            Loot.Crown => Icon.Crown,
+            Loot.Ring => Icon.Ring,
+            Loot.Goblet => Icon.Goblet,
+            Loot.Pearl => Icon.Pearl,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(loot))
         };
 
         public void Change(Icon icon)
@@ -115,6 +127,89 @@ namespace Island.UI
             Color cream = C(0xfff4cb), navy = C(0x123852), gold = C(0xffbc24);
             switch (kind)
             {
+                // The five treasures match their models and differ by outline and colour,
+                // so each one still reads on the small map.
+                case Icon.Gem:
+                    Begin(26, 14); Line(74, 14); Line(95, 39); Line(50, 93); Line(5, 39); Fill(C(0xb3134f));
+                    Stroke(cream, 6);
+                    Begin(26, 14); Line(36, 39); Line(5, 39); Fill(C(0xffa3c4));
+                    Begin(26, 14); Line(74, 14); Line(64, 39); Line(36, 39); Fill(C(0xff7aa8));
+                    Begin(74, 14); Line(95, 39); Line(64, 39); Fill(C(0xff4f8d));
+                    Begin(5, 39); Line(36, 39); Line(50, 93); Fill(C(0xff4f8d));
+                    Begin(36, 39); Line(64, 39); Line(50, 93); Fill(C(0xe0286a));
+                    Shine(28, 26, 9, Color.white);
+                    break;
+                case Icon.Crown:
+                    Begin(13, 86); Line(7, 26); Line(18, 52); Line(28, 20); Line(39, 46); Line(50, 10);
+                    Line(61, 46); Line(72, 20); Line(82, 52); Line(93, 26); Line(87, 86);
+                    Fill(gold);
+                    Stroke(C(0x9c5a07), 4);
+                    Block(12, 64, 76, 22, 6, C(0xf08c12));
+                    Begin(17, 63); Line(83, 63); Stroke(C(0xfff0a0), 3);
+                    for (int i = 0; i < 5; i++)
+                        Disc(7 + 21.5f * i, i == 2 ? 9 : i % 2 == 0 ? 24 : 18, 6, i % 2 == 0 ? C(0xff3f7f) : C(0x33c6ff));
+                    Disc(29, 75, 6, C(0xff3f7f));
+                    Disc(50, 75, 7, C(0x33c6ff));
+                    Disc(71, 75, 6, C(0x64e08a));
+                    break;
+                case Icon.Ring:
+                    pen.BeginPath(); pen.Arc(P(50, 64), 27 * scale, 0, 360); Stroke(C(0x9c5a07), 17);
+                    pen.BeginPath(); pen.Arc(P(50, 64), 27 * scale, 0, 360); Stroke(gold, 10);
+                    pen.BeginPath(); pen.Arc(P(50, 64), 27 * scale, 200, 285); Stroke(C(0xfff0a0), 3.5f);
+                    Block(38, 31, 24, 10, 3, C(0xe98a0c));
+                    Begin(38, 7); Line(62, 7); Line(74, 20); Line(50, 40); Line(26, 20); Fill(C(0x1763c9));
+                    Stroke(cream, 5);
+                    Begin(38, 7); Line(62, 7); Line(74, 20); Line(26, 20); Fill(C(0x7fd0ff));
+                    Begin(26, 20); Line(74, 20); Line(50, 40); Fill(C(0x1f8dff));
+                    Shine(39, 13, 5, Color.white);
+                    break;
+                case Icon.Goblet:
+                    Block(44, 54, 12, 30, 4, C(0xe98a0c));
+                    Disc(50, 68, 7, gold);
+                    Begin(22, 94); Curve(24, 78, 76, 78, 78, 94); Fill(gold);
+                    Stroke(C(0x9c5a07), 4);
+                    Begin(14, 13); Line(86, 13); Curve(86, 46, 70, 60, 50, 60); Curve(30, 60, 14, 46, 14, 13);
+                    Fill(gold);
+                    Stroke(C(0x9c5a07), 4);
+                    Block(10, 8, 80, 11, 5, C(0xfff0a0));
+                    Disc(31, 33, 5, C(0x33c6ff));
+                    Disc(50, 38, 6, C(0xff3f7f));
+                    Disc(69, 33, 5, C(0x33c6ff));
+                    Begin(23, 24); Curve(23, 36, 29, 46, 37, 52); Stroke(C(0xfff0a0), 4);
+                    break;
+                case Icon.Pearl:
+                    Begin(50, 96); Line(6, 70); Curve(2, 34, 98, 34, 94, 70); Fill(C(0x925bd6));
+                    Stroke(C(0x5b2f97), 4);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Begin(50, 92);
+                        Line(14 + 18 * i, i == 2 ? 44 : i % 4 == 0 ? 60 : 48);
+                        Stroke(C(0xc79af0), 4);
+                    }
+                    Disc(51, 48, 25, C(0xc9b3de));
+                    Disc(49, 46, 23, C(0xfff3fa));
+                    Disc(41, 38, 7, Color.white);
+                    break;
+                // The push: a bold arrow shoving a row of three tiles.
+                case Icon.Push:
+                    for (int i = 0; i < 3; i++)
+                        Block(37 + 21 * i, 40, 19, 19, 4, ink);
+                    Begin(4, 50); Line(18, 50); Stroke(ink, 13);
+                    Begin(13, 33); Line(31, 50); Line(13, 67); Fill(ink);
+                    Stroke(ink, 6);
+                    break;
+                case Icon.Turn:
+                    pen.BeginPath(); pen.Arc(P(50, 54), 31 * scale, -100, 175); Stroke(ink, 13);
+                    Begin(5, 58); Line(33, 56); Line(18, 35); Fill(ink);
+                    Stroke(ink, 5);
+                    break;
+                case Icon.Maze:
+                    Begin(30, 10); Line(90, 10); Line(90, 70); Stroke(ink, 9);
+                    Begin(10, 10); Line(10, 90); Line(90, 90); Stroke(ink, 9);
+                    Begin(30, 10); Line(30, 50); Stroke(ink, 9);
+                    Begin(10, 70); Line(50, 70); Line(50, 50); Stroke(ink, 9);
+                    Begin(50, 30); Line(70, 30); Line(70, 90); Stroke(ink, 9);
+                    break;
                 case Icon.Trash:
                     Block(35, 6, 30, 18, 7, ink);
                     Block(10, 19, 80, 11, 5, ink);

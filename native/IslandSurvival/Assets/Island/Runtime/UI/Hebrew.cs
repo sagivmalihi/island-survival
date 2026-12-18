@@ -55,6 +55,43 @@ namespace Island.UI
             Realm.City => City,
             _ => Forest
         };
+        // The treasure maze.
+        public const string Islands = "איים", Mazes = "מבוכי אוצרות";
+        public static string MazeName(Realm realm) => realm switch
+        {
+            Realm.Reef => "מבוך הים",
+            Realm.City => "מבוך העיר",
+            _ => "מבוך היער"
+        };
+        public const string PushNow = "דחיפה!", PushTitle = "דוחפים שורה", TurnSpare = "סיבוב";
+        public const string PickArrow = "בוחרים חץ מסביב ללוח", SpareTile = "החלק הנוסף";
+        public const string MazeMoves = "המבוך זז...";
+        public static string Reach(int treasures) => treasures == 0 ? "לא מגיעים לאף אוצר" :
+            treasures == 1 ? "מגיעים לאוצר אחד" : "מגיעים ל־" + Number(treasures) + " אוצרות";
+        public static string TimeLeft(int seconds) => seconds == 1 ? "נשארה שנייה" : "נשארו " + Number(seconds) + " שניות";
+        public static string Left(int treasures) => treasures == 1 ? "נשאר אוצר אחד" : "נשארו " + Number(treasures) + " אוצרות";
+        public const string Treasures = "אוצרות";
+        public static string LootName(Loot loot) => loot switch
+        {
+            Loot.Gem => "יהלום",
+            Loot.Crown => "כתר",
+            Loot.Ring => "טבעת",
+            Loot.Goblet => "גביע",
+            Loot.Pearl => "פנינה",
+            _ => "אוצר"
+        };
+        public static string Found(Loot loot) => "מצאת " + LootName(loot) + "!";
+        // No verb, so the line is right for every hunter's name.
+        public static string FoundBy(string hunter, Loot loot) => LootName(loot) + " ל" + hunter + "!";
+        public const string MeterReady = "המד מלא! אפשר לדחוף שורה";
+        public const string SpareHolds = "יש אוצר בחלק הנוסף. דחיפה מחזירה אותו!";
+        public const string MazeHelp = "רצים לאוצרות שיש מעליהם אור";
+        public const string MazeHow = "אוספים אוצרות לפני כולם", MazePush = "כשהמד מלא, דוחפים שורה במבוך";
+        public const string MazeLight = "אור מעל אוצר אומר שאפשר להגיע אליו";
+        public const string MazeKeys = "חצים לזוז, רווח לקפוץ, \u2066E\u2069 לדחוף";
+        public const string MazeReset = "האוצרות יתחילו מאפס";
+        public const string YouWon = "ניצחת!", Tie = "תיקו!";
+        public static string Winner(string hunter) => "הניצחון של " + hunter;
         public const string PlayDragon = "משחקים עם הדרקון";
         public const string Shop = "חנות", Pause = "הפסקה", Resume = "ממשיכים", Home = "חזרה הביתה";
         public const string Hammer = "פטיש", Life = "עוד חיים", Owned = "שלי";

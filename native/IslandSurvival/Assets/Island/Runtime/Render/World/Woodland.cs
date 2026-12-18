@@ -31,6 +31,18 @@ namespace Island.World
             }
         }
 
+        // One tree for the maze. It grows at a spot on the meadow and is carried to its tile,
+        // so the caller places both parts by the foot.
+        internal static void Plant(Transform parent, Paint paint, Material bark, Material leaves, Obstacle o, int seed,
+            out Transform trunk, out Transform crown, out Vector3 foot)
+        {
+            var tree = new Tree(o, seed);
+            trunk = tree.trunk.Draw(parent, paint, "Chestnut", bark);
+            crown = tree.leaves.Draw(parent, paint,
+                o.kind == ObstacleKind.Blossom ? "Coral blossoms" : "Leaf canopy", leaves);
+            foot = tree.foot;
+        }
+
         sealed class Tree
         {
             public readonly TreeMesh trunk = new TreeMesh(true), leaves = new TreeMesh(true);

@@ -5,6 +5,8 @@ float3 _IslandEye;
 float3 _IslandTarget;
 float _IslandTime;
 float _IslandWorld, _IslandRadius;
+// 1 while the world is a treasure maze.
+float _IslandMaze;
 
 half3 ReefFogColor(float3 ray)
 {
@@ -52,9 +54,13 @@ void IslandCut(float3 world, float2 pixel, float radiusFactor, float opacity)
         float t = dot(local, ray) / max(.001, dot(ray, ray));
         if (t > -.1 && t < 1.03)
         {
-            float radius = radiusFactor * lerp(1.75, .78, saturate(t));
+            float reach = lerp(1.75, .78, saturate(t));
+            // Between maze walls only the wall beside the hunter can hide them.
+            // The banks under the camera stay whole.
+            if (_IslandMaze > 0) reach = 1.15 * smoothstep(.18, .6, t);
+            float radius = radiusFactor * reach;
             float fade = smoothstep(radius - .14, radius + .22, length(local - t * ray));
-            clip(fade - threshold - .001);
+            if (reach > .05) clip(fade - threshold - .001);
         }
     }
 }

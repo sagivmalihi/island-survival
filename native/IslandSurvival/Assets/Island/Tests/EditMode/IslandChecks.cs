@@ -30,6 +30,55 @@ namespace Island.Tests
             Assert.That(JsonUtility.ToJson(copy), Is.EqualTo(JsonUtility.ToJson(state)));
         }
 
+        [Test]
+        public void AMazeRoundTripsThroughJsonAndPlaysOnTheSame()
+        {
+            GameState state = Maze.Start("אלה 72!", 91, Realm.Reef, true, Outfit.Fox);
+            var runner = new Runner();
+            var commands = new Intent?[Maze.Hunters];
+            void Play(Runner with, GameState on, int ticks, uint salt)
+            {
+                for (int i = 0; i < ticks; i++)
+                {
+                    var order = new Intent { move = new Point(i / 90 % 2 == 0 ? 1 : -.4f, i / 60 % 2 == 0 ? .6f : -1) };
+                    // Push whenever the meter allows, so the saved board is one that has moved.
+                    if (on.maze.phase == Phase.Running && on.maze.meter[0] >= Maze.MeterFull)
+                        order.push = Maze.Advise(on, 0, salt + (uint)i);
+                    commands[0] = order;
+                    with.Step(on, commands);
+                }
+            }
+            Play(runner, state, 430, 3);
+            Assert.That(state.maze.side, Is.GreaterThanOrEqualTo(0), "the board was pushed before saving");
+            string data = JsonUtility.ToJson(state);
+            StringAssert.DoesNotContain("Photo", data);
+            var copy = JsonUtility.FromJson<GameState>(data);
+            Assert.That(JsonUtility.ToJson(copy), Is.EqualTo(data));
+            Assert.That(copy.mode, Is.EqualTo(Mode.Maze));
+            Assert.That(copy.maze.tiles.Length, Is.EqualTo(Maze.Count));
+            Assert.That(copy.maze.score.Length, Is.EqualTo(Maze.Hunters));
+            Play(runner, state, 2400, 11);
+            Play(new Runner(), copy, 2400, 11);
+            Assert.That(JsonUtility.ToJson(copy), Is.EqualTo(JsonUtility.ToJson(state)));
+        }
+
+        [Test]
+        public void AnIslandSavedBeforeTheMazeStillLoadsAsAnIsland()
+        {
+            // Saves from before the maze have no mode and no board.
+            GameState state = Rules.Start("אלה", 72);
+            string data = JsonUtility.ToJson(state);
+            int cut = data.IndexOf("\"maze\":", System.StringComparison.Ordinal);
+            Assert.That(cut, Is.GreaterThan(0));
+            string old = data.Substring(0, cut).TrimEnd(',') + "}";
+            old = old.Replace("\"mode\":0,", "");
+            var copy = JsonUtility.FromJson<GameState>(old);
+            Assert.That(copy.mode, Is.EqualTo(Mode.Survival));
+            Assert.That(copy.players.Length, Is.EqualTo(Rules.Slots));
+            new Runner().Step(copy, new Intent?[Rules.Slots]);
+            Assert.That(copy.tick, Is.EqualTo(state.tick + 1));
+        }
+
         [TestCase(0, false, "2154")]
         [TestCase(0, true, "5421")]
         [TestCase(90, false, "5241")]

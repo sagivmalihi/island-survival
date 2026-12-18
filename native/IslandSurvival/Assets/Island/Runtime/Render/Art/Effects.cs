@@ -144,6 +144,12 @@ namespace Island.Art
                 case Cue.Coin:
                     Stars(at, 6, Kind.Star, .46f);
                     break;
+                case Cue.Treasure:
+                    Stars(at, 14, Kind.Star, .9f);
+                    Stars(at, 6, Kind.Glass, .7f);
+                    for (int i = 0; i < 2; i++)
+                        Emit(Kind.Ring, at - Vector3.up * .5f, Vector3.up * (i + 1) * .9f, 0, .5f + i * .1f, .95f - i * .2f);
+                    break;
                 case Cue.Upgrade:
                 case Cue.Purchase:
                 case Cue.Swap:
