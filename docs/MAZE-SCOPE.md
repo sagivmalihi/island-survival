@@ -10,6 +10,10 @@ same time, after the same treasures: whoever touches one first takes it. Stuck b
 Stop time, slide one whole row or column of the maze, and run on. Nobody fights. The round runs
 until every treasure is found, and whoever found the most wins.
 
+You play it in 3D and in third person, walking through the maze as you walk on the islands.
+The tiles are only how the game thinks. You see them on the map, and they decide where you can
+walk, but the land itself looks like one place, with no seams.
+
 It shows up as three new maze worlds in the world picker, next to the three islands where you
 fight (the "deathmatch" islands): a forest maze, a reef maze and a city maze.
 
@@ -19,15 +23,16 @@ that happens in real time are ours.
 
 ## Decided
 
-| Call              | Decision                                                                                           |
-| ----------------- | -------------------------------------------------------------------------------------------------- |
-| Where it is built | The Unity iPad app (`native/IslandSurvival`)                                                       |
-| How you get to it | Three new maze worlds you can pick, next to the three existing deathmatch islands                  |
-| Treasures         | Shared. Whoever gets to a treasure first takes it. No cards and no personal targets                |
-| Who plays first   | One person and 3 computer hunters. Computer hunters cannot change the maze                         |
-| Multiplayer       | Part of v1.0. The first playable is built ready for it (see "Ready for multiplayer")               |
-| How a round ends  | A fixed number of treasures. Play until all are found. The most treasures wins, and a tie is a tie |
-| Later, not now    | Treasures worth different amounts                                                                  |
+| Call              | Decision                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Where it is built | The Unity iPad app (`native/IslandSurvival`)                                                                                                     |
+| How you get to it | Three new maze worlds you can pick, next to the three existing deathmatch islands                                                                |
+| How it looks      | 3D, third person, walking through the maze. Tiles are logic only: they show on the map and decide where you can walk. The landscape has no seams |
+| Treasures         | Shared. Whoever gets to a treasure first takes it. No cards and no personal targets                                                              |
+| Who plays first   | One person and 3 computer hunters. Computer hunters cannot change the maze                                                                       |
+| Multiplayer       | Part of v1.0. The first playable is built ready for it (see "Ready for multiplayer")                                                             |
+| How a round ends  | A fixed number of treasures. Play until all are found. The most treasures wins, and a tie is a tie                                               |
+| Later, not now    | Treasures worth different amounts                                                                                                                |
 
 ## Rules
 
@@ -37,6 +42,8 @@ that happens in real time are ours.
 - A tile is a 6 m square piece of maze, so the board is 60 m across (a native survival world
   is 136 m). Walking across one tile takes a bit over a second.
 - Three shapes of tile: a straight path, a corner, and a T. The closed sides are walls.
+- Every path leaves its tile through the middle of a side, at one width, so the paths of
+  neighbouring tiles always join.
 - 24 treasures to start with, each on its own tile. The number is one setting; bots measure
   the round and we move it until a round takes 5-7 minutes.
 - 4 hunters start in the 4 corners. Treasures are spread evenly and none starts within two
@@ -81,38 +88,47 @@ spare > [A][B][C][D][E][F][G][H][I][J]          before
 
 - Only people push. Each person has a push meter that fills in about 15 seconds of running.
   A full meter is one push; it does not save up.
-- Tap the push button and everything freezes for everyone. The camera rises above the board.
-  Pick an arrow, turn the spare, and see which treasures you could then reach. Tap "דחיפה!", the row
-  slides for a second, the camera comes back down and everyone runs again. Backing out without
-  pushing keeps the meter.
+- Tap the push button and everything freezes for everyone. The screen changes to the push
+  view: the map, full screen, where the tiles show. Pick an arrow, turn the spare, and see
+  which treasures you could then reach. Tap "דחיפה!", the row slides on the map for a second,
+  the screen goes back to your character and everyone runs again. Backing out without pushing
+  keeps the meter.
 - One push at a time. A second push waits for the first to finish.
 
 ## What the child sees
 
-- **Camera:** higher and steeper than in survival, with walls about shoulder high, so the next
-  turns are visible. Jumping stays for fun but never clears a wall.
+- **The view:** 3D and third person, with the camera behind the character as on the islands.
+  You walk through the maze; you do not look down on it.
+- **The land:** one seamless landscape. The walls are part of the world (thick hedges and trees
+  in the forest, coral and rock in the reef, buildings and fences in the city) and run on
+  across tile borders. The ground is one surface. Nothing in 3D shows a grid line, a gap or the
+  edge of a tile. A wall that comes between the camera and the character fades, as trees do on
+  the islands. Jumping stays for fun but never clears a wall.
+- **After a push:** the slide plays on the push view. When the screen goes back to the
+  character, the land has already joined up, with no seam where the row moved.
 - **The treasures:** every treasure glows on its tile. The ones you can reach right now also
   have a beam of light that shows above the walls, so there is always somewhere to run.
 - **The map:** the whole board, always on screen, with every treasure still in the maze and
-  every hunter. The paths you can reach right now are lit, so "which ones can I get?" is
-  answered at a glance.
+  every hunter. This is the one place where the tiles show as tiles. The paths you can reach
+  right now are lit, so "which ones can I get?" is answered at a glance.
 - **The push view:** the same map on the full screen, the arrows around it, the spare tile, and
   a preview of what opens.
 - **The score:** all 4 hunters with their badges and counts, and how many treasures are left.
 
 ## What could go wrong
 
-| Risk                                          | Answer in this design                                                                                                           |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Freezes break the flow                        | The slide is one second, and the meter caps how often anyone pushes                                                             |
-| A 3D maze hides the puzzle                    | The map and the push view carry the puzzle; the 3D view is for the run                                                          |
-| Closed in with an empty meter                 | 15 s is the longest wait; the board generator and the numbers are tuned with bots so this is rare                               |
-| Computer hunters are too weak without pushing | Every push a person makes opens paths for them too. Their walking speed is the dial. Target: a child wins about half the rounds |
-| The round never ends                          | A person can always reach what is left by pushing. A bot that pushes toward the nearest treasure must finish every test round   |
-| In multiplayer, one person freezes everyone   | The meter, plus a time limit on planning (about 12 s, with a countdown)                                                         |
+| Risk                                             | Answer in this design                                                                                                                               |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Freezes break the flow                           | The slide is one second, and the meter caps how often anyone pushes                                                                                 |
+| A 3D maze hides the puzzle                       | The map and the push view carry the puzzle; the 3D view is for the run                                                                              |
+| Closed in with an empty meter                    | 15 s is the longest wait; the board generator and the numbers are tuned with bots so this is rare                                                   |
+| Computer hunters are too weak without pushing    | Every push a person makes opens paths for them too. Their walking speed is the dial. Target: a child wins about half the rounds                     |
+| The round never ends                             | A person can always reach what is left by pushing. A bot that pushes toward the nearest treasure must finish every test round                       |
+| A tile edge shows in 3D, or a push leaves a seam | Ground and walls are joined again after every push. The Touch Review journey takes pictures along a row that has just moved, and they are looked at |
+| In multiplayer, one person freezes everyone      | The meter, plus a time limit on planning (about 12 s, with a countdown)                                                                             |
 
 The first thing to find out is whether stop, push, run is fun for an 8-year-old. That is why
-the build starts with a flat, top-down version (see "Build order").
+the build starts with a quick top-down test of the rules (see "Build order").
 
 ## Computer hunters
 
@@ -139,6 +155,10 @@ difficulty dials; the first playable has one easy setting.
   treasure is on exactly one tile or already found, the scores add up to the treasures found,
   and no hunter is outside the board or inside a wall; a push followed by its opposite gives
   the board back; a bot that pushes toward the nearest treasure finishes every test round.
+- **Landscape:** the render builds the land from the tiles but never draws a tile: one ground
+  surface, walls merged into runs across tile borders, and scenery filling the closed parts.
+  Scenery belongs to its tile and rides with it, so a place looks the same after it moves. A
+  push rebuilds only the moved line and the two lines beside it.
 - **Worlds:** a maze world is a look (forest, reef or city) plus the maze rules, and the saved
   state records both. The three looks share one set of rules, one board size and one set of
   numbers; only the walls, the floor and the music differ.
@@ -177,8 +197,9 @@ play, and whether the photo is shared (Sagiv's decision, as in the brief).
 In:
 
 1. The rules above, with checks and bot measurements.
-2. Three maze worlds: the forest (hedges and stone), the reef (coral and rock) and the city
-   (broken walls and fences), made from the art the three islands already have.
+2. Three maze worlds in third-person 3D, each one seamless landscape: the forest (thick hedges
+   and trees), the reef (coral and rock) and the city (buildings and fences), made from the
+   art the three islands already have.
 3. One person and 3 computer hunters.
 4. Screens: the way in, the play screen (push button with its meter, map, scores), the push
    view, and the result screen (winner or tie, everyone's count, play again).
@@ -195,12 +216,14 @@ Out, until it has been played:
 
 ## Build order
 
-1. **Flat first.** The rules, their checks, and a top-down view you can play in the app. This
-   view is also the map and the push view later, so nothing is thrown away. Arielle plays it.
-   If stop, push, run is not fun flat, 3D will not fix it, and the rules change here, cheaply.
-2. **3D.** Tile models, the slide, the camera, the treasures and their beams. The forest maze
-   comes first; the reef and the city follow once it plays well, as new looks on the same
-   rules.
+1. **Rules and the map first.** The rules, their checks, and the map as a top-down view you
+   can play in the app. This is a quick test of the rules, not the game: the game is third
+   person in 3D. The view stays on as the map and the push view, so nothing is thrown away.
+   Arielle plays it. If stop, push, run is not fun here, 3D will not fix it, and the rules
+   change here, cheaply.
+2. **3D.** The seamless landscape built from the tiles, the third-person camera with fading
+   walls, the treasures and their beams. The forest maze comes first; the reef and the city
+   follow once it plays well, as new looks on the same rules.
 3. **Screens and words.** Play screen, push view, result screen, Hebrew.
 4. **Tuning.** Bots measure round length, time spent frozen and how often a child-like player
    wins. Then Arielle plays on the iPad and says what to change.
