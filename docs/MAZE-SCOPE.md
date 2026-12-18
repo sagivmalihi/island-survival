@@ -5,10 +5,13 @@ names it. `BRIEF.md` stays as it is: this is a second way to play, with its own 
 
 ## The idea
 
-A maze made of 100 square tiles. Everyone runs through it at the same time, each looking for
-the treasure on their card. Stuck behind a wall? Stop time, slide one whole row or column of the
-maze, and run on. Nobody fights. The round runs until every treasure is found, and whoever
-found the most wins.
+A maze made of 100 square tiles with treasures scattered in it. Everyone runs through it at the
+same time, after the same treasures: whoever touches one first takes it. Stuck behind a wall?
+Stop time, slide one whole row or column of the maze, and run on. Nobody fights. The round runs
+until every treasure is found, and whoever found the most wins.
+
+It shows up as three new maze worlds in the world picker, next to the three islands where you
+fight (the "deathmatch" islands): a forest maze, a reef maze and a city maze.
 
 The sliding rows come from the board game Sagiv described (a maze of loose tiles with one spare).
 We take that one idea only. The name, the pictures, the treasures, the board size and everything
@@ -19,6 +22,8 @@ that happens in real time are ours.
 | Call              | Decision                                                                                           |
 | ----------------- | -------------------------------------------------------------------------------------------------- |
 | Where it is built | The Unity iPad app (`native/IslandSurvival`)                                                       |
+| How you get to it | Three new maze worlds you can pick, next to the three existing deathmatch islands                  |
+| Treasures         | Shared. Whoever gets to a treasure first takes it. No cards and no personal targets                |
 | Who plays first   | One person and 3 computer hunters. Computer hunters cannot change the maze                         |
 | Multiplayer       | Part of v1.0. The first playable is built ready for it (see "Ready for multiplayer")               |
 | How a round ends  | A fixed number of treasures. Play until all are found. The most treasures wins, and a tie is a tie |
@@ -34,28 +39,29 @@ that happens in real time are ours.
 - Three shapes of tile: a straight path, a corner, and a T. The closed sides are walls.
 - 24 treasures to start with, each on its own tile. The number is one setting; bots measure
   the round and we move it until a round takes 5-7 minutes.
-- 4 hunters start in the 4 corners.
+- 4 hunters start in the 4 corners. Treasures are spread evenly and none starts within two
+  tiles of a corner, so no hunter gets a head start.
 - The board comes from the seed. A board where a hunter starts closed in is thrown away and
   made again.
 
 ### Running (real time)
 
-- Movement is the same as in survival: the stick, and running. Walls stop you.
+- Movement is the same as on the islands: the stick, and running, and swimming along the floor
+  in the reef maze. Walls stop you.
 - No weapons, no hit points, no lives. Hunters pass through each other, so nobody gets stuck
   behind a computer character in a narrow path.
-- There is one shuffled deck with a card for every treasure. Each hunter holds one card: the
-  treasure to find now. Touch it and it is yours, and you take the next card from the deck.
-  Only the hunter holding the card can take that treasure.
-- When the deck is empty, a hunter who finds a treasure holds no card. A person with no card
-  can still push the maze.
+- Every treasure is for everyone. The first hunter to touch a treasure takes it, and it is
+  gone from the maze.
+- If two hunters touch the same treasure in the same tick, the one closer to it takes it.
 
 ### The end of a round
 
 - The round ends when the last treasure is found.
 - The score is the number of treasures found. The highest score wins. Hunters with the same
   top score share the win.
-- Each treasure has a value in its data, 1 for all of them now, and the score is the sum of the
-  values. Giving treasures different values later changes the data, not the rules.
+- Treasures come in about 5 kinds (a gem, a crown and so on). Today the kind is only a look.
+  Each kind has a value in its data, 1 for all of them now, and the score is the sum of the
+  values. Giving kinds different values later changes the data, not the rules.
 
 ### The push
 
@@ -76,41 +82,34 @@ spare > [A][B][C][D][E][F][G][H][I][J]          before
 - Only people push. Each person has a push meter that fills in about 15 seconds of running.
   A full meter is one push; it does not save up.
 - Tap the push button and everything freezes for everyone. The camera rises above the board.
-  Pick an arrow, turn the spare, and see which paths would open for you. Tap "דחיפה!", the row
+  Pick an arrow, turn the spare, and see which treasures you could then reach. Tap "דחיפה!", the row
   slides for a second, the camera comes back down and everyone runs again. Backing out without
   pushing keeps the meter.
 - One push at a time. A second push waits for the first to finish.
-
-### When the maze moves by itself
-
-Computer hunters cannot push, and the round only ends when every treasure is found. So a
-computer hunter whose treasure is behind walls could wait forever. To stop that: when nobody
-has found a treasure for 30 seconds, the maze makes one push by itself. The row flashes for a
-second as a warning, everything freezes, the row slides for a second, and everyone runs again.
-The push is picked by the seeded random numbers, never by a hunter.
 
 ## What the child sees
 
 - **Camera:** higher and steeper than in survival, with walls about shoulder high, so the next
   turns are visible. Jumping stays for fun but never clears a wall.
-- **The target:** the card in a corner of the screen (picture and name), a beam of light over
-  the treasure that shows above the walls, and a pulsing mark on the map.
-- **The map:** the whole board, always on screen. The paths you can reach right now are lit, so
-  "can I get there?" is answered at a glance.
+- **The treasures:** every treasure glows on its tile. The ones you can reach right now also
+  have a beam of light that shows above the walls, so there is always somewhere to run.
+- **The map:** the whole board, always on screen, with every treasure still in the maze and
+  every hunter. The paths you can reach right now are lit, so "which ones can I get?" is
+  answered at a glance.
 - **The push view:** the same map on the full screen, the arrows around it, the spare tile, and
   a preview of what opens.
 - **The score:** all 4 hunters with their badges and counts, and how many treasures are left.
 
 ## What could go wrong
 
-| Risk                                          | Answer in this design                                                                                   |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Freezes break the flow                        | The slide is one second, and the meter caps how often anyone pushes                                     |
-| A 3D maze hides the puzzle                    | The map and the push view carry the puzzle; the 3D view is for the run                                  |
-| Closed in with an empty meter                 | 15 s is the longest wait; the board generator and the numbers are tuned with bots so this is rare       |
-| Computer hunters are too weak without pushing | Their walking speed and the maze's own pushes are the dials. Target: a child wins about half the rounds |
-| The round never ends                          | The maze moves by itself after 30 s with no find                                                        |
-| In multiplayer, one person freezes everyone   | The meter, plus a time limit on planning (about 12 s, with a countdown)                                 |
+| Risk                                          | Answer in this design                                                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Freezes break the flow                        | The slide is one second, and the meter caps how often anyone pushes                                                             |
+| A 3D maze hides the puzzle                    | The map and the push view carry the puzzle; the 3D view is for the run                                                          |
+| Closed in with an empty meter                 | 15 s is the longest wait; the board generator and the numbers are tuned with bots so this is rare                               |
+| Computer hunters are too weak without pushing | Every push a person makes opens paths for them too. Their walking speed is the dial. Target: a child wins about half the rounds |
+| The round never ends                          | A person can always reach what is left by pushing. A bot that pushes toward the nearest treasure must finish every test round   |
+| In multiplayer, one person freezes everyone   | The meter, plus a time limit on planning (about 12 s, with a countdown)                                                         |
 
 The first thing to find out is whether stop, push, run is fun for an 8-year-old. That is why
 the build starts with a flat, top-down version (see "Build order").
@@ -118,10 +117,10 @@ the build starts with a flat, top-down version (see "Build order").
 ## Computer hunters
 
 They send the same Intent a person does, and the rules are the same for every slot: the brain
-simply never asks for a push. A hunter finds the way to its treasure over the tiles and walks
-it. When there is no way, it walks to the reachable spot nearest the treasure and waits for
-the maze to change. Walking speed and a short pause before each new card are the difficulty
-dials; the first playable has one easy setting.
+simply never asks for a push. A hunter walks to the nearest treasure it can reach. When it can
+reach none, it walks to the reachable spot nearest a treasure and waits for the maze to change.
+Walking speed and a short pause before it sets off again after the maze changes are the
+difficulty dials; the first playable has one easy setting.
 
 ## How it fits the Unity project
 
@@ -129,21 +128,24 @@ dials; the first playable has one easy setting.
   checked without the editor by `native/Tests/Rules.csproj` (`native/Tools/check.sh`), like the
   survival rules. The mode has its own step; it shares `Character`, `Point`, `Rng` and the
   movement code.
-- **State:** the 100 tiles (shape, turn, treasure), the spare, the last push, the deck, a phase
-  (`running`, `planning`, `warning`, `sliding`), and per hunter a card, a score and a meter.
-  Fields only, like the rest of `GameState`, so a snapshot plus the next Intents describe a
-  tick.
+- **State:** the 100 tiles (shape, turn, treasure), the spare, the last push, a phase
+  (`running`, `planning`, `sliding`), and per hunter a score and a meter. Fields only, like the
+  rest of `GameState`, so a snapshot plus the next Intents describe a tick.
 - **Intent:** two new parts: open or close the push view, and the push itself (line, end,
   turn).
 - **After a slide:** walls are rebuilt for the moved line, and a hunter left overlapping a wall
   is moved to the nearest free spot on its own tile.
 - **Checks:** same seed and intents give the same game; every tick there are 101 tiles, each
-  treasure is on exactly one tile or already found, each card points at a treasure not yet
-  found, and no hunter is outside the board or inside a wall; a push followed by its opposite
-  gives the board back; a round always ends.
-- **Screens:** a fourth card next to the forest, the reef and the city (`Choices.cs`), the play
-  screen and map (`Hud.cs`, `IslandMap.cs`), the push view, the result screen, and the words in
-  `Hebrew.cs`. A Touch Review journey plays a whole round and saves pictures.
+  treasure is on exactly one tile or already found, the scores add up to the treasures found,
+  and no hunter is outside the board or inside a wall; a push followed by its opposite gives
+  the board back; a bot that pushes toward the nearest treasure finishes every test round.
+- **Worlds:** a maze world is a look (forest, reef or city) plus the maze rules, and the saved
+  state records both. The three looks share one set of rules, one board size and one set of
+  numbers; only the walls, the floor and the music differ.
+- **Screens:** the world picker (`Choices.cs`) shows two groups of three, the islands and the
+  mazes, each with a short Hebrew label. Then the play screen and map (`Hud.cs`,
+  `IslandMap.cs`), the push view, the result screen, and the words in `Hebrew.cs`. A Touch
+  Review journey plays a whole round in each maze and saves pictures.
 - **Working beside the other native work:** the mode lives in its own files. The shared files
   (`IslandGame.cs`, `Choices.cs`, `Hebrew.cs`, `Hud.cs`) are touched last and as little as
   possible, on top of whatever has landed on `codex/native-expedition` by then.
@@ -155,11 +157,12 @@ built so that adding it changes no rule:
 
 1. **Every slot is a person or a computer.** The maze code is given "my slot" and never assumes
    the person is slot 0 (the survival runtime does: `Player => State.players[0]`).
-2. **The freeze is in the simulation.** Planning, the warning and the slide are phases of the
+2. **The freeze is in the simulation.** Planning and the slide are phases of the
    state, not a pause in the app, so the device that owns the game freezes everyone alike.
 3. **Planning has a time limit in the state.** It is switched off with one person and set to
    about 12 seconds, with a countdown, when there are more.
-4. **Two pushes in the same tick are settled by the rules,** in slot order, so every device
+4. **Ties are settled by the rules.** Two pushes in the same tick go in slot order, and a
+   treasure touched by two hunters in the same tick goes to the closer one, so every device
    agrees on who went first.
 5. **The slide is drawn from the state** (which line, which way, how many ticks are left). A
    device that only receives snapshots can still show it.
@@ -174,17 +177,17 @@ play, and whether the photo is shared (Sagiv's decision, as in the brief).
 In:
 
 1. The rules above, with checks and bot measurements.
-2. One look for the maze: the forest (hedges and stone).
+2. Three maze worlds: the forest (hedges and stone), the reef (coral and rock) and the city
+   (broken walls and fences), made from the art the three islands already have.
 3. One person and 3 computer hunters.
-4. Screens: the way in, the play screen (card, push button with its meter, map, scores), the
-   push view, and the result screen (winner or tie, everyone's count, play again).
-5. 24 treasures with Hebrew names, as map icons and small 3D models.
+4. Screens: the way in, the play screen (push button with its meter, map, scores), the push
+   view, and the result screen (winner or tie, everyone's count, play again).
+5. About 5 kinds of treasure, each with a Hebrew name, a map icon and a small 3D model.
 6. Sounds for the slide, a find and the end of the round.
 
 Out, until it has been played:
 
 - The network (v1.0).
-- Reef and city looks.
 - Treasures worth different amounts.
 - Coins, the shop, weapons and the map teleport.
 - Special tiles and powers (a locked row, a double push, a trap).
@@ -195,7 +198,9 @@ Out, until it has been played:
 1. **Flat first.** The rules, their checks, and a top-down view you can play in the app. This
    view is also the map and the push view later, so nothing is thrown away. Arielle plays it.
    If stop, push, run is not fun flat, 3D will not fix it, and the rules change here, cheaply.
-2. **3D.** Tile models, the slide, the camera, the beam over the target.
+2. **3D.** Tile models, the slide, the camera, the treasures and their beams. The forest maze
+   comes first; the reef and the city follow once it plays well, as new looks on the same
+   rules.
 3. **Screens and words.** Play screen, push view, result screen, Hebrew.
 4. **Tuning.** Bots measure round length, time spent frozen and how often a child-like player
    wins. Then Arielle plays on the iPad and says what to change.
@@ -203,9 +208,10 @@ Out, until it has been played:
 
 ## Defaults picked here (change any)
 
-- It is a mode inside Island Survival, with the same characters, outfits and badge.
+- The mazes use the same characters, outfits and badge as the islands.
+- All three mazes play by the same rules and numbers. Only the look differs.
 - Every row and column can be pushed (the board game fixes every other one).
 - Hunters do not block each other.
 - A treasure that falls off the board waits on the spare.
-- The maze moves by itself after 30 seconds with no find, so a round always ends.
+- The maze never moves by itself. Only a person's push changes it.
 - Treasures pay no coins in the first playable.

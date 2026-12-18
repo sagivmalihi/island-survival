@@ -331,8 +331,9 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   locally and register the selected USB iPad only when installation starts. Keep signing
   credentials and device identifiers outside the repository and the Mac installer.
 - **2026-12-18 · Treasure Maze.** Sagiv scoped a second way to play: a 10 x 10 maze of sliding
-  tiles where hunters collect treasures and nobody fights. Build it in the Unity app. Start with
-  one person and three computer hunters that cannot push. Play until every treasure is found;
-  the most treasures wins and a tie stands. Multiplayer is part of v1.0, so the freeze is a
-  phase of the simulation. The rules, defaults and build order are in
-  [MAZE-SCOPE.md](MAZE-SCOPE.md).
+  tiles where hunters collect treasures and nobody fights. Treasures are shared: the first
+  hunter to touch one takes it. Build it in the Unity app as three maze worlds (forest, reef,
+  city) in the picker, next to the three deathmatch islands. Start with one person and three
+  computer hunters that cannot push. Play until every treasure is found; the most treasures
+  wins and a tie stands. Multiplayer is part of v1.0, so the freeze is a phase of the
+  simulation. The rules, defaults and build order are in [MAZE-SCOPE.md](MAZE-SCOPE.md).
