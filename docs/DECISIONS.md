@@ -339,3 +339,12 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   cannot push. Play until every treasure is found; the most treasures wins and a tie stands.
   Multiplayer is part of v1.0, so the freeze is a phase of the simulation. The rules, defaults
   and order of work are in [MAZE-SCOPE.md](MAZE-SCOPE.md).
+- **2026-12-18 · Treasure Maze numbers.** Tuned with stand-in players that play whole rounds in
+  `native/Tests/MazeChecks.cs`. The 101 tiles are 16 straights, 30 bends and 55 T-junctions, and
+  about a third are laid to meet their neighbours: a board turned fully at random is mostly
+  dead ends (17-minute rounds). The push meter fills in 10 seconds, not 15: at 15 the stand-in
+  child stood waiting for a third of the round. Meters start full so the first push can be
+  tried at once. Computer hunters walk at 95% of walking speed and wait 1.5 seconds after the
+  maze moves; at that speed the stand-in child wins or ties about two rounds in three, and a
+  round takes it about 4 minutes. Running out of planning time (shared games only) spends the
+  push. In the same tick the closer hunter takes a treasure, then the lower slot.

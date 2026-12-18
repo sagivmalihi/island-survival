@@ -44,6 +44,10 @@ namespace Island.Simulation
             new Point(37, -31), new Point(-29, 32), new Point(4, 52)
         };
 
+        // The maze hunters borrow the same names and costumes as the island rivals.
+        internal static string Name(Realm realm, int index) => Names[(int)realm, index];
+        internal static Outfit Costume(int index) => Role(index % CastSize).Item2;
+
         internal static void Populate(GameState state, uint seed)
         {
             // Opening spawns have a separate random stream. Don't consume the replay RNG.

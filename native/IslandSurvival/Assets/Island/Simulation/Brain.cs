@@ -5,9 +5,11 @@ namespace Island.Simulation
     public sealed class Brain
     {
         readonly Navigation path = new Navigation();
+        readonly MazeBrain hunter = new MazeBrain();
 
         public Intent Decide(GameState state, int slot)
         {
+            if (state.mode == Mode.Maze) return hunter.Decide(state, slot);
             var self = state.players[slot];
             if (!self.Alive || self.stun > 0) return default;
             Character nearest = null;

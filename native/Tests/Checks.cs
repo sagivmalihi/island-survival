@@ -310,6 +310,7 @@ static partial class Checks
         SharedInputs();
         IdleRuns();
         Detours();
+        Mazes();
     }
 
     static void SharedInputs()

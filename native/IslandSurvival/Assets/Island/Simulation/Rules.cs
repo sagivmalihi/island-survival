@@ -81,6 +81,8 @@ namespace Island.Simulation
         public IReadOnlyList<Effect> Step(GameState state, Intent?[] intents)
         {
             effects.Clear();
+            if (state.mode == Mode.Maze)
+                return StepMaze(state, intents);
             int count = state.players.Length;
             if (commands.Length != count)
             {
@@ -243,7 +245,8 @@ namespace Island.Simulation
                 step = motion * ((intent.run ? Rules.RunSpeed : Rules.Speed) / Rules.Rate);
             }
             if (step.LengthSquared > 0 || c.jumpTick > 0)
-                c.position = Forest.Resolve(state.obstacles, c.position + step, elevation: c.Elevation);
+                c.position = state.mode == Mode.Maze ? Maze.Resolve(state.maze, c.position + step)
+                    : Forest.Resolve(state.obstacles, c.position + step, elevation: c.Elevation);
             if (c.jumpTick == Rules.JumpTicks)
                 Emit(i, c, Cue.Land);
             return active;

@@ -89,7 +89,7 @@ spare > [A][B][C][D][E][F][G][H][I][J]          before
 
 ### Stopping time
 
-- Only people push. Each person has a push meter that fills in about 15 seconds of running.
+- Only people push. Each person has a push meter that fills in about 10 seconds of running.
   A full meter is one push; it does not save up.
 - Tap the push button and everything freezes for everyone. The screen changes to the push
   view: the map, full screen, where the tiles show. Pick an arrow, turn the spare, and see
@@ -124,7 +124,7 @@ spare > [A][B][C][D][E][F][G][H][I][J]          before
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Freezes break the flow                           | The slide is one second, and the meter caps how often anyone pushes                                                                                 |
 | A 3D maze hides the puzzle                       | The map and the push view carry the puzzle; the 3D view is for the run                                                                              |
-| Closed in with an empty meter                    | 15 s is the longest wait; the board generator and the numbers are tuned with bots so this is rare                                                   |
+| Closed in with an empty meter                    | 10 s is the longest wait; the board generator and the numbers are tuned with bots so this is rare                                                   |
 | Computer hunters are too weak without pushing    | Every push a person makes opens paths for them too. Their walking speed is the dial. Target: a child wins about half the rounds                     |
 | The round never ends                             | A person can always reach what is left by pushing. A bot that pushes toward the nearest treasure must finish every test round                       |
 | A tile edge shows in 3D, or a push leaves a seam | Ground and walls are joined again after every push. The Touch Review journey takes pictures along a row that has just moved, and they are looked at |

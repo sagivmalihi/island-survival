@@ -28,7 +28,9 @@ namespace Island.Simulation
     public enum Item { None, Life, Hammer, Fox, Bow, Wand, Rifle, Bazooka }
     public enum PickupKind { Coin, Teleport, Hammer, Bow, Wand, Rifle, Bazooka }
     public enum ObstacleKind { Tree, Stone, Rail, Blossom, Coral, Building, Pillar }
-    public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Warp, Arrive, Jump, Land, Shot, Impact, Burst }
+    // Treasure, Slide and Finish belong to the maze. New cues go at the end so saved numbers keep their meaning.
+    public enum Cue { Coin, Swing, Hit, Poof, Spawn, Purchase, Upgrade, Swap, Magic, Warp, Arrive, Jump, Land, Shot, Impact, Burst,
+        Treasure, Slide, Finish }
 
     public struct Intent
     {
@@ -38,6 +40,9 @@ namespace Island.Simulation
         public Gear? equip;
         public Outfit? wear;
         public Point? teleport;
+        // Maze only: open or close the push view, and the push itself.
+        public Plan plan;
+        public Push? push;
     }
 
     public readonly struct Effect
@@ -46,8 +51,9 @@ namespace Island.Simulation
         public readonly Point at;
         public readonly Cue cue;
         public readonly Gear gear;
-        public Effect(int slot, Point at, Cue cue, Gear gear = Gear.Sword, int winner = -1)
-        { this.slot = slot; this.at = at; this.cue = cue; this.gear = gear; this.winner = winner; }
+        public readonly Loot loot;
+        public Effect(int slot, Point at, Cue cue, Gear gear = Gear.Sword, int winner = -1, Loot loot = Loot.None)
+        { this.slot = slot; this.at = at; this.cue = cue; this.gear = gear; this.winner = winner; this.loot = loot; }
     }
 
     [Serializable]
@@ -110,7 +116,8 @@ namespace Island.Simulation
     [Serializable]
     public sealed class GameState
     {
-        public int version = 4;
+        public int version = 5;
+        public Mode mode;
         public Realm realm;
         public uint rng;
         public int tick;
@@ -119,6 +126,8 @@ namespace Island.Simulation
         public int shotCount;
         public Pickup[] pickups;
         public Obstacle[] obstacles;
+        // Read only when mode is Maze. Unity's JSON fills an unused board with empty values.
+        public MazeBoard maze;
     }
 
     // Same mixer and mulberry32 sequence as src/sim/rng.ts.
