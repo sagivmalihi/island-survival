@@ -1,0 +1,10 @@
+{
+  "name": "Island.Render",
+  "rootNamespace": "Island.Render",
+  "references": [
+    "Island.Simulation",
+    "Island.Shared",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "autoReferenced": false
+}

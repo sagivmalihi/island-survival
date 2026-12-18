@@ -278,3 +278,97 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   time;** a plain coin count never cuts short a win or a hint. Over the shop or the big map it
   sits at the bottom, clear of the title, the coins and the close button, and opening either
   clears the message on screen.
+- **2026-12-15 · Native forest trial.** Sagiv approved a separate Unity project and starting on
+  macOS. Keep the browser game and brief intact. The first playable build covers the forest,
+  one computer opponent, the dragon and fox, two equipment choices and one map power. Testing
+  on an actual landscape iPad comes last.
+- **2026-12-15 · Costumes in the trial.** Start as the dragon and preview either animal at home.
+  Unlock the fox for 30 coins. A costume changes the mesh on the same animated skeleton. The
+  unlock and chosen look stay on this device, along with the name and sound preference. A new
+  run resets combat equipment, coins, map power and knock-outs. A photo is optional, removable
+  and kept in the app's local cache, outside the saved simulation.
+- **2026-12-15 · Forest controls.** Small stick errors snap to straight motion. Holding the star
+  with the stick at rest turns toward a close rival through the same move intent as the NPC.
+  The two bodies stay apart, a solid tree or rail blocks a hit and the camera can fade a tree
+  between the player and the lens. Every character follows the same rules.
+- **2026-12-15 · Native timing.** Keep the 30 Hz simulation independent of drawing. Target 60 fps,
+  dropping to 30 for the rest of a run after two consecutive four-second windows below 46 fps.
+  A new run retries 60. Revisit the thresholds after measuring on the target iPad.
+- **2026-12-15 · Native screen edges.** Let the forest and background shading fill the screen.
+  Keep controls inside the safe area. Recheck the insets when turning the tablet even if its
+  pixel dimensions stay the same. An active camera preview closes on focus loss. A system
+  permission prompt can take focus before the preview starts.
+- **2026-12-16 · Running and jumping in the native forest.** Hold Shift or drag the stick to the
+  rim to run at 7.2 m/s. The inner range still reaches 4.5 m/s. Space or the blue arrow jumps,
+  and F, left click or the star attacks. Both costumes can steer through the same 20-tick arc,
+  clear low stones and tap again in the last four ticks to jump on landing. Holding the button
+  gives a single jump. Trees and bridge rails stay solid. Map teleport starts on the ground.
+- **2026-12-16 · Native forest art.** Use the river study in the playable Unity forest. Reflect
+  nearby water with a second camera on Mac and use three baked environments on iPad. Both paths
+  use the same shore depths, foam and ripples. The denser scenery has no simulation colliders.
+  The dragon and fox keep the same joints, moves and reach. The new models live in the game
+  project and the original dragon study stays in the handover.
+- **2026-12-16 · Native destinations.** After Start, offer the forest, the reef and the
+  abandoned city. Each run uses one map, obstacle layout, music loop and set of finds.
+  Restart keeps the destination. Return home to pick another. Swimming follows the reef
+  floor and the jump button kicks up. All three worlds share the same movement rules.
+- **2026-12-16 · Native character studio.** Ten new characters join the dragon and fox.
+  Keep the original fox at 30 coins. All twelve share a rig and the same abilities. A local
+  Hebrew and English vocabulary selects the body, colors, markings and 3D accessories.
+  The last six distinct designs are kept as choices on this device. The app discards the
+  description when the editor closes. The camera and badge stay separate from the studio.
+
+- **2026-12-17 · Native scale and rivals.** Each circular world now has a 68 m playable
+  radius, close in area to the web game's 120 m square. Keep the landmarks and movement
+  speed. Add routes around them. Each run has one local player and six computer rivals.
+  Reserve distinct names per world and keep them after a knock-out. Use the web weapon
+  order, prices and attack stats for both players and opponents.
+- **2026-12-17 · Drawn features.** Mirror one stroke on the shared rig. Save 24 samples
+  of its curve, the number of tails and the jump-light choice in the local album.
+  Movement of antennae and tails follows the character's pose. It has no effect on reach,
+  collision, movement or damage. Preserve old designs with empty defaults.
+- **2026-12-17 · Family iPad installation.** Use a direct Xcode development build. Prepare it
+  locally and register the selected USB iPad only when installation starts. Keep signing
+  credentials and device identifiers outside the repository and the Mac installer.
+- **2026-12-18 · Treasure Maze.** Sagiv scoped a second way to play: a 10 x 10 maze of sliding
+  tiles where hunters collect treasures and nobody fights. Treasures are shared: the first
+  hunter to touch one takes it. It is played in 3D and third person; the tiles show only on the
+  map and the landscape has no seams. Build it in the Unity app as three maze worlds (forest,
+  reef, city) in the picker, next to the three deathmatch islands. Build the whole game in one
+  go, with no prototype or test version first. One person plays three computer hunters that
+  cannot push. Play until every treasure is found; the most treasures wins and a tie stands.
+  Multiplayer is part of v1.0, so the freeze is a phase of the simulation. The rules, defaults
+  and order of work are in [MAZE-SCOPE.md](MAZE-SCOPE.md).
+- **2026-12-18 · Treasure Maze numbers.** Tuned with stand-in players that play whole rounds in
+  `native/Tests/MazeChecks.cs`. The 101 tiles are 16 straights, 30 bends and 55 T-junctions, and
+  about a third are laid to meet their neighbours: a board turned fully at random is mostly
+  dead ends (17-minute rounds). The push meter fills in 10 seconds, not 15: at 15 the stand-in
+  child stood waiting for a third of the round. Meters start full so the first push can be
+  tried at once. Computer hunters walk at 95% of walking speed and wait 1.5 seconds after the
+  maze moves; at that speed the stand-in child wins or ties about two rounds in three, and a
+  round takes it about 4 minutes. Running out of planning time (shared games only) spends the
+  push. In the same tick the closer hunter takes a treasure, then the lower slot.
+- **2026-12-18 · Treasure Maze in 3D.** The land is a function of the board and the place, never
+  of a tile: the ground and the banks are sampled on one lattice that every tile place shares,
+  so borders match exactly, and a push rebuilds the moved line and its two neighbours while
+  the push view covers the screen. The push view is opaque for that reason. Plants, corals and
+  street furniture belong to a tile and ride with it; the walls they stand on do not. The
+  camera stays behind the hunter and rides higher than on the islands (about 4 m up, looking
+  down 27 degrees, a little more in the city) so the next turns show over the walls. Walls are
+  2.2 m in the forest, 2.05 m in the reef and 3 m in the city. The sun stands higher than on
+  the islands and across the grid, so every path keeps a lit side. Only the wall beside the
+  hunter is cut away; the banks under the camera stay whole. A maze round is built fresh each
+  time, behind the loading screen, and leaving a maze brings the island of that world back
+  for the home screen. The five treasures are named יהלום, כתר, טבעת, גביע and פנינה. Number
+  keys 4 to 6 pick a maze in the world picker and E opens the push view.
+- **2026-12-18 · Treasure Maze, after the review.** The camera rides at the height of the tree
+  crowns, so a tree near the line from the camera to the hunter fades whole, boughs with
+  leaves, by the size of its crown; tile kelp stays under 3.3 m for the same reason. A tile that
+  carries a treasure gets no awning and no tree over its middle. Each hunter starts looking
+  down a path out of its corner. A treasure that falls off the board with its tile has no beam
+  and no place on the map, so the play screen says "יש אוצר בחלק הנוסף. דחיפה מחזירה אותו!"
+  while it waits there. The game, the view, the map, the scores and the result screen are
+  given "my slot" and no longer read slot 0; the slot is 0 today because one person plays. The
+  three maze cards in the picker are stills from the review run, cropped 3:2. Leaving the play
+  screen forgets a tap on the push button that no step has taken yet, and a second world
+  change is ignored while one is under way.

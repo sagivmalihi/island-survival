@@ -1,0 +1,19 @@
+{
+  "name": "Island.EditMode",
+  "rootNamespace": "Island.Tests",
+  "references": [
+    "Island.Game",
+    "Island.Input",
+    "Island.UI",
+    "Island.Render",
+    "Island.Simulation",
+    "Unity.InputSystem"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "includePlatforms": [
+    "Editor"
+  ]
+}

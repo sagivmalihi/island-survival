@@ -1,0 +1,20 @@
+# Local Unity imports, build products and per-user editor settings.
+/IslandSurvival/Library/
+/IslandSurvival/Temp/
+/IslandSurvival/Obj/
+/IslandSurvival/Logs/
+/IslandSurvival/Build*/
+/IslandSurvival/MemoryCaptures/
+/IslandSurvival/UserSettings/
+/IslandSurvival/ProjectSettings/PackageManager.policy
+/IslandSurvival/recordings/
+/IslandSurvival/.vs/
+/IslandSurvival/.idea/
+/IslandSurvival/.vscode/
+/IslandSurvival/*.csproj
+/IslandSurvival/*.sln*
+/IslandSurvival/*.user
+/Builds/
+/Reports/
+/Tests/bin/
+/Tests/obj/

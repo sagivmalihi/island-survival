@@ -5,3 +5,14 @@ playwright-report
 package-lock.json
 BRIEF.md
 .claude
+# Unity and .NET generate these locally. Keep authored files in the normal checks.
+native/IslandSurvival/Library
+native/IslandSurvival/Temp
+native/IslandSurvival/Logs
+native/IslandSurvival/UserSettings
+native/IslandSurvival/ProjectSettings
+native/IslandSurvival/Packages/packages-lock.json
+native/Tests/bin
+native/Tests/obj
+native/Reports
+native/Builds

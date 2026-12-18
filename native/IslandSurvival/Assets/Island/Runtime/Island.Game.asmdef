@@ -1,0 +1,12 @@
+{
+  "name": "Island.Game",
+  "rootNamespace": "Island",
+  "references": [
+    "Island.UI",
+    "Island.Input",
+    "Island.Render",
+    "Island.Simulation",
+    "Unity.InputSystem"
+  ],
+  "autoReferenced": false
+}
