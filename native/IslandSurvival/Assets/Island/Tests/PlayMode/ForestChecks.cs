@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Island.Simulation;
@@ -296,34 +297,70 @@ namespace Island.Tests
         }
 
         static readonly Outfit[] Cast = Enumerable.Range(0, (int)Outfit.Custom).Select(i => (Outfit)i).ToArray();
+        static readonly string[] Feet = { "_LeftFoot", "_RightFoot" }, Paws = { "_LeftFoot", "_RightFoot", "_LeftPaw", "_RightPaw" };
+
+        // A joint of the live model. A replaced model is only destroyed at the
+        // end of the frame, so never search the whole actor.
+        static Transform Joint(Island.Art.Actor actor, string name)
+        {
+            var model = actor.skin.transform;
+            while (model.parent != actor.root)
+                model = model.parent;
+            return Island.Art.Rig.Joint(model, name);
+        }
+
+        // The runtime tells a four-legged body by its joints, never by species.
+        static bool Fours(Island.Art.Actor actor) => Joint(actor, "Saddle");
+        static bool Beast(Outfit body) => Island.Art.Rig.Fours(Resources.Load<GameObject>("Models/Island" + body).transform);
+        static bool Gallops(Outfit body) => Resources.LoadAll<AnimationClip>("Models/Island" + body).Any(c => c.name == "Gallop");
 
         [Test]
         public void TheJumpLiftsEveryCostumeAndLeavesTheShadowOnTheTrail()
         {
             var actor = game.View.actors[0];
             var shadow = actor.root.Find("Soft shadow");
-            var knee = actor.skin.bones.Single(b => b.name == "ShinL");
-            var wing = actor.skin.bones.Single(b => b.name == "WingR");
             var contact = shadow.GetComponent<MeshRenderer>().sharedMaterial;
             foreach (var costume in Cast)
             {
                 actor.Wear(costume);
+                bool fours = Fours(actor);
+                var knee = Joint(actor, "ShinL");
+                var wing = Joint(actor, "WingR");
+                var legs = new[] { "ThighL", "ShinL", "ArmL", fours ? "ForeL" : "ArmR" }.Select(n => Joint(actor, n)).ToArray();
+                var rest = new Quaternion[legs.Length];
+                var soles = fours ? Paws : Feet;
                 for (int tick = 0; tick <= Rules.JumpTicks; tick++)
                 {
                     actor.Show(Vector3.zero, 0, 0, true, 1f / Rules.Rate, jumpTick: tick);
                     Assert.That(actor.Position.y, Is.EqualTo(Rules.Elevation(tick)).Within(.001f));
                     Assert.That(shadow.position.y, Is.EqualTo(.026f).Within(.001f));
+                    if (tick == 0)
+                        for (int i = 0; i < legs.Length; i++)
+                            rest[i] = legs[i].localRotation;
                     if (tick == Rules.JumpTicks / 2)
                     {
-                        Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.GreaterThan(70));
-                        Assert.That(Quaternion.Angle(wing.localRotation, Quaternion.identity), Is.GreaterThan(17));
-                        Assert.That(contact.GetVector("_LeftFoot").z, Is.Zero);
-                        Assert.That(contact.GetVector("_RightFoot").z, Is.Zero);
+                        if (fours)
+                        {
+                            // The leap clip tucks the legs at the top.
+                            float bend = legs.Select((leg, i) => Quaternion.Angle(leg.localRotation, rest[i])).Sum();
+                            Assert.That(bend, Is.GreaterThan(40), costume + " leaps");
+                        }
+                        else
+                        {
+                            Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.GreaterThan(70));
+                            Assert.That(Quaternion.Angle(wing.localRotation, Quaternion.identity), Is.GreaterThan(17));
+                        }
+                        foreach (var sole in soles)
+                            Assert.That(contact.GetVector(sole).z, Is.Zero, costume + sole);
                     }
                 }
-                Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.LessThan(5), "straighten on landing");
-                Assert.That(contact.GetVector("_LeftFoot").z, Is.GreaterThan(.8f));
-                Assert.That(contact.GetVector("_RightFoot").z, Is.GreaterThan(.8f));
+                if (!fours)
+                    Assert.That(Quaternion.Angle(knee.localRotation, Quaternion.identity), Is.LessThan(5), "straighten on landing");
+                foreach (var sole in soles)
+                    Assert.That(contact.GetVector(sole).z, Is.GreaterThan(.8f), costume + sole + " lands");
+                if (!fours)
+                    foreach (var paw in new[] { "_LeftPaw", "_RightPaw" })
+                        Assert.That(contact.GetVector(paw), Is.EqualTo(Vector4.zero), "two contacts on two feet");
             }
         }
 
@@ -332,16 +369,19 @@ namespace Island.Tests
         {
             var view = game.View;
             var actor = view.actors[0];
-            var hood = actor.skin.bones.Single(b => b.name == "Hood");
-            var tail = actor.skin.bones.Single(b => b.name == "Tail");
             Assert.That(view.actors.Length, Is.EqualTo(Rules.Slots));
             var d = new Design { version = 1, body = Outfit.Bunny, antennae = Sketch.Curl,
                 tailCount = 3, tailLight = TailLight.Middle };
             actor.Wear(Outfit.Custom, d);
+            // A four-legged body wears them on its Crown and Rump sockets.
+            bool fours = Fours(actor);
+            var hood = Joint(actor, fours ? "Crown" : "Hood");
+            var tail = Joint(actor, "Tail");
+            var hips = fours ? Joint(actor, "Rump") : tail.parent;
             actor.Show(Vector3.zero, 0, 0, true, 0);
             var stem = hood.Find("Drawn antennae").GetComponent<MeshFilter>().sharedMesh;
             var idle = stem.vertices;
-            var light = tail.parent.Find("Jump lights");
+            var light = hips.Find("Jump lights");
             Assert.That(light.gameObject.activeSelf, Is.False);
             Assert.That(tail.localScale.x, Is.LessThan(.01f));
             actor.Show(Vector3.zero, 0, 0, true, 0, jumpTick: Rules.JumpTicks / 2);
@@ -361,22 +401,158 @@ namespace Island.Tests
             Assert.That(light.gameObject.activeSelf, Is.False);
             actor.Wear(Outfit.Dragon);
             Assert.That(tail.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(Joint(actor, "Tail").localScale, Is.EqualTo(Vector3.one));
             Assert.That(hood.Find("Drawn antennae").gameObject.activeSelf, Is.False);
+            Assert.That(actor.root.GetComponentsInChildren<MeshFilter>().Any(f => f.name == "Drawn antennae"), Is.False);
         }
 
         [Test]
-        public void ReturningToIdleDuringAJumpRestoresBothFeet()
+        public void ReturningToIdleDuringAJumpRestoresEveryFoot()
         {
             var actor = game.View.actors[0];
-            actor.Show(Vector3.zero, 0, 1, true, .15f, jumpTick: Rules.JumpTicks / 2);
-            actor.root.gameObject.SetActive(false);
-            actor.ResetPose(Island.Simulation.Forest.Start, 0, Outfit.Fox);
-            actor.Show(Vector3.zero, 0, 0, true, 0);
-            foreach (string name in new[] { "ThighL", "ThighR", "ShinL", "ShinR", "FootL", "FootR" })
+            var contact = actor.root.Find("Soft shadow").GetComponent<MeshRenderer>().sharedMaterial;
+            // A knocked-out hunter comes back in another body while its root is
+            // hidden. Dress an upright body and every four-legged one that way,
+            // from another skeleton, from the other family and from itself.
+            var beasts = Cast.Where(Beast).ToArray();
+            Assert.That(beasts, Is.Not.Empty, "a four-legged body to test");
+            foreach (var next in beasts.Prepend(Outfit.Robot))
+                foreach (var first in new[] { Outfit.Robot, beasts[0], next })
+                {
+                    actor.ResetPose(Island.Simulation.Forest.Start, 0, first);
+                    actor.Show(Vector3.zero, 0, 1, true, .15f, jumpTick: Rules.JumpTicks / 2);
+                    actor.root.gameObject.SetActive(false);
+                    actor.ResetPose(Island.Simulation.Forest.Start, 0, next);
+                    actor.Show(Vector3.zero, 0, 0, true, 0);
+                    string label = first + " to " + next + " ";
+                    if (Fours(actor))
+                    {
+                        foreach (var sole in Paws)
+                            Assert.That(contact.GetVector(sole).z, Is.GreaterThan(.8f), label + sole);
+                        // A model dressed while hidden still plays: the head
+                        // and tail follow-through may not pile up on a still pose.
+                        var hood = Joint(actor, "Hood");
+                        var before = hood.localRotation;
+                        for (int i = 0; i < 40; i++)
+                            actor.Show(Vector3.zero, 0, 0, true, 1f / 60);
+                        Assert.That(Quaternion.Angle(before, hood.localRotation), Is.LessThan(25), label + "head");
+                        var paw = Joint(actor, "PawL");
+                        var rest = paw.position;
+                        float moved = 0;
+                        for (int i = 0; i < 30; i++)
+                        {
+                            actor.Show(Vector3.zero, 0, 1, true, 1f / 60);
+                            moved = Mathf.Max(moved, Vector3.Distance(paw.position, rest));
+                        }
+                        Assert.That(moved, Is.GreaterThan(.05f), label + "walks");
+                        continue;
+                    }
+                    foreach (string name in new[] { "ThighL", "ThighR", "ShinL", "ShinR", "FootL", "FootR" })
+                    {
+                        var bone = Joint(actor, name);
+                        Assert.That(Quaternion.Angle(bone.localRotation, Quaternion.identity), Is.LessThan(1), label + name);
+                    }
+                }
+        }
+
+        // The six leg joints that no follow-through touches.
+        static readonly string[] Limbs = { "ThighL", "ThighR", "ShinL", "ArmL", "ArmR", "ForeL" };
+
+        static Quaternion[] Stance(Island.Art.Actor actor) => Limbs.Select(n => Joint(actor, n).localRotation).ToArray();
+
+        // How far a stance is from the nearest one in a recorded gait, in degrees over the six joints.
+        static float Apart(Quaternion[] stance, List<Quaternion[]> gait) =>
+            gait.Min(other => stance.Select((q, i) => Quaternion.Angle(q, other[i])).Sum());
+
+        [UnityTest]
+        public IEnumerator FourLegsGallopOnLandAndSwimInTheReef()
+        {
+            var beasts = Cast.Where(Beast).ToArray();
+            Assert.That(beasts, Is.Not.Empty, "a four-legged body to test");
+            var actor = game.View.actors[0];
+            var walks = new Dictionary<Outfit, List<Quaternion[]>>();
+            foreach (var body in beasts)
             {
-                var bone = actor.skin.bones.Single(b => b.name == name);
-                Assert.That(Quaternion.Angle(bone.localRotation, Quaternion.identity), Is.LessThan(1), name);
+                actor.ResetPose(Island.Simulation.Forest.Start, 0, body);
+                var at = actor.Position;
+                var walk = new List<Quaternion[]>();
+                for (int i = 0; i < 90; i++)
+                {
+                    actor.Show(at, 0, 1, true, 1f / 120);
+                    if (i >= 20) walk.Add(Stance(actor));
+                }
+                walks[body] = walk;
+                Assert.That(walk.Skip(1).Max(w => Apart(w, new List<Quaternion[]> { walk[0] })), Is.GreaterThan(20), body + " walks");
+                if (!Gallops(body))
+                    continue;
+                // A sprint is another gait, not the walk played faster.
+                float run = 0;
+                for (int i = 0; i < 90; i++)
+                {
+                    actor.Show(at, 0, Rules.RunSpeed / Rules.Speed, true, 1f / 120);
+                    if (i >= 50) run += Apart(Stance(actor), walk) / 40;
+                }
+                Assert.That(actor.Sprint, Is.GreaterThan(.95f), body + " sprints");
+                Assert.That(run, Is.GreaterThan(12), body + " gallops");
             }
+
+            game.Home.Begin();
+            game.Dialogs.Travel(Realm.Reef);
+            for (int frame = 0; frame < 12 && game.ScreenPage == Page.Loading; frame++)
+                yield return null;
+            yield return null;
+            Assert.That(game.View.Realm, Is.EqualTo(Realm.Reef));
+            game.Hud.Pause();
+            actor = game.View.actors[0];
+            foreach (var body in beasts)
+            {
+                actor.ResetPose(game.State.players[0].position, 0, body);
+                var floor = actor.Position;
+                float swim = 0, lift = 0;
+                for (int i = 0; i < 90; i++)
+                {
+                    actor.Show(floor, 0, 1, true, 1f / 120);
+                    if (i < 50) continue;
+                    swim += Apart(Stance(actor), walks[body]) / 40;
+                    lift += (actor.Position.y - floor.y) / 40;
+                }
+                Assert.That(lift, Is.GreaterThan(.1f), body + " floats");
+                Assert.That(swim, Is.GreaterThan(12), body + " swims with its own stroke");
+            }
+            game.Dialogs.Navigate(Page.Confirm);
+            game.Dialogs.Navigate(Page.Home);
+        }
+
+        [Test]
+        public void AFourLeggedBodyWearsItsCostumeOnItsSockets()
+        {
+            var actor = game.View.actors[0];
+            foreach (var body in Cast.Where(Beast))
+            {
+                var style = new Design { version = 1, body = body, hat = Hat.Crown, back = Back.Cape,
+                    garment = Garment.Skirt, tailCount = 2 };
+                actor.Wear(Outfit.Custom, style);
+                Transform Piece(string name) => actor.root.GetComponentsInChildren<MeshFilter>().Single(f => f.name == name).transform;
+                Assert.That(Piece("Headpiece").IsChildOf(Joint(actor, "Crown")), Is.True, body + " hat");
+                Assert.That(Piece("Cape").IsChildOf(Joint(actor, "Saddle")), Is.True, body + " cape");
+                Assert.That(Piece("Pleats").IsChildOf(Joint(actor, "Saddle")), Is.True, body + " skirt");
+                Assert.That(Piece("Plume tails").IsChildOf(Joint(actor, "Rump")), Is.True, body + " tails");
+                Assert.That(Joint(actor, "Tail").localScale.x, Is.LessThan(.01f), body + " stock tail tucked");
+                // The badge clears the hat, and the ears of a bare head.
+                Assert.That(actor.Height, Is.GreaterThan(actor.skin.sharedMesh.bounds.max.y), body + " badge");
+                var wings = style;
+                wings.back = Back.Butterfly;
+                actor.Wear(Outfit.Custom, wings);
+                actor.Show(actor.Position, 0, 0, true, 1f / 60);
+                Assert.That(actor.root.GetComponentsInChildren<MeshFilter>().Count(f => f.name == "Butterfly"), Is.EqualTo(2));
+                // Each wing stands up from the back: its tip is above its root.
+                foreach (var filter in actor.root.GetComponentsInChildren<MeshFilter>().Where(f => f.name == "Butterfly"))
+                {
+                    var box = filter.GetComponent<MeshRenderer>().bounds;
+                    Assert.That(box.max.y - filter.transform.position.y, Is.GreaterThan(box.size.y * .6f), body + " wings rise");
+                }
+            }
+            actor.Wear(game.Home.Selected == Outfit.Custom ? Outfit.Dragon : game.Home.Selected);
         }
 
         [Test]
@@ -448,21 +624,38 @@ namespace Island.Tests
         }
 
         [Test]
-        public void AllCostumesAnimateOnTheSameFeetAndTail()
+        public void EveryCostumeAnimatesItsOwnFeetAndTail()
         {
             var actor = game.View.actors[0];
-            var joints = actor.skin.bones;
-            var foot = joints.Single(b => b.name == "FootL");
-            var tip = joints.Single(b => b.name == "Tip");
-            var wing = joints.Single(b => b.name == "WingR");
+            string[] joints = { "Root", "Chest", "Hood", "Tail", "Tip", "ThighL", "ThighR", "ShinL", "ShinR",
+                "FootL", "FootR", "ArmL", "ArmR", "WingL", "WingR" };
+            string[] fours = { "Neck", "ForeL", "ForeR", "PawL", "PawR", "Saddle", "Crown", "Rump" };
+            Transform[] upright = null;
             var snapshot = new Mesh();
             try
             {
                 foreach (var costume in Cast.Append(Outfit.Dragon))
                 {
+                    var before = actor.skin.bones;
+                    bool wasUpright = !Fours(actor);
                     actor.Wear(costume);
-                    CollectionAssert.AreEqual(joints, actor.skin.bones);
+                    bool legs = Fours(actor);
+                    foreach (var name in legs ? joints.Concat(fours) : joints)
+                        Assert.That(Joint(actor, name), Is.Not.Null, costume + " needs " + name);
+                    if (!legs)
+                    {
+                        // Every upright body shares one skeleton and only swaps
+                        // its mesh, so consecutive upright costumes keep the joints.
+                        Assert.That(actor.skin.bones.Select(b => b.name), Is.EqualTo((upright ?? actor.skin.bones).Select(b => b.name)));
+                        Assert.That(actor.skin.bones.Length, Is.EqualTo(15));
+                        if (wasUpright)
+                            CollectionAssert.AreEqual(before, actor.skin.bones);
+                        upright = actor.skin.bones;
+                    }
                     Assert.That(actor.skin.sharedMesh.subMeshCount, Is.EqualTo(1));
+                    var foot = Joint(actor, "FootL");
+                    var tip = Joint(actor, "Tip");
+                    var wing = Joint(actor, "WingR");
                     Vector3 left = foot.position, tail = tip.position;
                     Quaternion sail = wing.localRotation;
                     float stride = 0, swing = 0, flap = 0;
@@ -484,15 +677,81 @@ namespace Island.Tests
                         snapshot.RecalculateBounds();
                         var bounds = snapshot.bounds;
                         Assert.That(bounds.min.y, Is.InRange(-.16f, .34f), "sole height");
-                        Assert.That(bounds.max.y, Is.InRange(1.12f, 2.1f), "costume height");
-                        Assert.That(bounds.size.x, Is.InRange(.52f, 2.35f), "silhouette width");
+                        if (legs)
+                        {
+                            // Wide enough for a low axolotl and for a dragon with its wings out.
+                            Assert.That(bounds.max.y, Is.InRange(.4f, 2.2f), costume + " head height");
+                            Assert.That(Mathf.Max(bounds.size.x, bounds.size.z), Is.InRange(.6f, 3.2f), costume + " length");
+                        }
+                        else
+                        {
+                            Assert.That(bounds.max.y, Is.InRange(1.12f, 2.1f), "costume height");
+                            Assert.That(bounds.size.x, Is.InRange(.52f, 2.35f), "silhouette width");
+                        }
                     }
-                    Assert.That(stride, Is.GreaterThan(.05f), "feet move");
-                    Assert.That(swing, Is.GreaterThan(.02f), "tip moves");
-                    Assert.That(flap, Is.GreaterThan(1f), "wings move");
+                    Assert.That(stride, Is.GreaterThan(.05f), costume + " feet move");
+                    Assert.That(swing, Is.GreaterThan(.02f), costume + " tip moves");
+                    // Four-legged bodies have wing sockets, not wings, unless a clip flaps them.
+                    if (!legs)
+                        Assert.That(flap, Is.GreaterThan(1f), "wings move");
                 }
             }
             finally { Object.Destroy(snapshot); }
+        }
+
+        [UnityTest]
+        public IEnumerator ChangingBodyInMidJumpKeepsPlaceAndFacingAndLeavesNothingBehind()
+        {
+            var actor = game.View.actors[0];
+            // The home page wears its selection on the player every frame, so
+            // cycle within one frame and finish on that selection.
+            var home = game.Home.Selected;
+            Assert.That(home, Is.Not.EqualTo(Outfit.Custom));
+            var style = new Design { version = 1, body = Outfit.Wolf, hat = Hat.Crown, back = Back.Cape,
+                glasses = Eyewear.Glasses, garment = Garment.Skirt, tailCount = 2, antennae = Sketch.Curl };
+            Assert.That(style.Valid, Is.True);
+            int tick = 0, models = 0, pieces = 0, fabrics = 0;
+            int Models() => Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Include).Length;
+            int Pieces() => Resources.FindObjectsOfTypeAll<Mesh>().Count(m => m.name is "Headpiece" or "Pleats" or "Cape" or "Plume tails" or "Drawn antennae");
+            int Fabrics() => Resources.FindObjectsOfTypeAll<Material>().Count(m => m.shader == actor.skin.sharedMaterial.shader);
+            for (int round = 0; round < 2; round++)
+            {
+                actor.ResetPose(Island.Simulation.Forest.Start, 37, home);
+                var at = actor.Position;
+                foreach (var costume in Cast.Append(Outfit.Custom).Append(home))
+                {
+                    for (int frame = 0; frame < 3; frame++)
+                    {
+                        tick = tick % (Rules.JumpTicks - 1) + 1;
+                        actor.Show(at, 37 + 9 * frame, 1.6f, true, 1f / 60, jumpTick: tick);
+                    }
+                    var where = actor.Position;
+                    float facing = actor.Facing;
+                    var material = actor.skin.sharedMaterial;
+                    actor.Wear(costume, costume == Outfit.Custom ? style : default);
+                    Assert.That(actor.Position, Is.EqualTo(where), costume + " stays put");
+                    Assert.That(actor.Facing, Is.EqualTo(facing), costume + " keeps facing");
+                    Assert.AreSame(material, actor.skin.sharedMaterial, "one fabric for every body");
+                    actor.Show(at, facing, 1.6f, true, 1f / 60, jumpTick: tick);
+                    Assert.That(actor.Position.y, Is.EqualTo(at.y + Rules.Elevation(tick)).Within(.001f), costume + " stays in the air");
+                    Assert.That(actor.root.GetComponentsInChildren<SkinnedMeshRenderer>(), Has.Length.EqualTo(1));
+                    Assert.That(actor.skin.bones.All(b => b && b.IsChildOf(actor.root)), Is.True);
+                }
+                yield return null;
+                // A replaced model and its costume are gone after the frame.
+                Assert.That(actor.root.GetComponentsInChildren<SkinnedMeshRenderer>(true), Has.Length.EqualTo(1));
+                // The first round loads every body. The second may not add a thing.
+                if (round == 0)
+                {
+                    models = Models();
+                    pieces = Pieces();
+                    fabrics = Fabrics();
+                    continue;
+                }
+                Assert.That(Models(), Is.EqualTo(models), "models");
+                Assert.That(Pieces(), Is.EqualTo(pieces), "costume meshes");
+                Assert.That(Fabrics(), Is.EqualTo(fabrics), "materials");
+            }
         }
     }
 }

@@ -325,8 +325,12 @@ enforce the main dependencies.
   an empty directory using Node 22 and the repository's Three.js dependency. The original fox
   lives in [fox.js](../docs/native/fox.js). The [ten new characters](../docs/native/characters.js)
   use the same [mesh builder](../docs/native/skin.js).
-  The GLBs in `Resources/Models` share the same bind pose and clips. The player keeps one rig
-  and changes the skinned mesh. Leave the archival study in `docs/native` intact.
+  The upright GLBs in `Resources/Models` (Robot, Explorer, Penguin) share one skeleton, bind pose
+  and clips: the player keeps that rig and changes only the skinned mesh. Each four-legged animal
+  brings its own skeleton and clips (Idle, Scamper, optional Gallop, Leap, Swim) and accessory
+  sockets (`Crown`, `Saddle`, `Rump`) that map the upright joints' space onto its body. The runtime
+  tells the two apart by joint names and replaces the whole model when a costume needs another
+  skeleton. Leave the archival study in `docs/native` intact.
 - The checked-in art includes six [CC0 surface scans](../docs/ASSET-COSTS.md) from Poly Haven.
   Generated maps are ready to use. See [rebuilding the forest](../docs/native/FOREST-ART.md#rebuild-the-art)
   after editing foliage, shore geometry or lighting.

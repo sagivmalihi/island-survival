@@ -95,7 +95,8 @@ namespace Island.World
             flights = new Flights(scene, paint, wardrobe.arsenal, floor);
             actors = new Actor[state.players.Length];
             for (int i = 0; i < actors.Length; i++)
-                actors[i] = new Actor(scene, paint, wardrobe, i == 0 ? "Player" : i == 1 ? "Rival" : "Rival " + i, floor);
+                actors[i] = new Actor(scene, paint, wardrobe, i == 0 ? "Player" : i == 1 ? "Rival" : "Rival " + i, floor,
+                    state.players[i].outfit, state.players[i].design);
             treasure = new Treasure(Group(scene, "Finds"), paint, wardrobe, state.pickups, floor);
             Reset(state);
         }

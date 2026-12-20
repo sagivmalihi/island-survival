@@ -166,7 +166,9 @@ export function plate(bone, paint, outline, z, thick, bevel, textile = finish.pl
 // Sample the whole assembled costume from a Fibonacci sphere. Project each
 // triangle into a small depth map, then estimate how open each vertex's outer
 // hemisphere is. Near contacts matter more than a limb far away in the bind pose.
-function bakeOcclusion(g) {
+// The depth maps cover a 2/scale metre square centred at height y; strength is the
+// darkest a fully enclosed vertex gets.
+function bakeOcclusion(g, { y: middle = 0.79, scale = 0.435, strength = 0.86 } = {}) {
   const { position, normal, color } = g.attributes;
   const n = position.count,
     res = 320;
@@ -196,9 +198,9 @@ function bakeOcclusion(g) {
     const yAxis = V().crossVectors(dir, xAxis);
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(position, i);
-      p.y -= 0.79;
-      X[i] = (p.dot(xAxis) * 0.435 + 0.5) * res;
-      Y[i] = (p.dot(yAxis) * 0.435 + 0.5) * res;
+      p.y -= middle;
+      X[i] = (p.dot(xAxis) * scale + 0.5) * res;
+      Y[i] = (p.dot(yAxis) * scale + 0.5) * res;
       Z[i] = p.dot(dir);
     }
     depth.fill(-2);
@@ -239,7 +241,7 @@ function bakeOcclusion(g) {
   }
   for (let i = 0; i < n; i++) {
     const finishId = Math.floor(uv[i * 2]) % 8;
-    const amount = finishId === finish.glint || finishId === finish.glass ? 0 : 0.86;
+    const amount = finishId === finish.glint || finishId === finish.glass ? 0 : strength;
     const occlusion = amount * (1 - visibility[i] / Math.max(0.0001, weight[i]));
     color.setXYZ(
       i,
@@ -250,7 +252,7 @@ function bakeOcclusion(g) {
   }
 }
 
-export function sculpt() {
+export function sculpt(frame) {
   const g = new T.BufferGeometry();
   for (const [key, ar, num] of [
     ['position', pos, 3],
@@ -301,7 +303,7 @@ export function sculpt() {
   eyes.name = 'Blink';
   g.morphTargetsRelative = true;
   g.morphAttributes.position = [eyes];
-  bakeOcclusion(g);
+  bakeOcclusion(g, frame);
   // Buffer attributes own copies by this point. Clear the workspace between
   // costumes when generating the entire collection in one process.
   for (const values of [pos, idx, col, uv, binds, weights, blink]) values.length = 0;

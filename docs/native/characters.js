@@ -1,6 +1,5 @@
 import { cat } from './tabby.js';
 import { unicorn } from './unicorn.js';
-import { wolf } from './wolf.js';
 import { axolotl } from './axolotl.js';
 import { robot } from './robot.js';
 import { bunny } from './bunny.js';
@@ -11,7 +10,6 @@ import { penguin } from './penguin.js';
 export const crew = {
   Cat: cat,
   Unicorn: unicorn,
-  Wolf: wolf,
   Axolotl: axolotl,
   Robot: robot,
   Bunny: bunny,

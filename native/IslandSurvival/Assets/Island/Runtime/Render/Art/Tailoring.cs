@@ -10,11 +10,15 @@ namespace Island.Art
 {
     // Clothing is assembled directly on the model's animated joints. A design
     // change releases the old pieces without keeping them in the scene palette.
+    // Every piece is built in the upright dragon's joint space. A four-legged
+    // body maps that space onto itself with sockets: Crown for the head,
+    // Saddle for the chest and Rump for the hips.
     internal sealed class Tailoring : IDisposable
     {
         readonly Material fabric;
         readonly Paint paint;
-        readonly Transform head, chest, wingL, wingR, root, tail;
+        readonly Rig rig;
+        readonly Transform head, chest, wingL, wingR, root, tail, hips;
         Anatomy antennae, plumes;
         float hatHeight;
         Design current;
@@ -24,18 +28,23 @@ namespace Island.Art
         Back back;
         float flutter;
 
-        public Tailoring(Paint paint, Material fabric, Transform head, Transform chest,
-            Transform wingL, Transform wingR, Transform root, Transform tail)
+        public Tailoring(Paint paint, Material fabric, Rig rig, Transform model, Transform root)
         {
             this.paint = paint;
             this.fabric = fabric;
-            this.head = head;
-            this.chest = chest;
-            this.wingL = wingL;
-            this.wingR = wingR;
+            this.rig = rig;
             this.root = root;
-            this.tail = tail;
+            Transform Joint(string name) => Rig.Joint(model, name);
+            tail = Joint("Tail");
+            wingL = Joint("WingL");
+            wingR = Joint("WingR");
+            head = rig.fours ? Joint("Crown") : Joint("Hood");
+            chest = rig.fours ? Joint("Saddle") : Joint("Chest");
+            hips = rig.fours ? Joint("Rump") : tail.parent;
         }
+
+        // Anatomy measures above the upright head joint, 0.798 m up.
+        float Feelers() => rig.fours ? rig.Top(antennae.Height - .798f) : antennae.Height;
 
         Transform Mount(Batch b, string name, Material mat, Transform socket, Vector3 offset)
         {
@@ -59,12 +68,14 @@ namespace Island.Art
                 {
                     current = d;
                     antennae.Trace(d.antennae);
-                    return Max(hatHeight, antennae.Height);
+                    return Max(hatHeight, Feelers());
                 }
             }
             Dispose();
             current = d;
-            float height = body switch
+            // Sockets carry the dragon's measurements onto any four-legged body.
+            var shape = rig.fours ? Outfit.Dragon : body;
+            float height = rig.fours ? rig.height : body switch
             {
                 Outfit.Unicorn => 1.84f,
                 Outfit.Bunny => 1.82f,
@@ -83,7 +94,7 @@ namespace Island.Art
                 return height;
 
             var accent = C(d.trim != 0 ? d.trim : 0xffcf48);
-            float crown = body switch
+            float crown = shape switch
             {
                 Outfit.Explorer => .703f,
                 Outfit.Robot => .595f,
@@ -100,11 +111,11 @@ namespace Island.Art
                 var headdress = new Batch();
                 if (d.hat != Hat.None)
                 {
-                    var extra = Millinery.HatMesh(headdress, d, accent, crown, body);
-                    height = Max(height, .798f + crown + extra);
+                    var extra = Millinery.HatMesh(headdress, d, accent, crown, shape);
+                    height = Max(height, rig.fours ? rig.Top(crown + extra) : .798f + crown + extra);
                 }
                 if (d.glasses != Eyewear.None)
-                    Millinery.Glasses(headdress, d.glasses, accent, body);
+                    Millinery.Glasses(headdress, d.glasses, accent, shape);
                 var material = d.hat == Hat.Crown && d.glasses == Eyewear.None ? paint.gold : paint.silk;
                 Mount(headdress, "Headpiece", material, head, Vector3.zero);
             }
@@ -125,7 +136,7 @@ namespace Island.Art
                     var b = new Batch();
                     Cloaks.Pack(b, back, color, accent, d.variation);
                     // Let the traveller's cloak hang behind the existing pack.
-                    float z = body == Outfit.Explorer && back == Back.Cape ? -.366f : -.253f;
+                    float z = shape == Outfit.Explorer && back == Back.Cape ? -.366f : -.253f;
                     coat = Mount(b, back.ToString(), paint.silk, chest, new Vector3(0, .208f, z));
                 }
                 else
@@ -152,14 +163,14 @@ namespace Island.Art
             if (d.HasAntennae)
             {
                 antennae = new Anatomy(paint, head, d, true, crown);
-                height = Max(height, antennae.Height);
+                height = Max(height, Feelers());
             }
             if (d.tailCount > 0)
             {
                 // Each stock tail is weighted only to Tail and Tip. Tuck it
                 // inside the hips while its replacement is worn.
                 tail.localScale = Vector3.one * .001f;
-                plumes = new Anatomy(paint, tail.parent, d, false);
+                plumes = new Anatomy(paint, hips, d, false);
             }
             return height;
         }
@@ -178,13 +189,20 @@ namespace Island.Art
                 float beat = Sin(clock * (back == Back.Fairy ? 12 : 5) + flutter);
                 float amplitude = (back == Back.Butterfly ? 21 : 13) * (1 + stride * .35f);
                 beat = Lerp(beat, 1.32f, air) - .86f * land;
-                left.localRotation = Quaternion.Euler(0, -amplitude * beat, 0);
-                right.localRotation = Quaternion.Euler(0, amplitude * beat, 0);
+                // Over a level back the wings stand up in a V, like a butterfly at rest.
+                // The importer may mirror x, so the side a joint is on gives the way up.
+                float raise = rig.fours ? 42 * Sign(wingL.localPosition.x) : 0;
+                left.localRotation = Quaternion.Euler(0, raise - amplitude * beat, 0);
+                right.localRotation = Quaternion.Euler(0, amplitude * beat - raise, 0);
             }
             if (skirt)
                 skirt.localRotation = Quaternion.Euler(6 * stride + 16 * pitch, 3 * Sin(clock * 4), 2.5f * Sin(clock * 3.1f));
             if (coat && back == Back.Cape)
-                coat.localRotation = Quaternion.Euler(19 * stride + 5 * Sin(clock * 5) + 39 * air, 0, 6 * Sin(clock * 2.7f));
+                // The cloth is cut to hang clear of an upright back. On four legs
+                // it lies along the spine and lifts less in a run.
+                coat.localRotation = rig.fours
+                    ? Quaternion.Euler(-24 + 8 * stride + 4 * Sin(clock * 5) + 20 * air, 0, 4 * Sin(clock * 2.7f))
+                    : Quaternion.Euler(19 * stride + 5 * Sin(clock * 5) + 39 * air, 0, 6 * Sin(clock * 2.7f));
         }
 
         public void Dispose()
