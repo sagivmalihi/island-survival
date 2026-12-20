@@ -112,24 +112,29 @@ there. Four hunters, you and three computer hunters, collect 24 treasures that l
 10 x 10 sliding tiles. Whoever touches a treasure first takes it. The round ends when the last one
 is found. The most treasures wins, and a tie stands.
 
-| Action             | Mac                             | Touch                         |
-| ------------------ | ------------------------------- | ----------------------------- |
-| Choose a maze      | 4 forest, 5 reef, 6 city        | Tap a picture in the 2nd row  |
-| Walk, run, jump    | As on the islands               | As on the islands             |
-| Open the push view | E, when the meter is full       | Tap the orange push button    |
-| Choose a push      | Click an arrow around the board | Tap an arrow around the board |
-| Turn the spare     | Click the turn button           | Tap the turn button           |
-| Push               | Click **דחיפה!**                | Tap **דחיפה!**                |
-| Back out           | Escape                          | Tap close                     |
+| Action                 | Mac                                                      | Touch                                                   |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| Choose a maze          | 4 forest, 5 reef, 6 city                                 | Tap a picture in the 2nd row                            |
+| Walk, run, jump        | As on the islands                                        | As on the islands                                       |
+| Open the push view     | E, when the meter is full                                | Tap the orange push button                              |
+| Push a line            | Drag any tile along its row or column, or click an arrow | Swipe any tile along its row or column, or tap an arrow |
+| See what an arrow does | Point at it                                              | Rest a finger on it; slide off it to let go             |
+| Turn the spare         | Click the spare tile or the turn button                  | Tap the spare tile or the turn button                   |
+| Back out               | Escape                                                   | Tap close                                               |
 
-A beam of light stands over every treasure you can walk to right now, and the corner map lights
-the paths you can reach. When no beam is left, or a rival is closer, open the push view. Everything
-stops while it is open. Pick an arrow at the end of a row or column: the spare tile goes in there,
-the whole line moves one place and the tile at the far end drops off to become the next spare.
-The map shows what the push would open before you commit. The push meter then takes 10 seconds
-to fill again. Computer hunters never push, and the push that would undo the last one is greyed
-out. Hunters standing on the moved line ride with it. A treasure on the tile that drops off waits
-on the spare: the play screen says so, and the next push brings it back.
+A beam of light stands over every treasure you can walk to right now. On the maps your own marker
+glows, and pulses of light run out from it along every path you can reach. When no beam is left,
+or a rival is closer, open the push view. Everything stops while it is open. Put a finger on any
+tile and drag it along its row or its column: the whole line follows the finger, the spare tile
+comes in behind it at the edge of the board, and the tile at the far end slides out. Let go past
+half way and the push is made. Let go sooner and the line springs back. From half way on, the
+light runs along the paths as they will be, so you see what the push opens before you let go.
+An arrow at the end of a line pushes it with one tap; a finger resting on the arrow (or the mouse
+over it) makes the line start to go and come back. The tile that drops off flies to the card on
+the left and is the next spare. The push meter then takes 10 seconds to fill again. Computer
+hunters never push, and the push that would undo the last one is greyed out and does not give.
+Hunters standing on the moved line ride with it. A treasure on the tile that drops off waits on
+the spare: the play screen says so, and the next push brings it back.
 
 In 3D the tiles do not show: the banks, hedges, coral and houses run on across their borders, and
 after a push the land has already joined up when the push view closes. The

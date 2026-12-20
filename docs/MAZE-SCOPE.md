@@ -93,10 +93,10 @@ spare > [A][B][C][D][E][F][G][H][I][J]          before
 - Only people push. Each person has a push meter that fills in about 10 seconds of running.
   A full meter is one push; it does not save up.
 - Tap the push button and everything freezes for everyone. The screen changes to the push
-  view: the map, full screen, where the tiles show. Pick an arrow, turn the spare, and see
-  which treasures you could then reach. Tap "דחיפה!", the row slides on the map for a second,
-  the screen goes back to your character and everyone runs again. Backing out without pushing
-  keeps the meter.
+  view: the map, full screen, where the tiles show. Turn the spare if you like, then drag a
+  row or a column with a finger (or tap the arrow at its end). From half way the map shows
+  which treasures you could then reach; let go and the row finishes its slide, the screen goes
+  back to your character and everyone runs again. Backing out without pushing keeps the meter.
 - One push at a time. A second push waits for the first to finish.
 
 ## What the child sees
@@ -113,10 +113,11 @@ spare > [A][B][C][D][E][F][G][H][I][J]          before
 - **The treasures:** every treasure glows on its tile. The ones you can reach right now also
   have a beam of light that shows above the walls, so there is always somewhere to run.
 - **The map:** the whole board, always on screen, with every treasure still in the maze and
-  every hunter. This is the one place where the tiles show as tiles. The paths you can reach
-  right now are lit, so "which ones can I get?" is answered at a glance.
-- **The push view:** the same map on the full screen, the arrows around it, the spare tile, and
-  a preview of what opens.
+  every hunter. This is the one place where the tiles show as tiles. Light runs out from your
+  marker along the paths you can reach right now, so "which ones can I get?" is answered at a
+  glance.
+- **The push view:** the same map on the full screen, where a finger drags a row or a column,
+  with the arrows around it, the spare tile, and the light showing what a push opens.
 - **The score:** all 4 hunters with their badges and counts, and how many treasures are left.
 
 ## What could go wrong

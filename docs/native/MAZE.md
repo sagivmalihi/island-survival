@@ -21,20 +21,37 @@ You walk through the maze in third person, as on the islands. The camera rides a
 looks down 27 degrees, so the next turns show over the walls. A wall or a tree that comes between
 the camera and your hunter fades.
 
-- **The map** in the corner is the whole board. The paths you can walk to right now are lit.
+- **The map** in the corner is the whole board. Your marker glows, the paths you can walk to right
+  now are a shade lighter, and pulses of light run out along them from where you stand.
 - **A beam of light** stands over every treasure you can reach, so there is always somewhere to run.
 - **The scores** show all four hunters and how many treasures are left.
 - **The orange button** opens the push view when its ring is full. The ring fills in 10 seconds.
 
 ## The push
 
-| Choosing                                                                               | The round is over                                              |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| ![The board with arrows around it, the spare tile and a chosen column](maze/push.webp) | ![A tie: two hunters with 10 treasures each](maze/result.webp) |
+| A finger rests on an arrow                                                                     | A line dragged most of the way                                                      |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ![A column starts to move; the spare tile shows at the top edge of the board](maze/nudge.webp) | ![The column has moved; light runs along the paths as they will be](maze/drag.webp) |
 
-Everything stops while the push view is open. Tap an arrow at the end of a row or column, turn the
-spare tile if you like, and the map shows what the push would open before you commit: here, 18
-treasures in reach. The push that would undo the last one stays grey. Computer hunters never push.
+Everything stops while the push view is open. The map is the control (changed on 2026-12-20, after
+Sagiv played the first version, which had a chosen arrow, a still preview and a push button):
+
+- **Drag any tile** along its row or its column. The whole line follows the finger. The spare tile
+  comes in behind it at the edge of the board and the tile at the far end slides out over the
+  frame. Let go past half way and the push is made; let go sooner and the line springs back.
+- **An arrow** pushes its line with one tap. A finger resting on it, or the mouse over it, makes
+  the line start to go and come back, with the spare where the arrow was. The push that would
+  undo the last one stays grey and gives only a little.
+- **The spare** turns under a tap on the tile itself or on the button beside it. After a push the
+  tile that fell off flies to the card and is the next spare.
+- **What you can reach** is shown by light, not by a second colour of path: your marker glows and
+  pulses run out from it along every path in reach. From half way through a drag they run along
+  the paths as they will be after the push, and the line under the map counts the treasures in
+  reach: here 13 before and 18 after. Treasures in reach keep a thin gold ring.
+
+Computer hunters never push.
+
+![The round is over. A tie: two hunters with 10 treasures each](maze/result.webp)
 
 A treasure on the tile that drops off the board waits on the spare tile. It has no beam and no
 place on the map, so the play screen says where it went until a push brings it back.
@@ -84,10 +101,12 @@ the three runs. The error is logged by the test editor's own connection to playe
 not by the game, and the [first Mac review](MAC-REVIEW.md) met it too.
 
 In the review run a stand-in child plays through the real controls. A finger on the touch screen
-picks the maze card, opens the push view, backs out with the red button, taps an arrow, turns the
-spare when the push needs it, pushes, plays again, pauses and goes home. The rest of each round is steered through the
-stick. The run checks that nobody moves while the maze is frozen, that the push taken is the one
-the fingers chose, that the land is rebuilt when the slide ends and that the scores add up to 24.
+picks the maze card, opens the push view, backs out with the red button, rests on an arrow and
+slides off it, drags a line a third of the way and lets go, turns the spare by a tap on the tile
+and on the button, drags the line most of the way and lets go, pushes another line by a tap on its
+arrow, plays again, pauses and goes home. The rest of each round is steered through the
+stick. The run checks that nobody moves while the maze is frozen, that a finger that lets go early
+pushes nothing, that the push taken is the one the fingers chose, that the land is rebuilt when the slide ends and that the scores add up to 24.
 The PlayMode checks read the wall meshes over all 900 path and wall cells of each maze after three
 pushes and compare them to the board.
 

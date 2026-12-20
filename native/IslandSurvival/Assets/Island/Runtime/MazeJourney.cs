@@ -162,34 +162,54 @@ namespace Island
             int frozen = game.State.tick;
             var before = game.Player.position;
             yield return Frame(tag + "04-plan");
+            if (realm == Realm.Forest)
+                // The light on the paths only shows as light when it moves: a few frames in a row.
+                for (int i = 0; i < 6; i++)
+                {
+                    for (int wait = 0; wait < 5; wait++) yield return null;
+                    yield return Frame(tag + "04-flow-" + i);
+                }
             var push = Maze.Advise(game.State, 0, salt++);
-            yield return Finger("Arrow " + push.side + " " + push.line);
-            for (int turns = (push.turn - game.State.maze.spare.turn) & 3; turns > 0; turns--)
-                yield return Finger("Turn");
+            // A finger resting on an arrow starts its line off. Sliding away from the arrow lets it go back.
+            yield return Rest("Arrow " + push.side + " " + push.line, tag + "05-nudge");
+            if (realm == Realm.Forest)
+            {
+                // A line dragged less than half way springs back and nothing is pushed.
+                yield return Swipe(push, .35f, null);
+                for (int i = 0; i < 30; i++) yield return null;
+            }
+            if (game.State.maze.phase != Phase.Planning || game.ScreenPage != Page.Plan)
+                throw new InvalidOperationException("A finger that let go early pushed the maze");
+            // The spare turns under a tap on the tile itself, and under the button beside it.
+            for (int turns = (push.turn - game.State.maze.spare.turn) & 3, i = 0; i < turns; i++)
+                yield return Finger(i == 0 ? "Spare tile" : "Turn");
             // Let the spare finish turning before the picture.
             for (int i = 0; i < 24; i++) yield return null;
-            yield return Frame(tag + "05-choice");
             if ((game.Player.position - before).LengthSquared > 0)
                 throw new InvalidOperationException("A hunter moved while the maze was frozen");
-            yield return Finger("Push");
-            yield return Until(() => game.State.maze.phase == Phase.Sliding, "The push button in the push view did not push");
+            // Drag a tile on the line most of the way. The map already shows the paths after the push.
+            yield return Swipe(push, .8f, tag + "06-drag");
+            yield return Until(() => game.State.maze.phase == Phase.Sliding, "Letting go of a dragged line did not push it");
             var pushed = game.State.maze;
             if (pushed.side != push.side || pushed.line != push.line ||
                 (pushed.tiles[Maze.Entry(push)].turn & 3) != (push.turn & 3))
                 throw new InvalidOperationException("The fingers made another push than the one they chose");
             for (int i = 0; i < 12; i++) yield return null;
-            yield return Frame(tag + "06-slide");
+            yield return Frame(tag + "07-slide");
+            // Near the end the tile that fell off is on its way to the spare's card.
+            yield return Until(() => game.State.maze.slideTicks <= 5, "The slide did not end");
+            yield return Frame(tag + "07-slide-end");
             yield return Until(() => game.ScreenPage == Page.Play, "The slide did not end");
             if (game.View.MazeWaiting != 0)
                 throw new InvalidOperationException("The land was not rebuilt by the end of the slide");
             for (int i = 0; i < 3; i++) yield return null;
-            yield return Frame(tag + "07-after");
+            yield return Frame(tag + "08-after");
             // Look along the line that just moved: the land must be whole there.
             bool column = push.side == Maze.North || push.side == Maze.South;
             float line = column ? Maze.Centre(Maze.Index(push.line, 0)).x : Maze.Centre(Maze.Index(0, push.line)).z;
             var back = column ? new Vector3(line + 4, 13, -34) : new Vector3(-34, 13, line + 4);
             var ahead = column ? new Vector3(line, 0, 4) : new Vector3(4, 0, line);
-            yield return Pause(() => Still(tag + "08-moved-line", back, ahead, 52));
+            yield return Pause(() => Still(tag + "09-moved-line", back, ahead, 52));
 
             // Then the rest of the round.
             int shots = 0, limit = game.State.tick + Rules.Rate * 60 * 14;
@@ -202,7 +222,7 @@ namespace Island
                 {
                     Drive(true);
                     if (shots < 3 && game.State.tick > frozen + (shots + 1) * Rules.Rate * 25)
-                        yield return Frame(tag + "09-play-" + ++shots);
+                        yield return Frame(tag + "10-play-" + ++shots);
                 }
                 else if (game.ScreenPage == Page.Plan) Choose();
                 yield return null;
@@ -212,7 +232,7 @@ namespace Island
             foreach (int score in board.score) found += score;
             if (board.left != 0 || found != Maze.Treasures)
                 throw new InvalidOperationException("The scores do not add up");
-            yield return Frame(tag + "10-finish");
+            yield return Frame(tag + "11-finish");
             Debug.Log($"ISLAND_MAZE_ROUND {realm}: {game.State.tick / (float)Rules.Rate:F0} s, {pushes} pushes, " +
                 $"scores {board.score[0]} {board.score[1]} {board.score[2]} {board.score[3]}");
 
@@ -224,7 +244,7 @@ namespace Island
                 if (game.State.maze.left != Maze.Treasures)
                     throw new InvalidOperationException("A new round did not start");
                 for (int i = 0; i < 20; i++) yield return null;
-                yield return Frame(tag + "11-again");
+                yield return Frame(tag + "12-again");
                 // Push a treasure off the board. The play screen says where it went.
                 for (int i = 0; i < 260 && game.ScreenPage == Page.Play; i++)
                 {
@@ -236,20 +256,20 @@ namespace Island
                 var drop = Dropping();
                 yield return Finger("Push");
                 yield return Until(() => game.ScreenPage == Page.Plan, "The push button did not open the push view");
+                // A tap on an arrow pushes its line at once.
                 yield return Finger("Arrow " + drop.side + " " + drop.line);
-                yield return Finger("Push");
-                yield return Until(() => game.State.maze.phase == Phase.Sliding, "The push button in the push view did not push");
+                yield return Until(() => game.State.maze.phase == Phase.Sliding, "A tap on an arrow did not push its line");
                 yield return Until(() => game.ScreenPage == Page.Play, "The slide did not end");
                 if (game.State.maze.spare.loot == Loot.None)
                     throw new InvalidOperationException("The treasure did not ride off with its tile");
                 for (int i = 0; i < 6; i++) yield return null;
-                yield return Frame(tag + "11b-fallen");
+                yield return Frame(tag + "13-fallen");
                 yield return Finger("Pause");
                 yield return Until(() => game.ScreenPage == Page.Pause, "The pause button did not pause");
-                yield return Frame(tag + "12-pause");
+                yield return Frame(tag + "14-pause");
                 yield return Finger("Leave");
                 yield return Until(() => game.ScreenPage == Page.Confirm, "The home button did not ask first");
-                yield return Frame(tag + "13-confirm");
+                yield return Frame(tag + "15-confirm");
             }
             // The result screen and the question before leaving both call their way out Home.
             yield return Finger("Home");
@@ -257,7 +277,7 @@ namespace Island
             if (game.View.Maze || game.State.mode != Mode.Survival)
                 throw new InvalidOperationException("The island did not come back");
             for (int i = 0; i < 5; i++) yield return null;
-            yield return Frame(tag + "14-home");
+            yield return Frame(tag + "16-home");
         }
 
         // Steer the way a careful child would: to the nearest treasure in reach, and
@@ -325,6 +345,72 @@ namespace Island
             yield return null;
         }
 
+        // A place on the panel, as the place on the screen a finger would touch.
+        Vector2 Glass(Vector2 at)
+        {
+            Vector2 size = game.Kit.safe.panel.visualTree.layout.size;
+            return new Vector2(Screen.width * at.x / size.x, Screen.height * (1 - at.y / size.y));
+        }
+
+        // The way tiles move on the panel, where y runs down, when the spare comes in from this side.
+        static Vector2 Inward(int side) => side == Maze.North ? Vector2.up : side == Maze.South ? Vector2.down :
+            side == Maze.East ? Vector2.left : Vector2.right;
+
+        // One finger down on a control and held there for a picture, then slid off it and lifted.
+        IEnumerator Rest(string name, string picture)
+        {
+            yield return null;
+            yield return null;
+            var target = game.Kit.safe.Q<VisualElement>(name);
+            if (target == null || !Seen(target))
+                throw new InvalidOperationException("Nothing on screen to rest a finger on called " + name);
+            Vector2 middle = target.worldBound.center, away = middle - 90 * Inward(int.Parse(name.Split(' ')[1]));
+            int id = ++finger;
+            Contact(id, Glass(middle), TouchPhase.Began);
+            yield return Until(() => game.Dialogs.Slid > .3f, "A finger resting on an arrow did not start its line off");
+            yield return Frame(picture);
+            Contact(id, Glass(away), TouchPhase.Moved);
+            yield return null;
+            yield return null;
+            Contact(id, Glass(away), TouchPhase.Ended);
+            for (int i = 0; i < 20; i++) yield return null;
+        }
+
+        // One finger down on a tile in the middle of a line, dragged this part of a tile the way
+        // the push goes, held for a picture, then lifted.
+        IEnumerator Swipe(Push push, float part, string picture)
+        {
+            yield return null;
+            yield return null;
+            var map = game.Kit.safe.Q<VisualElement>("Maze board");
+            if (map == null || !Seen(map))
+                throw new InvalidOperationException("No map on screen to drag a line on");
+            bool column = (push.side & 1) == 0;
+            int at = column ? Maze.Index(push.line, 4) : Maze.Index(4, push.line);
+            Rect area = map.worldBound;
+            float pitch = area.width / Maze.Side;
+            // Panel y runs down the screen, and row 0 is at the bottom of the map.
+            var from = new Vector2(area.xMin + (at % Maze.Side + .5f) * pitch, area.yMax - (at / Maze.Side + .5f) * pitch);
+            var way = Inward(push.side);
+            int id = ++finger;
+            Contact(id, Glass(from), TouchPhase.Began);
+            yield return null;
+            yield return null;
+            const int moves = 10;
+            for (int i = 1; i <= moves; i++)
+            {
+                Contact(id, Glass(from + way * (part * pitch * i / moves)), TouchPhase.Moved);
+                yield return null;
+            }
+            for (int i = 0; i < 4; i++) yield return null;
+            if (picture != null)
+                yield return Frame(picture);
+            Contact(id, Glass(from + way * (part * pitch)), TouchPhase.Ended);
+            yield return null;
+            yield return null;
+            yield return null;
+        }
+
         void Contact(int id, Vector2 at, TouchPhase phase) => InputSystem.QueueStateEvent(fingers,
             new TouchState { touchId = id, phase = phase, position = at, pressure = phase == TouchPhase.Ended ? 0 : 1 });
 
@@ -351,9 +437,7 @@ namespace Island
         {
             if (game.State.maze.phase != Phase.Planning) return;
             var push = Maze.Advise(game.State, 0, salt++);
-            game.Dialogs.Choose(push);
-            game.Dialogs.Shove(push);
-            pushes++;
+            if (game.Dialogs.Send(push)) pushes++;
         }
 
         // The game stands still while the camera leaves the hunter.

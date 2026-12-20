@@ -372,3 +372,17 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   three maze cards in the picker are stills from the review run, cropped 3:2. Leaving the play
   screen forgets a tap on the push button that no step has taken yet, and a second world
   change is ignored while one is under way.
+- **2026-12-20 · The push view is the map itself.** Sagiv played the mazes and asked for a map
+  that moves, so the push button, the chosen arrow and the still preview are gone. A finger on
+  any tile drags its row or its column, whichever way it first moves; the line follows the
+  finger, the spare comes in behind it over the frame and the last tile slides out. Letting go
+  from half a tile on makes the push, sooner springs back, and the slide goes on from where the
+  finger left it. A tap on an arrow pushes its line at once; a finger resting on it, or the
+  mouse over it, makes the line go a third of a tile and come back. The push that would undo the
+  last gives a tenth of a tile and no more. The spare turns under a tap on the tile or on the
+  button, and after a push the fallen tile flies to the card. Reach is light, not a second path
+  colour: the hunter's marker glows and pulses run out from it at 4.4 tiles a second, 6.5 tiles
+  apart, along every path in reach; from half way through a drag they run on the board as it
+  will be. On the big map all paths have one colour; on the corner map, read at a glance, the
+  paths in reach are also a shade lighter and the light is redrawn 15 times a second. Treasures
+  in reach keep a thin gold ring. The words are "מזיזים שורה או טור" and "או לוחצים על חץ".

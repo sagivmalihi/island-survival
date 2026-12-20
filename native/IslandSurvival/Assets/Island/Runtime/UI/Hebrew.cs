@@ -63,8 +63,8 @@ namespace Island.UI
             Realm.City => "מבוך העיר",
             _ => "מבוך היער"
         };
-        public const string PushNow = "דחיפה!", PushTitle = "דוחפים שורה", TurnSpare = "סיבוב";
-        public const string PickArrow = "בוחרים חץ מסביב ללוח", SpareTile = "החלק הנוסף";
+        public const string PushTitle = "דוחפים שורה", TurnSpare = "סיבוב", SpareTile = "החלק הנוסף";
+        public const string PushHow = "מזיזים שורה או טור", PushTap = "או לוחצים על חץ";
         public const string MazeMoves = "המבוך זז...";
         public static string Reach(int treasures) => treasures == 0 ? "לא מגיעים לאף אוצר" :
             treasures == 1 ? "מגיעים לאוצר אחד" : "מגיעים ל־" + Number(treasures) + " אוצרות";

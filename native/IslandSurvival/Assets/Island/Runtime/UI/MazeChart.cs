@@ -12,11 +12,22 @@ namespace Island.UI
     // with column 0 on the left and row 0 at the bottom (north is up).
     public sealed class MazeChart
     {
+        // A line dragged this far is pushed when the finger lifts. From here on the map shows
+        // the paths as they will be after the push.
+        public const float Commit = .5f;
+        // Light runs out from the hunter along every path in reach: tiles a second, tiles from
+        // one pulse to the next and the length of a pulse. Past Far tiles the light is dimmer.
+        const float Pace = 4.4f, Gap = 6.5f, Tail = 2.8f;
+        const int Far = 8;
+        // A pulse from its head back to the end of its tail, and how bright each part is.
+        static readonly float[] Bands = { 0, .08f, .2f, .36f, .55f, .76f, 1 }, Bright = { 1, .8f, .6f, .42f, .26f, .12f };
+
         public readonly VisualElement root;
         public readonly float Size;
         readonly bool large;
         readonly float cell;
-        readonly VisualElement board, pointer;
+        readonly VisualElement board, lights, ends, pointer, halo, aura;
+        readonly VisualElement[] rings = new VisualElement[2];
         readonly VisualElement[] hunters = new VisualElement[Maze.Hunters];
         readonly Stamp[] faces = new Stamp[Maze.Hunters];
         readonly Stamp[] finds;
@@ -31,15 +42,17 @@ namespace Island.UI
         GameState current;
         MazeBoard shown, after;
         Push? planned;
+        // The line that is part way through a push, how far it has gone, and whether the tiles
+        // drawn are already those of the board after the push.
         Push motion;
-        bool sliding, previewing, stale = true;
-        float progress = 1;
+        bool moving, ahead, stale = true;
+        float progress = 1, carry, slideClock = -1, painted;
 
-        // Ground in the gaps, the walls of a tile, and a path out of reach: forest, reef, city.
+        // Ground in the gaps, the walls of a tile and its paths: forest, reef, city.
         static readonly int[] Ground = { 0x1d4a2a, 0x0a3a5c, 0x6a4b35 };
         static readonly int[] Walls = { 0x3d7a3a, 0x1b6b90, 0xb5835a };
         static readonly int[] Trails = { 0x75a058, 0x4f9bb0, 0xcfa476 };
-        static readonly Color Rim = C(0xffb52e), Glow = C(0xfff4c8), Navy = C(0x123852), Tint = C(0xffa53a);
+        static readonly Color Rim = C(0xffb52e), Glow = C(0xfff4c8), Navy = C(0x123852);
 
         public MazeChart(VisualElement parent, float size, bool large)
         {
@@ -56,12 +69,22 @@ namespace Island.UI
             board = Make(clip, "Tiles");
             Fill(board);
             board.generateVisualContent += Paint;
+            lights = Make(clip, "Lights");
+            Fill(lights);
+            lights.generateVisualContent += Shine;
             if (large)
             {
+                // The two tiles at the ends of a moving line cross the edge of the board:
+                // the spare on its way in and the tile on its way out. They are drawn whole.
+                ends = Make(root, "Ends");
+                Fill(ends);
+                ends.generateVisualContent += Cross;
+                var loot = Make(root, "Finds");
+                Fill(loot);
                 finds = new Stamp[Maze.Treasures];
                 for (int i = 0; i < finds.Length; i++)
                 {
-                    finds[i] = IconAt(clip, Icon.Gem, 0, 0, cell * .6f);
+                    finds[i] = IconAt(loot, Icon.Gem, 0, 0, cell * .6f);
                     Show(finds[i], false);
                 }
             }
@@ -69,8 +92,20 @@ namespace Island.UI
             Fill(layer);
             for (int i = Maze.Hunters - 1; i >= 1; i--)
                 hunters[i] = Pin(layer, i, large ? 26 : 11, IslandMap.RivalColor(i - 1));
-            // The person's arrow sits behind the person's marker and turns with them.
             float d = large ? 34 : 16, s = large ? 17 : 9, span = d + 2 * s;
+            // The person's own place glows: a warm light under the marker and rings that spread from it.
+            halo = Make(layer, "Glow");
+            Pos(halo, -d / 2, -d / 2, d, d);
+            aura = Box(halo, 0, 0, d, d, new Color(Rim.r, Rim.g, Rim.b, .55f), d / 2, "Aura");
+            for (int i = 0; i < rings.Length; i++)
+            {
+                rings[i] = Box(halo, 0, 0, d, d, Color.clear, d / 2, "Ring");
+                Edge(rings[i], large ? 4 : 2, Glow);
+            }
+            foreach (var e in halo.Children())
+                e.usageHints = UsageHints.DynamicTransform;
+            Show(halo, false);
+            // The person's arrow sits behind the person's marker and turns with them.
             pointer = Make(layer, "Facing");
             Pos(pointer, -span / 2, -span / 2, span, span);
             IconAt(pointer, Icon.Target, span / 2, s * .62f, s, Cream);
@@ -80,6 +115,11 @@ namespace Island.UI
 
         // Treasures this device's hunter can reach on the board as drawn.
         public int Reachable { get; private set; }
+        // How far the moving line has gone, 1 when the board is still.
+        public float Progress => moving ? progress : 1;
+        // The push view carries the tile that fell off to the spare's card itself. From then on
+        // the map leaves that tile out.
+        public bool Taken;
         // The slot this device plays. Its marker is the large teal one with the arrow.
         public int Seat;
 
@@ -99,12 +139,18 @@ namespace Island.UI
             return pin;
         }
 
-        // Draw this state. With a preview, draw the board as it would be after that push.
-        public void Refresh(GameState state, Push? preview = null)
+        // A push view that lets go of a line part way hands the slide the place it got to,
+        // so the tiles go on from under the finger.
+        public void Carry(float from) => carry = Mathf.Clamp01(from);
+
+        // Draw this state. With a plan, draw that push part way through: 0 is the board as it
+        // is with the spare waiting outside its end of the line, 1 is the board after the push.
+        public void Refresh(GameState state, Push? plan = null, float pushed = 0)
         {
             var b = state?.maze;
             if (b?.tiles == null || state.players == null || state.players.Length == 0)
                 return;
+            float now = Time.unscaledTime;
             if (state != current)
             {
                 current = state;
@@ -113,40 +159,59 @@ namespace Island.UI
                     for (int i = 0; i < Maze.Hunters && i < state.players.Length; i++)
                         faces[Mark(i)].Change(state.players[i].npc ? Icon.Robot : Icon.Person);
             }
+            bool planning = plan.HasValue, slide = !planning && b.phase == Phase.Sliding && b.side >= 0;
+            var move = planning ? plan.Value : new Push(b.side, b.line, 0);
+            float p = 1;
+            bool forward = true;
             var view = b;
-            bool planning = preview.HasValue;
-            if (preview is Push push)
+            if (planning)
             {
+                p = Mathf.Clamp01(pushed);
+                forward = p >= Commit;
                 // Copy and shift only when the push or the board under it changes.
                 bool moved = Moved(b);
-                if (after == null || planned == null || !Same(planned.Value, push) || moved)
+                if (after == null || planned == null || !Same(planned.Value, move) || moved)
                 {
                     after ??= Maze.Copy(b);
                     Array.Copy(b.tiles, after.tiles, Maze.Count);
                     after.spare = b.spare;
                     after.side = b.side;
                     after.line = b.line;
-                    Maze.Shift(after, push);
+                    Maze.Shift(after, move);
                 }
-                planned = push;
-                view = after;
+                planned = move;
+                if (forward)
+                    view = after;
             }
             else
                 planned = null;
-            bool slide = !planning && b.phase == Phase.Sliding && b.side >= 0;
-            float t = slide ? Mathf.SmoothStep(0, 1, 1 - b.slideTicks / (float)Maze.SlideTicks) : 1;
-            var move = planning ? planned.Value : new Push(b.side, b.line, 0);
+            if (slide)
+            {
+                // The rules count the slide in ticks. The clock between two ticks keeps it smooth.
+                float length = Maze.SlideTicks / (float)Rules.Rate, tick = 1 - b.slideTicks / (float)Maze.SlideTicks;
+                if (slideClock < 0)
+                    slideClock = now - tick * length;
+                float t = Mathf.Clamp((now - slideClock) / length, tick, Mathf.Min(1, tick + 2f / Maze.SlideTicks));
+                p = carry + (1 - carry) * Mathf.SmoothStep(0, 1, t);
+            }
+            else
+            {
+                slideClock = -1;
+                if (!planning)
+                    carry = 0;
+            }
 
             int count = Mathf.Min(Maze.Hunters, state.players.Length);
             for (int i = 0; i < count; i++)
             {
-                var p = state.players[i].position;
-                places[i] = planning ? Maze.Ride(after, move, p) : p;
+                var at = state.players[i].position;
+                places[i] = planning && forward ? Maze.Ride(after, move, at) : at;
             }
             Maze.Flood(view, Maze.Cell(places[Seat]), steps);
 
-            bool change = stale || slide != sliding || t != progress || planning != previewing ||
-                (planning && !Same(move, motion)) || view != shown;
+            bool active = planning || slide;
+            bool change = stale || active != moving || view != shown ||
+                (active && (p != progress || forward != ahead || !Same(move, motion)));
             int found = 0;
             for (int i = 0; i < Maze.Count; i++)
             {
@@ -165,13 +230,20 @@ namespace Island.UI
             {
                 stale = false;
                 shown = view;
-                sliding = slide;
-                previewing = planning;
-                progress = t;
+                moving = active;
+                ahead = forward;
+                progress = p;
                 motion = move;
                 board.MarkDirtyRepaint();
+                ends?.MarkDirtyRepaint();
                 if (large)
                     PlaceFinds();
+            }
+            // The light moves every frame on the big map. The small one is a glance, so it keeps up more slowly.
+            if (change || large || now - painted > 1 / 15f)
+            {
+                painted = now;
+                lights.MarkDirtyRepaint();
             }
 
             // Markers move as transforms, so walking never repaints the board.
@@ -186,23 +258,32 @@ namespace Island.UI
                 Vector2 at = Pixel(places[i]);
                 float alpha = 1;
                 int where = Maze.Cell(places[i]);
-                if (sliding && Maze.OnLine(motion, where))
+                if (Riding(where))
                 {
-                    at += Way(motion.side) * (1 - progress) * cell;
-                    // A hunter who rode off the far end comes back in with the new tile.
-                    if (where == Maze.Entry(motion))
-                        alpha = progress;
+                    at += Dir * Shift;
+                    // A hunter who rides off the far end comes back in with the new tile.
+                    if (where == Brink)
+                        alpha = ahead ? progress : 1 - progress;
                 }
                 pin.style.translate = new Translate(at.x, at.y, 0);
                 pin.style.opacity = alpha;
                 Show(pin, true);
                 if (i != Seat)
                     continue;
-                pointer.style.translate = new Translate(at.x, at.y, 0);
+                pointer.style.translate = halo.style.translate = new Translate(at.x, at.y, 0);
                 pointer.style.opacity = alpha;
                 var facing = state.players[Seat].facing;
                 Tilt(pointer, Mathf.Rad2Deg * Mathf.Atan2(facing.x, facing.z));
                 Show(pointer, true);
+                Show(halo, true);
+                for (int k = 0; k < rings.Length; k++)
+                {
+                    float u = Mathf.Repeat(now / 1.5f + k * .5f, 1);
+                    Scale(rings[k], Mathf.Lerp(.95f, large ? 2.9f : 2.5f, u));
+                    rings[k].style.opacity = alpha * (1 - u * u);
+                }
+                Scale(aura, 1.5f + .22f * Mathf.Sin(now * 4.2f));
+                aura.style.opacity = alpha;
             }
         }
 
@@ -235,37 +316,53 @@ namespace Island.UI
             _ => new Vector2(-1, 0)
         };
 
-        bool Gliding(int index) => sliding && Maze.OnLine(motion, index);
+        // The way the line moves on screen, and how far its tiles are from their own squares:
+        // forward from where they were, or still short of where they will be.
+        Vector2 Dir => Way(motion.side ^ 2);
+        float Shift => (ahead ? progress - 1 : progress) * cell;
+        bool Riding(int index) => moving && Maze.OnLine(motion, index);
+        Vector2 Centre(int index) => Riding(index) ? Spot(index) + Dir * Shift : Spot(index);
 
-        // Tiles on the sliding line start back toward the side they came from, then glide home.
-        Vector2 Centre(int index) => Gliding(index) ? Spot(index) + Way(motion.side) * (1 - progress) * cell : Spot(index);
-
-        // The tile that fell off leaves past the far end.
-        Vector2 Fallen => Spot(Maze.Exit(motion)) + Way(motion.side ^ 2) * progress * cell;
-
-        bool Tinted(int index) => previewing && Maze.OnLine(motion, index);
+        // Eleven tiles share a moving line: the ten on the board and one outside it. Before the
+        // push that one is the spare, about to come in. After it, it is the tile that fell off.
+        Tile Extra
+        {
+            get
+            {
+                var tile = shown.spare;
+                if (!ahead)
+                    tile.turn = motion.turn & 3;
+                return tile;
+            }
+        }
+        Vector2 Outside => ahead ? Spot(Maze.Exit(motion)) + Dir * (progress * cell)
+            : Spot(Maze.Entry(motion)) - Dir * ((1 - progress) * cell);
+        // The tile on the board that is crossing its edge: the last one going out, or the new one coming in.
+        int Brink => ahead ? Maze.Entry(motion) : Maze.Exit(motion);
+        // On the big map the tiles that cross the edge are drawn whole, above the frame.
+        bool Apart(int index) => large && moving && index == Brink;
 
         void PlaceFinds()
         {
             int n = 0;
             for (int i = 0; i < Maze.Count && n < finds.Length; i++)
                 if (shown.tiles[i].loot != Loot.None)
-                    Find(finds[n++], shown.tiles[i].loot, Centre(i), lit[i], 1);
-            var spare = current.maze.spare;
-            if (sliding && spare.loot != Loot.None && n < finds.Length)
-                Find(finds[n++], spare.loot, Fallen, false, 1 - progress);
+                    Find(finds[n++], shown.tiles[i].loot, Centre(i), lit[i]);
+            if (moving && shown.spare.loot != Loot.None && n < finds.Length && !(ahead && Taken))
+                Find(finds[n++], shown.spare.loot, Outside, false);
             for (; n < finds.Length; n++)
                 Show(finds[n], false);
         }
 
-        static void Find(Stamp stamp, Loot loot, Vector2 at, bool reach, float alpha)
+        static void Find(Stamp stamp, Loot loot, Vector2 at, bool reach)
         {
             stamp.Change(Stamp.LootIcon(loot));
             stamp.style.translate = new Translate(at.x, at.y, 0);
-            Scale(stamp, reach ? 1 : .78f);
-            stamp.style.opacity = (reach ? 1 : .55f) * alpha;
+            Scale(stamp, reach ? 1 : .9f);
             Show(stamp, true);
         }
+
+        float Half => (cell - (large ? 3 : 1.5f)) * .5f;
 
         void Paint(MeshGenerationContext context)
         {
@@ -274,7 +371,7 @@ namespace Island.UI
             var pen = context.painter2D;
             int realm = Mathf.Clamp((int)current.realm, 0, Ground.Length - 1);
             Color wall = C(Walls[realm]), trail = C(Trails[realm]);
-            float gap = large ? 3 : 1.5f, half = (cell - gap) * .5f, round = cell * .18f;
+            float half = Half, round = cell * .18f;
             pen.lineJoin = LineJoin.Round;
             pen.lineCap = LineCap.Butt;
 
@@ -283,70 +380,142 @@ namespace Island.UI
             pen.fillColor = C(Ground[realm]);
             pen.Fill();
 
+            bool whole = moving && !large;
             pen.BeginPath();
             for (int i = 0; i < Maze.Count; i++)
-                if (!Tinted(i))
+                if (!Apart(i))
                     Rounded(pen, Centre(i), half, round);
+            if (whole)
+                Rounded(pen, Outside, half, round);
             pen.fillColor = wall;
             pen.Fill();
-            if (previewing)
+
+            // Every path has one colour. What is in reach shows in the light that runs along it.
+            // The small map is read at a glance, so there the paths in reach are a shade lighter too.
+            pen.lineWidth = cell * .3f;
+            for (int pass = 0; pass < 2; pass++)
             {
-                // The line that will move, so the child sees what slides.
                 pen.BeginPath();
                 for (int i = 0; i < Maze.Count; i++)
-                    if (Tinted(i))
-                        Rounded(pen, Centre(i), half, round);
-                pen.fillColor = Color.Lerp(wall, Tint, .55f);
-                pen.Fill();
-            }
-            if (sliding)
-            {
-                var fade = new Color(1, 1, 1, 1 - progress);
-                pen.BeginPath();
-                Rounded(pen, Fallen, half, round);
-                pen.fillColor = wall * fade;
-                pen.Fill();
-                pen.BeginPath();
-                Trail(pen, current.maze.spare, Fallen, -1, half);
-                pen.strokeColor = trail * fade;
-                pen.lineWidth = cell * .3f;
+                    if (!Apart(i) && lit[i] == (pass == 1))
+                        Trail(pen, shown.tiles[i], Centre(i), i, half);
+                if (whole && pass == 0)
+                    Trail(pen, Extra, Outside, -1, half);
+                pen.strokeColor = pass == 0 ? trail : Color.Lerp(trail, Glow, large ? .1f : .34f);
                 pen.Stroke();
             }
+        }
 
-            // Paths out of reach now, then the reachable ones lit with a gold rim.
-            pen.BeginPath();
-            for (int i = 0; i < Maze.Count; i++)
-                if (!lit[i])
-                    Trail(pen, shown.tiles[i], Centre(i), i, half);
-            pen.strokeColor = trail;
-            pen.lineWidth = cell * .3f;
-            pen.Stroke();
-            pen.BeginPath();
-            for (int i = 0; i < Maze.Count; i++)
-                if (lit[i])
-                    Trail(pen, shown.tiles[i], Centre(i), i, half);
-            pen.strokeColor = Rim;
-            pen.lineWidth = cell * .44f;
-            pen.Stroke();
-            pen.strokeColor = Glow;
-            pen.lineWidth = cell * .3f;
-            pen.Stroke();
-
-            if (previewing)
+        // The spare coming in and the tile going out, whole, over the frame around the board.
+        void Cross(MeshGenerationContext context)
+        {
+            if (shown == null || current == null || !moving)
+                return;
+            var pen = context.painter2D;
+            int realm = Mathf.Clamp((int)current.realm, 0, Ground.Length - 1);
+            float half = Half, round = cell * .18f;
+            bool extra = !(ahead && Taken);
+            pen.lineJoin = LineJoin.Round;
+            pen.lineCap = LineCap.Butt;
+            if (extra)
             {
-                // Where the spare goes in.
+                // The tile outside the board is the spare, before the push and after it. A shadow
+                // and a pale frame lift it off the board and off the frame around it.
                 pen.BeginPath();
-                Rounded(pen, Spot(Maze.Entry(motion)), half, round);
-                pen.strokeColor = Pearl;
-                pen.lineWidth = large ? 5 : 2.5f;
-                pen.Stroke();
+                Rounded(pen, Outside + new Vector2(0, 4), half + 3, round + 3);
+                pen.fillColor = new Color(Navy.r, Navy.g, Navy.b, .38f);
+                pen.Fill();
             }
+            pen.BeginPath();
+            Rounded(pen, Centre(Brink), half, round);
+            if (extra)
+                Rounded(pen, Outside, half, round);
+            pen.fillColor = C(Walls[realm]);
+            pen.Fill();
+            pen.BeginPath();
+            Trail(pen, shown.tiles[Brink], Centre(Brink), -1, half);
+            if (extra)
+                Trail(pen, Extra, Outside, -1, half);
+            pen.strokeColor = C(Trails[realm]);
+            pen.lineWidth = cell * .3f;
+            pen.Stroke();
+            if (shown.tiles[Brink].loot != Loot.None)
+                Treasure(pen, shown.tiles[Brink].loot, Centre(Brink), lit[Brink]);
+            if (!extra)
+                return;
+            pen.BeginPath();
+            Rounded(pen, Outside, half + 1, round + 1);
+            pen.strokeColor = Navy;
+            pen.lineWidth = 7;
+            pen.Stroke();
+            pen.strokeColor = Cream;
+            pen.lineWidth = 4;
+            pen.Stroke();
+            if (shown.spare.loot != Loot.None)
+                Treasure(pen, shown.spare.loot, Outside, false);
+        }
+
+        // Pulses of light that leave the hunter and run along every path in reach, then the
+        // treasures on top of them.
+        void Shine(MeshGenerationContext context)
+        {
+            if (shown == null || current == null)
+                return;
+            var pen = context.painter2D;
+            int realm = Mathf.Clamp((int)current.realm, 0, Ground.Length - 1);
+            Color trail = C(Trails[realm]);
+            float half = Half, front = Mathf.Repeat(Time.unscaledTime * Pace, Gap);
+            bool between = moving && progress > 0 && progress < 1;
+            pen.lineCap = LineCap.Round;
+            pen.lineWidth = cell * (large ? .17f : .26f);
+            // The tail first, so the bright head lies on top where two pieces meet.
+            for (int band = Bright.Length - 1; band >= 0; band--)
+                for (int range = 1; range >= 0; range--)
+                {
+                    float near = Bands[band] * Tail, far = Bands[band + 1] * Tail;
+                    bool any = false;
+                    pen.BeginPath();
+                    for (int i = 0; i < Maze.Count; i++)
+                    {
+                        int here = steps[i];
+                        if (here < 0 || Apart(i) || here > Far != (range == 1))
+                            continue;
+                        int mask = Maze.Mask(shown.tiles[i]);
+                        Vector2 c = Centre(i);
+                        for (int side = 0; side < 4; side++)
+                        {
+                            if ((mask >> side & 1) == 0)
+                                continue;
+                            // This half of the path runs from the middle of the tile to its side:
+                            // toward the hunter when the neighbour is nearer, away when it is not.
+                            int next = Maze.Next(i, side);
+                            bool joined = next >= 0 && Maze.Opens(shown.tiles[next], side ^ 2);
+                            float end = !joined ? here + .42f : steps[next] < here ? here - .5f : here + .5f;
+                            float low = Mathf.Min(here, end), length = Mathf.Abs(end - here);
+                            // How far behind the head of the pulse each end of this half is.
+                            float back = Mathf.Repeat(front - low, Gap), lead = back - length;
+                            float a = Mathf.Max(near, lead), z = Mathf.Min(far, back);
+                            if (a >= z)
+                                continue;
+                            // A tile part way through a push does not touch the lines beside it.
+                            bool across = joined && !(between && Riding(i) != Riding(next));
+                            Vector2 reach = Way(side) * (across ? cell * .5f : half);
+                            pen.MoveTo(c + reach * ((low + back - z - here) / (end - here)));
+                            pen.LineTo(c + reach * ((low + back - a - here) / (end - here)));
+                            any = true;
+                        }
+                    }
+                    if (!any)
+                        continue;
+                    pen.strokeColor = Color.Lerp(trail, Glow, Bright[band] * (range == 0 ? 1 : .55f));
+                    pen.Stroke();
+                }
 
             for (int i = 0; i < Maze.Count; i++)
-                if (shown.tiles[i].loot != Loot.None)
-                    Treasure(pen, shown.tiles[i].loot, Centre(i), lit[i], 1);
-            if (sliding && current.maze.spare.loot != Loot.None)
-                Treasure(pen, current.maze.spare.loot, Fallen, false, 1 - progress);
+                if (shown.tiles[i].loot != Loot.None && !Apart(i))
+                    Treasure(pen, shown.tiles[i].loot, Centre(i), lit[i]);
+            if (moving && !large && shown.spare.loot != Loot.None)
+                Treasure(pen, shown.spare.loot, Outside, false);
         }
 
         // A rounded square as one more piece of the current path.
@@ -367,6 +536,7 @@ namespace Island.UI
 
         // A tile's paths, from its middle to each open side. A side that meets an open
         // neighbour reaches across the gap, so a way through reads as one unbroken path.
+        // Without an index the tile stands alone.
         void Trail(Painter2D pen, Tile tile, Vector2 c, int index, float half)
         {
             int mask = Maze.Mask(tile), a = -1, b = -1;
@@ -385,8 +555,14 @@ namespace Island.UI
                 }
             if (a < 0)
                 return;
-            bool across = index >= 0 && !Gliding(index);
-            Vector2 End(int side) => c + Way(side) * (across && Maze.Joined(shown, index, side) ? cell * .5f : half);
+            // A tile part way through a push does not touch the lines beside it.
+            bool between = moving && progress > 0 && progress < 1;
+            Vector2 End(int side)
+            {
+                int next = index < 0 ? -1 : Maze.Next(index, side);
+                bool across = next >= 0 && Maze.Joined(shown, index, side) && !(between && Riding(index) != Riding(next));
+                return c + Way(side) * (across ? cell * .5f : half);
+            }
             pen.MoveTo(End(a));
             pen.LineTo(c);
             if (b >= 0)
@@ -399,15 +575,33 @@ namespace Island.UI
                 }
         }
 
-        void Treasure(Painter2D pen, Loot loot, Vector2 c, bool reach, float alpha)
+        // One tile on its own, in the colours of the map: the spare on its card.
+        public void Draw(Painter2D pen, Tile tile, Realm world, float size)
+        {
+            int realm = Mathf.Clamp((int)world, 0, Ground.Length - 1);
+            var c = new Vector2(size * .5f, size * .5f);
+            pen.lineJoin = LineJoin.Round;
+            pen.lineCap = LineCap.Butt;
+            pen.BeginPath();
+            Rounded(pen, c, size * .5f, size * .18f);
+            pen.fillColor = C(Walls[realm]);
+            pen.Fill();
+            pen.BeginPath();
+            Trail(pen, tile, c, -1, size * .5f);
+            pen.strokeColor = C(Trails[realm]);
+            pen.lineWidth = size * .3f;
+            pen.Stroke();
+        }
+
+        void Treasure(Painter2D pen, Loot loot, Vector2 c, bool reach)
         {
             if (large)
             {
-                // A dark medallion lifts each treasure icon off the light path.
+                // A dark medallion lifts each treasure icon off the light path. One in reach has a gold rim.
                 pen.BeginPath();
                 pen.Arc(c, cell * .34f, 0, 360);
                 pen.ClosePath();
-                pen.fillColor = new Color(Navy.r, Navy.g, Navy.b, (reach ? .85f : .45f) * alpha);
+                pen.fillColor = new Color(Navy.r, Navy.g, Navy.b, .82f);
                 pen.Fill();
                 if (!reach)
                     return;
@@ -417,13 +611,13 @@ namespace Island.UI
                 return;
             }
             pen.BeginPath();
-            pen.Arc(c, cell * (reach ? .25f : .17f), 0, 360);
+            pen.Arc(c, cell * (reach ? .25f : .2f), 0, 360);
             pen.ClosePath();
             var color = LootColor(loot);
-            color.a = (reach ? 1 : .6f) * alpha;
+            color.a = reach ? 1 : .8f;
             pen.fillColor = color;
             pen.Fill();
-            pen.strokeColor = new Color(Navy.r, Navy.g, Navy.b, (reach ? 1 : .6f) * alpha);
+            pen.strokeColor = new Color(Navy.r, Navy.g, Navy.b, reach ? 1 : .8f);
             pen.lineWidth = reach ? 1.4f : 1;
             pen.Stroke();
         }
