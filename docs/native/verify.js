@@ -15,21 +15,12 @@ const dir = fileURLToPath(new URL('.', import.meta.url));
 const models = join(dir, '../../native/IslandSurvival/Assets/Island/Resources/Models');
 const temp = mkdtempSync(join(tmpdir(), 'island-rig-'));
 const temp4 = mkdtempSync(join(tmpdir(), 'island-four-'));
+const study = mkdtempSync(join(tmpdir(), 'island-study-'));
 
-// The upright family from dragon.js: one shared 15-joint rig, checked strictly below.
-const expected = [
-  'Dragon',
-  'Fox',
-  'Cat',
-  'Unicorn',
-  'Axolotl',
-  'Robot',
-  'Bunny',
-  'Panda',
-  'Explorer',
-  'Capybara',
-  'Penguin',
-];
+// The upright costumes from dragon.js --all: one shared 15-joint rig, checked strictly
+// below. The animals are four-legged (`converted`); dragon.js with no argument still
+// writes the upright dragon study, which is checked against the archived rig only.
+const expected = ['Robot', 'Explorer', 'Penguin'];
 
 async function parse(name, bytes) {
   const data = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
@@ -137,7 +128,7 @@ function sample({ scene, skin, animations }) {
 }
 
 // ---------------------------------------------------------------- four-legged family
-// The animals built by animals.js on quadruped.js, checked against CONTRACT.md and the
+// The animals built by animals.js on quadruped.js, checked against ANIMALS-CONTRACT.md and the
 // runtime's requirements (see ANIMALS.md).
 
 const parents = {
@@ -166,10 +157,15 @@ const parents = {
   Rump: 'Root',
 };
 const sockets = ['Crown', 'Saddle', 'WingL', 'WingR', 'Rump'];
+// Species with real wings (skeleton.wings): WingL/R, and joints under them, carry weights
+// and are keyed in every clip; their rest stays the socket's. The size band is measured
+// on the body without the wings; the folded wings may stand above the head, up to 1.4 m,
+// and be up to 1.1 m across.
+const winged = ['Dragon'];
 // Species in species/ whose GLB has landed in Unity. A species file not listed here is
 // still being built and is not checked; the lead adds it when its GLB replaces the old one.
-const converted = ['Wolf'];
-// Size at rest, from ART.md: top of the head by build, at least 0.48 m across (0.6 m for
+const converted = ['Wolf', 'Fox', 'Cat', 'Unicorn', 'Panda', 'Capybara', 'Bunny', 'Axolotl', 'Dragon'];
+// Size at rest, from ANIMALS-ART.md: top of the head by build, at least 0.48 m across (0.6 m for
 // the axolotl), nose to rump 0.9 to 1.45 m.
 // `tall` is for a horn or long ears on top of a head that is itself in the band.
 const builds = { big: [0.95, 1.4], tall: [0.95, 1.6], small: [0.8, 1.1], low: [0.55, 0.7] };
@@ -244,6 +240,14 @@ async function fourLegged(name, bytes) {
   const bones = skin.skeleton.bones;
   const byName = Object.fromEntries(bones.map((b) => [b.name, b]));
   const id = Object.fromEntries(bones.map((b, i) => [b.name, i]));
+  const species = name.replace(/^Island/, '');
+  const real = winged.includes(species);
+  // Joints at and under a joint: the tail's (a species may add tail joints) and the wings'.
+  const under = (...roots) => {
+    const set = new Set();
+    for (const root of roots) byName[root]?.traverse((b) => b.isBone && set.add(id[b.name]));
+    return set;
+  };
 
   // (a) The scene root sits at the origin unrotated and unscaled; rest is the bind pose.
   for (const top of scene.children) {
@@ -319,8 +323,8 @@ async function fourLegged(name, bytes) {
     new Set([0, 1, 2, 3, 4]),
     file + ' needs fixed colours, coat, accent, trim and iris',
   );
-  const unweighted = new Set(sockets.map((s) => id[s]));
-  const tail = new Set([id.Tail, id.Tip]);
+  const unweighted = new Set(sockets.filter((s) => !(real && s.startsWith('Wing'))).map((s) => id[s]));
+  const tail = under('Tail');
   for (let v = 0; v < skinWeight.count; v++) {
     let sum = 0,
       used = 0,
@@ -376,7 +380,10 @@ async function fourLegged(name, bytes) {
     for (const track of clip.tracks) {
       const [joint, property] = track.name.split('.');
       assert(joint in byName, `${file} ${clip.name}: track on ${joint}`);
-      assert(!sockets.includes(joint), `${file} ${clip.name}: socket ${joint} is keyed`);
+      assert(
+        !sockets.includes(joint) || (real && joint.startsWith('Wing')),
+        `${file} ${clip.name}: socket ${joint} is keyed`,
+      );
       assert(
         property === 'quaternion' || (property === 'position' && joint === 'Root'),
         `${file} ${clip.name}: ${track.name} (only rotations and Root.position)`,
@@ -399,7 +406,7 @@ async function fourLegged(name, bytes) {
           : a.every((x, i) => near(x, b[i], 1e-6));
       assert(closes, `${file} ${clip.name}: ${track.name} does not close the loop`);
     }
-    for (const joint of ['Neck', 'Hood', 'Tail', 'Tip'])
+    for (const joint of ['Neck', 'Hood', 'Tail', 'Tip', ...(real ? ['WingL', 'WingR'] : [])])
       assert(keyed.has(joint), `${file} ${clip.name}: ${joint} not keyed`);
     assert(
       clip.tracks.some((t) => t.name === 'Root.position'),
@@ -417,12 +424,27 @@ async function fourLegged(name, bytes) {
       file + ' Leap moves Root.position far from rest',
     );
 
-  // Size band at rest (ART.md): nose to rump, top of head, widest, back above the feet.
-  const rest = new Box3().setFromBufferAttribute(skin.geometry.attributes.position);
+  // Size band at rest (ANIMALS-ART.md): nose to rump, top of head, widest, back above the feet.
+  const rest = new Box3(),
+    folded = new Box3();
+  const wings = real ? under('WingL', 'WingR') : new Set();
+  for (let v = 0; v < skinWeight.count; v++) {
+    const main = skinWeight.getX(v) >= skinWeight.getY(v) ? skinIndex.getX(v) : skinIndex.getY(v);
+    (wings.has(main) ? folded : rest).expandByPoint(
+      new Vector3().fromBufferAttribute(skin.geometry.attributes.position, v),
+    );
+  }
+  if (real) {
+    assert(!folded.isEmpty(), `${file}: real wings without wing geometry`);
+    assert(folded.max.y <= 1.4, `${file}: folded wings top ${folded.max.y.toFixed(3)} m (at most 1.4)`);
+    assert(
+      folded.max.x - folded.min.x <= 1.1,
+      `${file}: folded wings ${(folded.max.x - folded.min.x).toFixed(3)} m across (at most 1.1)`,
+    );
+  }
   const rump = byName.Rump.getWorldPosition(new Vector3());
   const withers = new Vector3(0, 0.208, -0.253).applyMatrix4(byName.Saddle.matrixWorld);
   const length = rest.max.z - rump.z;
-  const species = name.replace(/^Island/, '');
   const [lowest, highest] = builds[build[species] ?? 'big'];
   const wide = rest.max.x - rest.min.x;
   assert(length >= 0.9 && length <= 1.45, `${file}: nose to rump ${length.toFixed(3)} m (0.9 to 1.45)`);
@@ -537,7 +559,7 @@ async function fourLegged(name, bytes) {
     );
   }
   process.stdout.write(
-    `${name} · ${triangles} triangles · ${bones.length} joints · top ${rest.max.y.toFixed(2)} m, ${wide.toFixed(2)} m across, nose to rump ${length.toFixed(2)} m · ${names.join(', ')} · ${report.join(' · ')}\n`,
+    `${name} · ${triangles} triangles · ${bones.length} joints · top ${rest.max.y.toFixed(2)} m, ${wide.toFixed(2)} m across, nose to rump ${length.toFixed(2)} m${real ? ` · wings folded ${(folded.max.x - folded.min.x).toFixed(2)} m across, top ${folded.max.y.toFixed(2)} m` : ''} · ${names.join(', ')} · ${report.join(' · ')}\n`,
   );
 }
 
@@ -553,6 +575,7 @@ if (only > 0) {
   } finally {
     rmSync(temp, { recursive: true, force: true });
     rmSync(temp4, { recursive: true, force: true });
+    rmSync(study, { recursive: true, force: true });
   }
   process.exit(0);
 }
@@ -612,7 +635,13 @@ try {
     assert.deepEqual(rig(model), reference, name + ' changed the original rig or animation');
     sample(model);
   }
+  // The upright dragon study (dragon.js with no argument) still builds on the same rig.
+  execFileSync(process.execPath, [join(dir, 'dragon.js')], { cwd: study });
+  assert.deepEqual(readdirSync(study), ['IslandDragon.glb'], 'the study writes one file');
+  const upright = await parse('IslandDragon', readFileSync(join(study, 'IslandDragon.glb')));
+  assert.deepEqual(rig(upright), reference, 'the upright dragon study changed the original rig');
 } finally {
   rmSync(temp, { recursive: true, force: true });
   rmSync(temp4, { recursive: true, force: true });
+  rmSync(study, { recursive: true, force: true });
 }

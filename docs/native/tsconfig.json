@@ -8,7 +8,6 @@
   },
   "include": [
     "dragon.js",
-    "fox.js",
     "verify.js",
     "print-playbook.js",
     "animals.js",

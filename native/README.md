@@ -270,6 +270,7 @@ native/Tools/review.sh --soak
 native/Tools/review.sh --expedition
 native/Tools/review.sh --maze
 native/Tools/review.sh --maze-timings
+native/Tools/review.sh --animals
 ```
 
 The first exercises the real Unity input and rendering path at 1152 × 864, 1280 × 800 and 1366 × 768.
@@ -296,6 +297,12 @@ push button and the push view. It saves pictures of every screen on the way in
 grid line, gap or tile edge may show. `--maze-timings` plays each maze for 90 seconds at normal
 speed with no pictures and logs frame and GPU times.
 
+`--animals` photographs every four-legged animal in the forest and the reef: standing,
+trotting, galloping and leaping from the side, from the play camera behind, carrying each kind
+of weapon, in four studio costumes and swimming. Add a name (`--animals Wolf`) for one body,
+upright ones included. The pictures land in `native/Reports/Animals/`. Look for paws that stay
+on the ground, a hat between the ears, a cape along the back and wings that stand up from it.
+
 To reproduce the [three real-time runs](../docs/native/expedition/gameplay.csv) in the graphics
 guide, run `native/Tools/review.sh --timings` in place of `--soak`. It drives the reef and city for
 90 seconds each and then the forest for 15 minutes. Keep the window visible and other builds idle.
@@ -303,8 +310,8 @@ guide, run `native/Tools/review.sh --timings` in place of `--soak`. It drives th
 The map captures `11b-left.png` and `11c-right.png` use deliberately exaggerated landscape insets.
 Look for a fully shaded background and an unobstructed map moving away from each inset.
 Check `28b-keyboard-controls.png` for readable Hebrew with English key names. In
-`28c-sprint-jump.png` and `32-fox-jump.png`, look for both costumes off the ground with bent
-knees, the badge above the head and the shadow on the trail.
+`28c-sprint-jump.png` and `32-fox-jump.png`, look for both costumes off the ground with their
+legs tucked, the badge above the head and the shadow on the trail.
 
 ## Code and art
 
@@ -321,16 +328,23 @@ enforce the main dependencies.
   Decoration has its own seed. **Island.Shared** contains color and transform helpers.
 - **Island.Game** wires the layers, interpolates 30 Hz simulation ticks and keeps the local profile.
   The editor build commands live in **Island.Editor**.
-- The [generator](../docs/native/dragon.js) writes every character with `--all`. Run it in
-  an empty directory using Node 22 and the repository's Three.js dependency. The original fox
-  lives in [fox.js](../docs/native/fox.js). The [ten new characters](../docs/native/characters.js)
-  use the same [mesh builder](../docs/native/skin.js).
-  The upright GLBs in `Resources/Models` (Robot, Explorer, Penguin) share one skeleton, bind pose
-  and clips: the player keeps that rig and changes only the skinned mesh. Each four-legged animal
-  brings its own skeleton and clips (Idle, Scamper, optional Gallop, Leap, Swim) and accessory
-  sockets (`Crown`, `Saddle`, `Rump`) that map the upright joints' space onto its body. The runtime
-  tells the two apart by joint names and replaces the whole model when a costume needs another
-  skeleton. Leave the archival study in `docs/native` intact.
+- The nine animals walk on four legs. Each is one file in [species](../docs/native/species) on
+  the [four-legged kit](../docs/native/quadruped.js), and `node docs/native/animals.js --all`
+  writes them. The [authoring guide](../docs/native/ANIMALS.md), the
+  [art direction](../docs/native/ANIMALS-ART.md) and the
+  [contract with the game](../docs/native/ANIMALS-CONTRACT.md) say how to add or change one.
+  The robot, the explorer and the penguin stay upright: the older
+  [generator](../docs/native/dragon.js) writes them with `--all` from
+  [characters.js](../docs/native/characters.js). Both families use the same
+  [mesh builder](../docs/native/skin.js). Run either in an empty directory using Node 22 and the
+  repository's Three.js dependency, then check the result with `node docs/native/verify.js`.
+  The upright GLBs in `Resources/Models` share one skeleton, bind pose and clips: the player
+  keeps that rig and changes only the skinned mesh. Each four-legged animal brings its own
+  skeleton and clips (Idle, Scamper, optional Gallop, Leap, Swim) and accessory sockets
+  (`Crown`, `Saddle`, `WingL/R`, `Rump`) that map the upright joints' space onto its body, so a
+  hat, a cape, wings or a new tail from the studio still fit. The runtime tells the two apart
+  by joint names and replaces the whole model when a costume needs another skeleton. Leave the
+  archival study in `docs/native` intact.
 - The checked-in art includes six [CC0 surface scans](../docs/ASSET-COSTS.md) from Poly Haven.
   Generated maps are ready to use. See [rebuilding the forest](../docs/native/FOREST-ART.md#rebuild-the-art)
   after editing foliage, shore geometry or lighting.

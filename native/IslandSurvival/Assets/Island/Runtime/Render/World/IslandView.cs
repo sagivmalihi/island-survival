@@ -152,7 +152,8 @@ namespace Island.World
                 if (actors[i].root.gameObject.activeSelf) actors[i].root.gameObject.SetActive(false);
             var actor = actors[0];
             actor.Wear(outfit, design);
-            actor.Show(floor.At(Forest.Start), 153 + yaw + 3.5f * Mathf.Sin(Time * .81f), 0, true, dt,
+            // A long body stands three-quarters on, so its flank and tail show too.
+            actor.Show(floor.At(Forest.Start), (actor.Fours ? 124 : 153) + yaw + 3.5f * Mathf.Sin(Time * .81f), 0, true, dt,
                 jumpTick: previewJump, liftScale: .31f);
             actors[1].Show(floor.At(new Point(-1.51f, -11)), 160, 0, !studio && Realm == Realm.Forest, dt);
             float size = actor.Height + (floor.Submerged ? .27f : 0);

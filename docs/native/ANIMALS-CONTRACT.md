@@ -61,9 +61,15 @@ needs and looks joints up by name. A body counts as four-legged when it has a jo
 | `Crown`    | `Hood`   | SOCKET, no weights                                                                                                                                    |
 | `Rump`     | `Root`   | SOCKET, no weights                                                                                                                                    |
 
-Species may add joints (for example `Jaw`, `EarL/R`, a middle tail joint, wing fingers). The runtime
-ignores names it does not know. Keep it under 40 joints. Max 2 influences per vertex is what
-`skin.js` supports today; extend it to 4 only if a joint region visibly needs it.
+Species may add joints: the cat and the unicorn have one more tail joint, the axolotl has gill
+stalks and the dragon has three wing fingers a side. The runtime ignores names it does not
+know. Keep it under 40 joints, with at most 2 influences per vertex.
+
+The dragon's wings are real: `WingL/R` keep the socket's rest pose but carry weights and
+tracks, with finger joints under them. The game tells by the wing roots having child joints.
+When a child picks studio wings for such a body, the game mounts them on perches that hold
+the wing roots' rest pose and tucks the real pair away, the way a stock tail is tucked under
+a new one.
 
 All joints rest with identity rotation in the bind pose EXCEPT the sockets, whose rest transform is
 their meaning.
@@ -126,5 +132,7 @@ Clip names are exact. Order in the file: Idle, Scamper, then the others.
   between straight below its joint (`FootL/R`, `PawL/R`) and 0.4 of the joint's height ahead.
 - The stride of Scamper and Gallop is one shared phase, so both start at a similar footfall:
   a trot lands LF and RH at 0, and the gallop lands LH 0.81, RH 0.90, RF 0.19, LF 0.28.
+- An amble or a hop cannot share a stride phase with a gallop, so the panda, the bunny and the
+  axolotl have no Gallop and sprint with Scamper played faster.
 - In Idle all four paws stay on the ground. Gallop and Swim are their own strokes, not Scamper
   played faster: the PlayMode tests compare the leg poses.

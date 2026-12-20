@@ -18,7 +18,7 @@ namespace Island.Art
         readonly Material fabric;
         readonly Paint paint;
         readonly Rig rig;
-        readonly Transform head, chest, wingL, wingR, root, tail, hips;
+        readonly Transform head, chest, wingL, wingR, perchL, perchR, root, tail, hips;
         Anatomy antennae, plumes;
         float hatHeight;
         Design current;
@@ -41,6 +41,20 @@ namespace Island.Art
             head = rig.fours ? Joint("Crown") : Joint("Hood");
             chest = rig.fours ? Joint("Saddle") : Joint("Chest");
             hips = rig.fours ? Joint("Rump") : tail.parent;
+            // Real wings move with their clips. Studio wings take their place on
+            // perches that keep the wing roots' rest pose.
+            Transform Perch(Transform wing)
+            {
+                if (!rig.wings)
+                    return wing;
+                var perch = new GameObject(wing.name + "Perch").transform;
+                perch.SetParent(wing.parent, false);
+                perch.SetLocalPositionAndRotation(wing.localPosition, wing.localRotation);
+                perch.localScale = wing.localScale;
+                return perch;
+            }
+            perchL = Perch(wingL);
+            perchR = Perch(wingR);
         }
 
         // Anatomy measures above the upright head joint, 0.798 m up.
@@ -149,8 +163,11 @@ namespace Island.Art
                         Cloaks.Wing(b, side, d, color, accent);
                         return Mount(b, back.ToString(), paint.unlit, joint, new Vector3(0, 0, -.127f));
                     }
-                    left = Wing(wingL);
-                    right = Wing(wingR);
+                    left = Wing(perchL);
+                    right = Wing(perchR);
+                    // Like a stock tail under a new one, real wings tuck away.
+                    if (rig.wings)
+                        wingL.localScale = wingR.localScale = Vector3.one * .001f;
                 }
             }
             if (d.aura != Aura.None)
@@ -211,6 +228,7 @@ namespace Island.Art
             plumes?.Dispose();
             antennae = plumes = null;
             if (tail) tail.localScale = Vector3.one;
+            if (rig.wings && wingL) wingL.localScale = wingR.localScale = Vector3.one;
             foreach (var node in pieces)
             {
                 if (!node) continue;

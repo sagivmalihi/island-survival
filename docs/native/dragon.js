@@ -1,9 +1,12 @@
-// Run in an empty directory. The default is the dragon. Use --fox or --cat
-// for a specific character and --all for every playable GLB.
+// The upright cast on the shared 15-joint rig. Run in an empty directory: `--all` writes
+// the upright costumes still in the game (Robot, Explorer, Penguin; `--robot` and so on
+// for one), and the default writes the upright dragon, the archived first study (see
+// IslandDragon.glb here and native/README.md). The playable animals walk on four legs and
+// come from animals.js (ANIMALS.md); the game's IslandDragon.glb is the four-legged one, so
+// this script refuses to write its upright dragon over it.
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import fs from 'node:fs';
-import { foxCoat, foxFace, foxTail } from './fox.js';
 import {
   V,
   C,
@@ -31,15 +34,26 @@ globalThis.FileReader = class {
   }
 };
 
-const options = ['Dragon', 'Fox', ...Object.keys(crew)];
+const options = ['Dragon', ...Object.keys(crew)];
 const request = process.argv[2] ?? '--dragon';
-const selected = options.filter((name) => request === '--all' || request === '--' + name.toLowerCase());
+const selected = options.filter((name) =>
+  request === '--all' ? name !== 'Dragon' : request === '--' + name.toLowerCase(),
+);
 if (!selected.length)
   throw new Error('Unknown costume. Pass --all or -- followed by a lowercase costume name.');
-// The supplied study and playable dragon share a filename. Keep the source
-// safe if this command is launched from the directory containing the script.
-if (selected.includes('Dragon') && fs.realpathSync('.') === fs.realpathSync(new URL('.', import.meta.url)))
-  throw new Error('Run from a separate directory to keep the archived IslandDragon.glb intact.');
+// The upright study, the archived IslandDragon.glb beside this script and the game's
+// four-legged IslandDragon.glb share a filename. Never write the study over either: not
+// in this script's folder, not inside the Unity project, and not over a four-legged
+// dragon (its skeleton has wing finger joints) wherever it is.
+if (selected.includes('Dragon')) {
+  const here = fs.realpathSync('.');
+  if (here === fs.realpathSync(new URL('.', import.meta.url)))
+    throw new Error('Run from a separate directory to keep the archived IslandDragon.glb intact.');
+  if (/[\\/]Assets([\\/]|$)/.test(here))
+    throw new Error('The upright dragon is a study: never write it into the Unity project.');
+  if (fs.existsSync('IslandDragon.glb') && fs.readFileSync('IslandDragon.glb').includes('WingF1L'))
+    throw new Error('IslandDragon.glb here is the four-legged dragon: run in an empty directory.');
+}
 for (const name of selected) await build(name);
 
 async function build(name) {
@@ -80,7 +94,7 @@ async function build(name) {
 
   const rig = { hips, spine, head, tail, tip, sides, body, tailBind };
   if (crew[name]) crew[name](rig);
-  else classic(rig, name === 'Fox');
+  else classic(rig);
 
   const g = sculpt();
   const skin = new T.SkinnedMesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }));
@@ -149,14 +163,10 @@ async function build(name) {
   fs.writeFileSync(skin.name + '.glb', Buffer.from(out));
 }
 
-function classic({ spine, head, tip, sides, body, tailBind }, fox) {
-  const hide = fox ? main.fur : main.scales;
-  const coat = fox
-    ? ['#b43329', '#f26522', '#ff8d34', '#ffa240']
-    : ['#118068', '#38b573', '#79d650', '#b6eb65'];
-  const belly = fox ? ['#f4ab66', '#ffdfaa', '#fff0cc'] : ['#ec9840', '#ffcc55', '#ffe99a'];
+function classic({ spine, head, tip, sides, body, tailBind }) {
+  const hide = main.scales;
+  const coat = ['#118068', '#38b573', '#79d650', '#b6eb65'];
   const ivory = ['#dc8942', '#ffe2a6', '#fff8da'];
-  const cocoa = ['#35152a', '#512339', '#823635'];
   const ocean = ['#075965', '#029a9b', '#37d0c2'];
   const gold = ['#b64719', '#ee8521', '#ffc94d', '#ffe378'];
   const sidesOfHead = 0.422;
@@ -172,104 +182,84 @@ function classic({ spine, head, tip, sides, body, tailBind }, fox) {
   const cheek = (x, y) => headZ + depth * Math.sqrt(clamp(shape(y) ** 2 - (x / sidesOfHead) ** 2));
 
   puff(body, coat, [0, 0.538, -0.003], [0.286, 0.311, 0.234], [], 26, -0.19, hide);
-  if (fox) {
-    puff(body, belly, [0, 0.5, 0.128], [0.219, 0.252, 0.143], [], 24, -0.09, accent.fur);
-  } else {
-    // Rolled edges on the belly plates. Sample close to each curved seam so
-    // there are no coplanar details to flicker at grazing angles.
-    const ribs = Array.from({ length: 4 }, (_, i) => 0.342 + 0.068 * i);
-    const rows = [
-      0.248,
-      0.257,
-      0.279,
-      0.306,
-      ...ribs.flatMap((y) => [-0.016, -0.007, 0, 0.005, 0.014, 0.033].map((dy) => y + dy)),
-      0.624,
-      0.661,
-      0.705,
-      0.739,
-      0.752,
-    ];
-    const plateY = (v) => rows[Math.round(v * (rows.length - 1))];
-    const seam = (v) => Math.min(...ribs.map((y) => Math.abs(y - plateY(v))));
-    patch(
-      body,
-      (v, p) => {
-        const dye = C('#f7a63e').lerp(C('#ffe99a'), clamp((p.y - 0.25) * 2.2));
-        return dye.lerp(C('#b44d1e'), 0.67 * clamp(1 - seam(v) / 0.007));
-      },
-      28,
-      rows.length - 1,
-      (u, v) => {
-        const a = (u - 0.5) * TAU;
-        const y = plateY(v),
-          h = (y - 0.5) / 0.252;
-        const r = (1 - 0.09 * h) * Math.sqrt(clamp(1 - h * h));
-        const x = 0.219 * r * Math.sin(a);
-        const depth = 0.143 - 0.006 * clamp(1 - seam(v) / 0.018);
-        return V(x, y + 0.025 * (x / 0.219) ** 2, 0.128 + depth * r * Math.cos(a));
-      },
-    );
-  }
+  // Rolled edges on the belly plates. Sample close to each curved seam so
+  // there are no coplanar details to flicker at grazing angles.
+  const ribs = Array.from({ length: 4 }, (_, i) => 0.342 + 0.068 * i);
+  const rows = [
+    0.248,
+    0.257,
+    0.279,
+    0.306,
+    ...ribs.flatMap((y) => [-0.016, -0.007, 0, 0.005, 0.014, 0.033].map((dy) => y + dy)),
+    0.624,
+    0.661,
+    0.705,
+    0.739,
+    0.752,
+  ];
+  const plateY = (v) => rows[Math.round(v * (rows.length - 1))];
+  const seam = (v) => Math.min(...ribs.map((y) => Math.abs(y - plateY(v))));
+  patch(
+    body,
+    (v, p) => {
+      const dye = C('#f7a63e').lerp(C('#ffe99a'), clamp((p.y - 0.25) * 2.2));
+      return dye.lerp(C('#b44d1e'), 0.67 * clamp(1 - seam(v) / 0.007));
+    },
+    28,
+    rows.length - 1,
+    (u, v) => {
+      const a = (u - 0.5) * TAU;
+      const y = plateY(v),
+        h = (y - 0.5) / 0.252;
+      const r = (1 - 0.09 * h) * Math.sqrt(clamp(1 - h * h));
+      const x = 0.219 * r * Math.sin(a);
+      const depth = 0.143 - 0.006 * clamp(1 - seam(v) / 0.018);
+      return V(x, y + 0.025 * (x / 0.219) ** 2, 0.128 + depth * r * Math.cos(a));
+    },
+  );
 
   for (const side of sides) {
     const { s } = side;
     leg(side, coat, hide);
-    const material = fox ? finish.plain : main.plain;
+    const material = main.plain;
     sole(side, {
-      shoe: fox ? cocoa : ['#18695b', '#51bb61', '#91d851'],
-      sole: fox ? ['#3e1728', '#67243a'] : ['#f6c477', '#ffe5ae', '#fff2c9'],
-      pad: fox ? ['#ff8169', '#dc5763'] : ['#bf4c32', '#933724'],
+      shoe: ['#18695b', '#51bb61', '#91d851'],
+      sole: ['#f6c477', '#ffe5ae', '#fff2c9'],
+      pad: ['#bf4c32', '#933724'],
       fabric: material,
-      claws: fox ? null : ivory,
+      claws: ivory,
     });
-    arm(
-      side,
-      fox
-        ? ['#ec5f22', '#ff822d', '#ee5324', '#663040', '#3c1929']
-        : ['#50b95f', '#77d549', '#67ca4f', '#a5e654', '#59bb52'],
-      hide,
-      true,
-    );
-    fingers(side, fox ? cocoa : ['#62b348', '#87d846', '#adea58'], material);
-    if (!fox)
-      for (let i = 0; i < 3; i++)
-        puff(
-          side.arm,
-          '#bbeb5d',
-          [s * (0.429 + i * 0.007), 0.574 - i * 0.027, 0.018 + i * 0.008],
-          [0.014, 0.018, 0.019],
-          [],
-          8,
-        );
+    arm(side, ['#50b95f', '#77d549', '#67ca4f', '#a5e654', '#59bb52'], hide, true);
+    fingers(side, ['#62b348', '#87d846', '#adea58'], material);
+    for (let i = 0; i < 3; i++)
+      puff(
+        side.arm,
+        '#bbeb5d',
+        [s * (0.429 + i * 0.007), 0.574 - i * 0.027, 0.018 + i * 0.008],
+        [0.014, 0.018, 0.019],
+        [],
+        8,
+      );
   }
 
   // A warm face and cooler back separate the turn of the head from a plain ball.
   puff(
     head,
-    fox
-      ? foxCoat
-      : (t, p) => {
-          const warm = clamp((p.z - headZ) * 1.92 + 0.47);
-          const underside = C('#149768').lerp(C('#73ca3c'), warm);
-          const top = C('#58bf62').lerp(C('#acec56'), warm);
-          return underside.lerp(top, clamp(0.04 + 0.95 * t + 0.074 * Math.cos(p.x * 13 + p.y * 10)));
-        },
+    (t, p) => {
+      const warm = clamp((p.z - headZ) * 1.92 + 0.47);
+      const underside = C('#149768').lerp(C('#73ca3c'), warm);
+      const top = C('#58bf62').lerp(C('#acec56'), warm);
+      return underside.lerp(top, clamp(0.04 + 0.95 * t + 0.074 * Math.cos(p.x * 13 + p.y * 10)));
+    },
     [0, headY, headZ],
     [sidesOfHead, height, depth],
     [],
-    fox ? 72 : 44,
+    44,
     taper,
     hide,
   );
 
-  eyes(
-    head,
-    cheek,
-    fox
-      ? { color: '#ff9e2d', rim: '#59233a', brow: '#813126' }
-      : { color: '#22c5c2', rim: '#0b3850', brow: '#246b49' },
-  );
+  eyes(head, cheek, { color: '#22c5c2', rim: '#0b3850', brow: '#246b49' });
 
   function dragonFace() {
     const muzzle = (x, y) =>
@@ -447,8 +437,7 @@ function classic({ spine, head, tip, sides, body, tailBind }, fox) {
       );
     }
   }
-  if (fox) foxFace(head);
-  else dragonFace();
+  dragonFace();
 
   // The wing skin bows between three flexible ribs. A panel is pleated into
   // the arcing frame so there is a distinct scallop in every rear silhouette.
@@ -609,11 +598,8 @@ function classic({ spine, head, tip, sides, body, tailBind }, fox) {
     );
   }
 
-  if (fox) foxTail(tailBind, sides);
-  else {
-    for (const side of sides) sail(side);
-    dragonTail();
-  }
+  for (const side of sides) sail(side);
+  dragonTail();
 
   // A wrap with a gold selvage, a trailing knot, and a sun medallion.
   // The reverse clasp sits above the tail at the center of the play camera.

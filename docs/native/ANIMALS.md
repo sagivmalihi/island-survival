@@ -5,15 +5,19 @@ assets:
 
 - `quadruped.js` is the kit. It has a rig builder, part builders and clip builders.
 - `species/<name>.js` holds one species each. `species/wolf.js` is the reference animal.
-- `animals.js` finds the species and writes the GLBs.
+- `animals.js` finds the species and writes the GLBs. It is the only writer: `preview.js`
+  and `verify.js` call its `write()`, so all three give the same bytes from the same source.
 - `preview.js` renders the pictures you judge them by.
-- `verify.js` checks every animal against `CONTRACT.md`, `ART.md` and the runtime
-  requirements below.
+- `verify.js` checks every animal against [the contract with the game](ANIMALS-CONTRACT.md),
+  [the art direction](ANIMALS-ART.md) and the runtime requirements below.
 
-The upright costumes (Robot, Explorer, Penguin and the older chibi animals) still come from
-`dragon.js` and `characters.js` on their shared 15-joint rig. They must stay byte-identical.
-The old upright `fox.js`, `tabby.js`, `unicorn.js` and the rest are untouched until each
-species is converted.
+All nine animals are four-legged: wolf, fox, cat, unicorn, panda, capybara, bunny, axolotl
+and dragon. The upright costumes left in the game, Robot, Explorer and Penguin, come from
+`dragon.js --all` and `characters.js` on their shared 15-joint rig and must stay
+byte-identical. `dragon.js` with no argument still writes the upright dragon, the archived
+first study (`IslandDragon.glb` beside it); it refuses to write it over the game's
+four-legged `IslandDragon.glb`. The old upright animal files (`fox.js`, `tabby.js` and the
+rest) are gone; `git log -- docs/native/fox.js` finds them in the history.
 
 ## A species is one file
 
@@ -45,6 +49,9 @@ export default {
     saddle: 0.72, // Saddle socket scale (backpack, cape, wings)
     crown: { top: [1.05, 0.47], bridge: [0.915, 0.63] }, // skull top between the ears, nose bridge
     rump: 0.7, // Rump socket scale (plume, tail ribbon); it sits at `tail`
+    // optional: the species' own joints, and real wings (see "Extra joints and real wings")
+    // joints: [['Gill*', 'Hood', [0.12, 0.9, 0.35]], ['WingF1*', 'Wing*', (p, s) => [...]]],
+    // wings: true,
   },
   sculpt(r) {
     /* add geometry with the part builders */
@@ -71,7 +78,43 @@ The kit solves the knee and elbow from the bone lengths. Knees point forward, el
 - `r.flesh`: the spine's weights blended with the leg's upper bone near each leg top. Bind
   the trunk to it, so the shoulder and haunch move with the leg without a seam.
 
-## Size and look (ART.md)
+### Extra joints and real wings
+
+`skeleton.joints` adds a species' own joints after the contract joints, so the contract
+joints keep their order:
+
+- Each entry is `[name, parent, position]`.
+  - `position` is a model-space `[x, y, z]`, or a function `(p, s)` returning one; `p(name)`
+    looks up the world position of any joint already made.
+  - A name ending in `*` makes a mirrored pair. `*` becomes `L` (x as given, s = 1) and `R`
+    (x mirrored, s = −1), and a `*` in the parent's name takes the same side: `['Gill*',
+'Hood', ...]` makes GillL and GillR, and `['WingF1*', 'Wing*', ...]` hangs WingF1L under
+    WingL.
+  - List parents before children. Any parent works, also a rotated, scaled socket. The new
+    joint rests unrotated in its parent's frame, at the given world position.
+- Bind geometry to them by index (`r.j.GillL`), or with your own weight functions.
+- Every extra joint is keyed in every clip: it holds its rest unless `motion.pose` moves it.
+- Up to 40 joints in all. `verify.js` only insists on the contract joints. Joints under
+  `Tail` count as tail joints, so tail geometry may be weighted to them.
+
+`skeleton.wings: true` makes WingL/R real joints instead of empty sockets:
+
+- They may carry weights, and they are keyed in every clip (pose them with `motion.pose`).
+- Their rest position and rotation stay exactly what the socket maths gives. The game still
+  mounts the studio's cosmetic wings on them, resets them to rest before sampling each frame,
+  and multiplies a small flap after sampling: up to about 28° about local Y (the animal's long
+  axis) on a jump and 17° about Z on landing.
+- WingL's local axes, from the saddle turn: X is the animal's left, Y forward, Z down.
+- Wing fingers are extra joints under `Wing*`.
+- Fold the wings in the bind pose: the bind pose is the rest and Idle's first frame, and
+  `verify.js` measures the size band on the body without the wings. The folded wings may
+  stand above the head, up to 1.4 m, and be up to 1.1 m across. Make them read from the
+  camera behind: the dragon's stand up and back over the body in a plane turned 35° out from
+  straight back, so both the camera behind and the side view see the membrane.
+- Add the species to `winged` in `verify.js`, which then allows weights and keys on WingL/R
+  and requires the keys in every clip.
+
+## Size and look (ANIMALS-ART.md)
 
 Cubs, not adults. Judge them in this order: the game camera from behind, the front
 three-quarter, the side strips, then sockets.
@@ -232,10 +275,15 @@ use regions 1 and 2.
 
 Scamper's `kind` picks the footfall:
 
-- `trot` (wolf, fox, cat, unicorn): diagonal pairs;
-- `amble` (panda, capybara): four beats;
+- `trot` (wolf, fox, cat, unicorn, capybara, dragon; the default): diagonal pairs;
+- `amble` (panda): four beats;
 - `hop` (bunny): hind pair, then fore pair;
 - `sprawl` (axolotl).
+
+An `amble` or `hop` species cannot have a Gallop under check (h): its Scamper does not land
+LF and RH at 0, so the two clips cannot cross-fade at the same phase. Set `gallop: false`;
+the game then sprints it by playing Scamper faster. (The capybara has a Gallop because it
+trots; the panda and bunny have none.)
 
 Other Scamper fields:
 
@@ -256,6 +304,48 @@ Other overrides:
 - `swim.fold: [fore, hind]` scales how far the paws curl in Swim (default `[1, 1]`). Long
   hind legs need less (the wolf uses `[0.9, 0.45]`), or the thigh folds into the belly.
 - `gallop: { cycle, duty }`. Keep the gallop's footfall phases as they are (requirement h).
+- `sway: { root, chest, neck, head, tail, tip }` in `scamper`, `gallop` and `swim`: the
+  side-to-side (yaw) amplitude of each joint, in radians, once per cycle. Give only the ones
+  you change. Root and chest swing in opposite directions with the defaults' signs, so larger
+  values S-bend the spine (a salamander's walk, a cat's flex); the tail and tip lag behind.
+
+  | Clip    | root | chest | neck | head  | tail | tip  |
+  | ------- | ---- | ----- | ---- | ----- | ---- | ---- |
+  | Scamper | 0.03 | −0.05 | 0.02 | −0.02 | 0.12 | 0.16 |
+  | Gallop  | 0.02 | −0.02 | 0    | 0     | 0.05 | 0.08 |
+  | Swim    | 0.04 | −0.05 | 0.03 | 0     | 0.3  | 0.35 |
+
+- `swim.tuck: [fore, hind]`: each pair is `null` (it paddles) or `[dy, dz, fold]`, which
+  holds those legs still: the wrist or hock moved by `dy`, `dz` metres from its bind position
+  in the body's frame, and the paw turned `fold` radians about the toe (positive curls it
+  back). `swim.paddle: [fore, hind]` adds that much of the normal stroke on top (default 0
+  for a tucked pair). An axolotl presses all four legs back along the body and swims with its
+  tail: `tuck: [[0.06, -0.12, 1.2], [0.08, -0.18, 1.3]], sway: { tail: 0.6, tip: 0.8 }`.
+- `pose(clip, t, frame, r)`: the species' own hook. The kit calls it for every key, after it
+  has posed the key. `clip` is the clip's name, `t` the key's time from 0 to 1, `frame` the
+  kit's pose (`{ root, rot, legs }`, see `solve` in `quadruped.js`), and `r` the rig. It
+  returns rotations to add, by joint name:
+  - an `[x, y, z]` array is added to the kit's YXZ Euler angles for that joint;
+  - a `THREE.Quaternion` is applied after the kit's rotation.
+
+  It can move any animated joint, including the species' extra joints and real wings; a
+  socket throws. It may also change `frame` in place (`root`, `legs`) at its own risk. Make
+  loops close (equal at t = 0 and 1). With no hook the clips are exactly as before.
+
+  > **Every `pose()` offset must be zero at Idle t = 0.** Idle's first key is the bind pose:
+  > the game shows it in menus and blends from it, and `verify.js` measures the size band and
+  > the pads on it. An offset there (a `sin(...) + c`, a constant lean, a gill that is "open
+  > a little") moves the animal away from its own mesh. Build Idle offsets from terms that
+  > vanish at t = 0, such as `sin(2πt)`, `sin²(πt)` or `1 − cos(2πt)`.
+
+  ```js
+  motion: {
+    pose: (clip, t, frame) => ({
+      GillL: [0, 0, 0.2 * Math.sin(2 * Math.PI * t)], // Idle-safe: zero at t = 0 and 1
+      GillR: [0, 0, -0.2 * Math.sin(2 * Math.PI * t)],
+    }),
+  },
+  ```
 
 The wolf's gaits: Scamper `cycle 0.34, duty 0.3, lift [0.12, 0.1]`; Gallop `cycle 0.32,
 duty 0.21`. With `REACH=1`, `animals.js` prints each clip's largest stretch and the largest
@@ -266,8 +356,8 @@ while a paw is planted (`down`). Keep `down` at or below 0.97.
 1. Copy `species/wolf.js` to `species/<name>.js`, set `name`, and change the skeleton
    numbers first. Look at the side view and the size views. Then change the parts and the
    palette.
-2. Remove it from the upright crew in `characters.js` or `dragon.js` only when the lead says
-   so. The remaining upright GLBs must not change.
+2. If it replaces an upright costume, remove that from the upright crew in `characters.js`
+   only when the lead says so. The remaining upright GLBs must not change.
 3. Run the preview loop below until it passes the checklist.
 4. Copy the GLB over `native/IslandSurvival/Assets/Island/Resources/Models/IslandX.glb`. Keep
    its `.meta`.
@@ -277,14 +367,16 @@ while a paw is planted (`down`). Keep `down` at or below 0.97.
 
 ## The preview loop
 
-`animals.js` writes into the current directory, so run it from a scratch folder, never from
-the repo. `preview.js --<name>` builds the species into the output folder and renders it:
+`animals.js --out <dir>` writes the GLBs into `<dir>` (made if missing). Without `--out` it
+writes into the current directory, so then run it from a scratch folder, never from the repo
+(`mise -C` changes the directory too). `preview.js --<name>` builds the species into the
+output folder and renders it:
 
 ```sh
 R=$(git rev-parse --show-toplevel); S=/path/to/scratch
-(cd $S && REACH=1 node $R/docs/native/animals.js --wolf)    # one species; --all for every one
+REACH=1 node $R/docs/native/animals.js --wolf --out $S/out  # one species; --all for every one
 REACH=1 node $R/docs/native/preview.js --wolf $S/preview    # build and render everything
-node $R/docs/native/preview.js $S/IslandWolf.glb $S/preview sheet,Scamper
+node $R/docs/native/preview.js $S/out/IslandWolf.glb $S/preview sheet,Scamper
 ```
 
 `REACH=1` prints how far each leg is asked to stretch, and when. Over 1.0 means the paw
@@ -353,15 +445,18 @@ animal on its numbers alone.
 - joints and parents, with at most 40 joints;
 - identity rest rotations except Saddle, which is +90° about X;
 - WingL/R positions;
-- sockets unweighted, tail vertices only on Tail and Tip, at most two influences per vertex;
+- sockets unweighted (except real wings), tail vertices only on Tail, Tip and joints under
+  them, at most two influences per vertex;
 - the five colour regions, and the head on regions 1 and 2;
 - clip order and names, and 25 to 33 keys per track;
 - Idle between 2.5 and 4 s;
-- the size band at rest (ART.md):
+- the size band at rest (ANIMALS-ART.md):
   - nose to rump 0.9 to 1.45 m;
   - back 0.3 to 0.95 m;
   - top of head in the species' build band (`builds` and `build` in `verify.js`);
   - at least 0.48 m across (0.6 m for the axolotl);
+  - with real wings, measured on the body alone; the folded wings top out at 1.4 m at most
+    and are at most 1.1 m across;
 - no clip that sinks into the ground or flies apart;
 - Idle feet planted;
 - Scamper slide under 0.1 m/s at 4.5 m/s;
@@ -373,6 +468,14 @@ animal on its numbers alone.
 
 - **Occlusion bake.** The bake sees a square 2.5 m wide round y = 0.55 by default. A part
   outside it comes out black, and `animal()` throws. Lower `spec.ao.scale` for a long tail.
+- **Loft rows must all be the same length.** Every knot row of one `loft` needs the same
+  number of values: if one row has the optional `square` and the next does not, the
+  interpolation reads `undefined`, the points become NaN, and the error you see is the bake's
+  "lies outside the occlusion bake", not a word about the loft. Count the values in every row
+  first (the same goes for `leg` profile rows).
+- **`stripe()` faces outward only when `a0 < a1`.** Its winding follows the direction of `a`.
+  Pass the range low to high and put the direction in `theta(a)`; a reversed range builds the
+  stripe facing into the body, so it is invisible from outside.
 - **Mirrored patches.** A patch drawn through a `decal` on the −X side is mirrored and must
   reverse its winding (`at.flip`), or the right eye is invisible. `eye` does this. Do the same
   in any new decal part.

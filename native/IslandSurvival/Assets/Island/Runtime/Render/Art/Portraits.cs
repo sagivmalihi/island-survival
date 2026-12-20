@@ -133,18 +133,6 @@ namespace Island.Art
             return distance + r + 1;
         }
 
-        // The picker's card: the face is the picture. Frame the head, the
-        // chest and the top of the front legs, and let the rest run off the card.
-        public static float Close(Transform lens, float fov, Transform model, float top)
-        {
-            // Aim between the eyes and the nose, so a long muzzle stays on the card.
-            var head = Rig.Joint(model, "Crown").TransformPoint(0, .3f, .2f);
-            var turn = Quaternion.Euler(6, 0, 0);
-            float r = .43f * top, distance = r / Mathf.Sin(.5f * fov * Mathf.Deg2Rad);
-            lens.SetPositionAndRotation(head - Vector3.up * (.13f * top) - turn * Vector3.forward * distance, turn);
-            return distance + r + 3;
-        }
-
         public void Dispose()
         {
             foreach (var item in recent) Object.Destroy(item.picture);

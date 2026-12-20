@@ -386,3 +386,22 @@ changes, add a new line that supersedes the old one rather than rewriting histor
   will be. On the big map all paths have one colour; on the corner map, read at a glance, the
   paths in reach are also a shade lighter and the light is redrawn 15 times a second. Treasures
   in reach keep a thin gold ring. The words are "מזיזים שורה או טור" and "או לוחצים על חץ".
+- **2026-12-20 · Animals on four legs.** Sagiv asked for characters that are "less
+  anthropomorphic / more realistic, e.g. wolves can run on all fours". In the native game the
+  nine animals (wolf, fox, cat, unicorn, panda, capybara, bunny, dragon, axolotl) are now
+  animals: four legs, their own skeleton and gaits, no scarves or medals. The robot, the
+  explorer and the penguin stay upright and their files are unchanged. The web game is
+  unchanged. A first, naturalistic grey wolf looked small and plain beside the old cast, so the
+  look is "a young animal from an animated film": real anatomy and movement, the proportions of
+  a pup or a foal, the old palettes, big glossy eyes, fur as soft shapes, and the dragon's
+  screen mass (`docs/native/ANIMALS-ART.md`). The unicorn is a pony, small animals are scaled
+  up to the cast's size, and the axolotl is the one low animal. The wolf, fox, cat, unicorn,
+  capybara and dragon trot at walking speed and gallop in a sprint. The panda ambles, the bunny
+  hops and the axolotl snakes, and these three sprint with the same gait played faster. All
+  swim in the reef and leap with the jump. The dragon has real wings that fold on its back,
+  open in a gallop and spread in a leap. A child's saved designs keep working: hats and glasses sit on the head,
+  capes and packs lie on the back, wings stand up from the back, a skirt wraps the belly and
+  extra tails grow from the tail base, through socket joints that map the old upright body
+  onto the new one. Studio wings take the place of the dragon's own pair. A sword or hammer swings in front of the muzzle and a bow, wand, rifle or
+  bazooka rides on the withers; no animal holds anything in a paw. The picker's card of an
+  animal is a close-up of its face.

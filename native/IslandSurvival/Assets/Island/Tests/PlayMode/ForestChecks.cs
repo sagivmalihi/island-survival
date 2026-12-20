@@ -532,6 +532,8 @@ namespace Island.Tests
                 var style = new Design { version = 1, body = body, hat = Hat.Crown, back = Back.Cape,
                     garment = Garment.Skirt, tailCount = 2 };
                 actor.Wear(Outfit.Custom, style);
+                // Real wings have finger joints under their roots.
+                bool winged = Joint(actor, "WingL").GetComponentsInChildren<Transform>().Any(t => t.name.StartsWith("WingF"));
                 Transform Piece(string name) => actor.root.GetComponentsInChildren<MeshFilter>().Single(f => f.name == name).transform;
                 Assert.That(Piece("Headpiece").IsChildOf(Joint(actor, "Crown")), Is.True, body + " hat");
                 Assert.That(Piece("Cape").IsChildOf(Joint(actor, "Saddle")), Is.True, body + " cape");
@@ -550,6 +552,14 @@ namespace Island.Tests
                 {
                     var box = filter.GetComponent<MeshRenderer>().bounds;
                     Assert.That(box.max.y - filter.transform.position.y, Is.GreaterThan(box.size.y * .6f), body + " wings rise");
+                }
+                if (winged)
+                {
+                    // Real wings make way for studio wings and come back without them.
+                    Assert.That(Joint(actor, "WingL").localScale.x, Is.LessThan(.01f), body + " own wings tucked");
+                    actor.Wear(Outfit.Custom, style);
+                    Assert.That(Joint(actor, "WingL").localScale.x, Is.EqualTo(1).Within(.001f), body + " own wings back");
+                    Assert.That(Joint(actor, "WingR").localScale.x, Is.EqualTo(1).Within(.001f), body + " own wings back");
                 }
             }
             actor.Wear(game.Home.Selected == Outfit.Custom ? Outfit.Dragon : game.Home.Selected);

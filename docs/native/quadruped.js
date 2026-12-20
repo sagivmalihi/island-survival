@@ -104,6 +104,12 @@ export function chain(links, end, radii) {
 //   of the front of the paw on the ground }; sockets: withers [y, z] and saddle scale,
 //   crown { top, bridge } ([y, z] of the skull top and the bridge of the nose), rump scale.
 // All joints rest unrotated except the sockets, whose rest transform is their meaning.
+// Optional: `joints` adds a species' own joints after the contract ones, each
+// [name, parent, position]: position is a model-space [x, y, z] or a function (p, s) of
+// the rig's world-position look-up p(name). A name ending in '*' makes a mirrored pair:
+// '*' becomes L (x as given, s = 1) and R (x mirrored, s = -1), and a '*' in the parent's
+// name takes the same side. `wings: true` makes WingL/R real joints: they can carry
+// weights and are keyed in every clip (their rest stays the socket's).
 export function rig(k) {
   const bones = [],
     world = [],
@@ -178,7 +184,7 @@ export function rig(k) {
       });
     }
 
-  // Sockets, in the old biped's joint spaces (see CONTRACT.md).
+  // Sockets, in the old biped's joint spaces (see ANIMALS-CONTRACT.md).
   const head = k.crown,
     cs = (head.bridge[1] - head.top[1]) / 0.37;
   const crownY = 0.65 * (head.top[0] - 0.576 * cs) + 0.35 * (head.bridge[0] - 0.32 * cs);
@@ -189,6 +195,19 @@ export function rig(k) {
   joint('WingR', 'Saddle', V(-0.15, 0.129, -0.165));
   const rump = yz(k.tail).sub(V(0, -0.018, -0.173).multiplyScalar(k.rump));
   joint('Rump', 'Root', rump.sub(p('Root')), null, k.rump);
+
+  // The species' own joints, placed in model space under any parent (also a rotated,
+  // scaled socket such as WingL), resting unrotated in their parent's frame.
+  for (const [name, parent, where] of k.joints ?? [])
+    for (const s of name.endsWith('*') ? [1, -1] : [1]) {
+      const side = name.endsWith('*') ? (s > 0 ? 'L' : 'R') : '';
+      const n = name.replace('*', side),
+        up = parent.replace('*', side);
+      if (j[up] === undefined) throw new Error(`joint ${n}: no parent ${up} (list parents first)`);
+      if (j[n] !== undefined) throw new Error(`joint ${n} exists already`);
+      const at = typeof where === 'function' ? V(...where(p, s)) : V(s * where[0], where[1], where[2]);
+      joint(n, up, at.applyMatrix4(world[j[up]].clone().invert()));
+    }
 
   const spine = chain(
     [
@@ -257,7 +276,7 @@ export function rig(k) {
     flesh,
     tail,
     ear,
-    sockets: ['Crown', 'Saddle', 'WingL', 'WingR', 'Rump'],
+    sockets: k.wings ? ['Crown', 'Saddle', 'Rump'] : ['Crown', 'Saddle', 'WingL', 'WingR', 'Rump'],
   };
 }
 
@@ -896,11 +915,16 @@ export function tail(
 // A frame is { root: [dx, dy, dz], rot: { Joint: [x, y, z] (YXZ Euler) }, legs: { LF:
 // { W, Q } } } where W is the wrist or hock target in model space and Q the paw's
 // rotation in model space; or { rel: [dy, dz], fold } to place it from its bind position
-// in the parent's frame (body-relative poses: Leap, Swim).
+// in the parent's frame (body-relative poses: Leap, Swim). A rotation may also be a
+// THREE.Quaternion (the joint's local rotation).
 function solve(r, frame) {
   const out = new Map();
   const root = r.p('Root').add(V(...(frame.root ?? [0, 0, 0])));
-  for (const b of r.bones) if (!r.sockets.includes(b.name)) out.set(b.name, euler(frame.rot?.[b.name]));
+  for (const b of r.bones)
+    if (!r.sockets.includes(b.name)) {
+      const v = frame.rot?.[b.name];
+      out.set(b.name, v?.isQuaternion ? v.clone() : euler(v));
+    }
   const qRoot = out.get('Root'),
     qChest = qRoot.clone().multiply(out.get('Chest'));
   const mRoot = new T.Matrix4().compose(root, qRoot, V(1, 1, 1));
@@ -1072,8 +1096,33 @@ function stepper(r, cycle, speed, legs) {
 // Tail joint's pitch) suits a tail sculpted higher or lower: one number for every clip
 // but Idle, or { scamper, gallop, leap, swim }. Negative lowers the tail, so a tail
 // carried up streams back at speed instead of curling over the back.
+// `sway` ({ root, chest, neck, head, tail, tip }) in scamper, gallop and swim sets the
+// side-to-side (yaw) amplitude of each joint, in radians; `swim.tuck` holds legs folded
+// instead of paddling; `pose(clip, t, frame, r)` is the species' own hook (ANIMALS.md).
 export function motion(r, o = {}) {
   const hipY = r.k.hip[0];
+  const yaw = (a, w) => (a ? a * w : 0);
+  // The species' hook, after the kit has posed each key: it returns rotations to add, by
+  // joint name ([x, y, z] YXZ Euler offsets, or a quaternion applied after the kit's
+  // rotation), and may also change `frame` itself. Without a hook the frames are as before.
+  const hooked = (clip, f) =>
+    o.pose
+      ? (t) => {
+          const frame = f(t);
+          frame.rot ??= {};
+          for (const [name, v] of Object.entries(o.pose(clip, t, frame, r) ?? {})) {
+            if (r.j[name] === undefined || r.sockets.includes(name))
+              throw new Error(`motion.pose: ${name} is not an animated joint`);
+            const base = frame.rot[name];
+            if (v?.isQuaternion || base?.isQuaternion)
+              frame.rot[name] = (base?.isQuaternion ? base.clone() : euler(base)).multiply(
+                v?.isQuaternion ? v : euler(v),
+              );
+            else frame.rot[name] = [0, 1, 2].map((i) => (base?.[i] ?? 0) + (v?.[i] ?? 0));
+          }
+          return frame;
+        }
+      : f;
   const lower = (clip) => (typeof o.carry === 'number' ? o.carry : (o.carry?.[clip] ?? 0));
   const has = (n) => r.j[n] !== undefined;
   const ears = (x, y = 0) => (has('EarL') ? { EarL: [x, y, 0], EarR: [x, -y, 0] } : {});
@@ -1082,24 +1131,31 @@ export function motion(r, o = {}) {
   // Idle: breathing, a weight shift, the head looks about, tail and ears alive.
   const idle = { duration: 3, ...o.idle };
   clips.push(
-    bake(r, 'Idle', idle.duration, 25, true, (t) => ({
-      root: [0.012 * wave(t), 0.004 * wave(t, 2), 0],
-      rot: {
-        Root: [0.01 * wave(t, 2, 0.1), 0.02 * wave(t), -0.025 * wave(t)],
-        Chest: [-0.012 * wave(t, 2), -0.03 * wave(t), 0.02 * wave(t)],
-        // Neutral at t = 0, so the first frame is the bind pose.
-        Neck: [0.05 * wave(t, 2), 0.22 * wave(t), 0],
-        Hood: [-0.04 * wave(t, 2), 0.16 * wave(t), 0.1 * wave(t, 1, 0.5)],
-        Tail: [0.03 * wave(t, 2), 0.16 * wave(t), 0],
-        Tip: [0.05 * wave(t, 2), 0.22 * wave(t, 1, 0.5) * -1, 0],
-        ...(has('EarL')
-          ? {
-              EarL: [-0.1 * smooth(0.5, 0.65, t) * smooth(0.95, 0.75, t), 0.1 * wave(t), 0],
-              EarR: [0.04 * wave(t, 2), -0.1 * wave(t), 0],
-            }
-          : {}),
-      },
-    })),
+    bake(
+      r,
+      'Idle',
+      idle.duration,
+      25,
+      true,
+      hooked('Idle', (t) => ({
+        root: [0.012 * wave(t), 0.004 * wave(t, 2), 0],
+        rot: {
+          Root: [0.01 * wave(t, 2, 0.1), 0.02 * wave(t), -0.025 * wave(t)],
+          Chest: [-0.012 * wave(t, 2), -0.03 * wave(t), 0.02 * wave(t)],
+          // Neutral at t = 0, so the first frame is the bind pose.
+          Neck: [0.05 * wave(t, 2), 0.22 * wave(t), 0],
+          Hood: [-0.04 * wave(t, 2), 0.16 * wave(t), 0.1 * wave(t, 1, 0.5)],
+          Tail: [0.03 * wave(t, 2), 0.16 * wave(t), 0],
+          Tip: [0.05 * wave(t, 2), 0.22 * wave(t, 1, 0.5) * -1, 0],
+          ...(has('EarL')
+            ? {
+                EarL: [-0.1 * smooth(0.5, 0.65, t) * smooth(0.95, 0.75, t), 0.1 * wave(t), 0],
+                EarR: [0.04 * wave(t, 2), -0.1 * wave(t), 0],
+              }
+            : {}),
+        },
+      })),
+    ),
   );
 
   // Scamper: a trot (diagonal pairs) by default, at 4.5 m/s.
@@ -1119,6 +1175,7 @@ export function motion(r, o = {}) {
     head: -0.22,
     tail: 0.25,
     ...o.scamper,
+    sway: { root: 0.03, chest: -0.05, neck: 0.02, head: -0.02, tail: 0.12, tip: 0.16, ...o.scamper?.sway },
   };
   const phases = {
     trot: { LF: 0, RH: 0, RF: 0.5, LH: 0.5 },
@@ -1143,19 +1200,30 @@ export function motion(r, o = {}) {
   const trot = stepper(r, sc.cycle, 4.5, legSet(sc, phases));
   const beats = sc.kind === 'amble' ? 4 : 2;
   clips.push(
-    bake(r, 'Scamper', sc.cycle, 33, true, (t) => ({
-      root: [0, -sc.bob * Math.cos(tau * beats * (t - sc.duty / 2)) - 0.01, 0],
-      rot: {
-        Root: [sc.lean + 0.012 * wave(t, beats, 0.1), 0.03 * wave(t), 0.025 * wave(t, 1, 0.25)],
-        Chest: [-0.01 * wave(t, beats), -0.05 * wave(t), -0.02 * wave(t, 1, 0.25)],
-        Neck: [sc.neck + 0.02 * wave(t, beats, 0.2), 0.02 * wave(t), 0],
-        Hood: [sc.head - 0.04 * wave(t, beats, 0.15), -0.02 * wave(t), 0],
-        Tail: [lower('scamper') + sc.tail + 0.04 * wave(t, beats, -0.1), 0.12 * wave(t, 1, -0.1), 0],
-        Tip: [0.06 * wave(t, beats, -0.2), 0.16 * wave(t, 1, -0.25), 0],
-        ...ears(-0.12 + 0.06 * wave(t, beats, 0.3)),
-      },
-      legs: trot(t),
-    })),
+    bake(
+      r,
+      'Scamper',
+      sc.cycle,
+      33,
+      true,
+      hooked('Scamper', (t) => ({
+        root: [0, -sc.bob * Math.cos(tau * beats * (t - sc.duty / 2)) - 0.01, 0],
+        rot: {
+          Root: [sc.lean + 0.012 * wave(t, beats, 0.1), yaw(sc.sway.root, wave(t)), 0.025 * wave(t, 1, 0.25)],
+          Chest: [-0.01 * wave(t, beats), yaw(sc.sway.chest, wave(t)), -0.02 * wave(t, 1, 0.25)],
+          Neck: [sc.neck + 0.02 * wave(t, beats, 0.2), yaw(sc.sway.neck, wave(t)), 0],
+          Hood: [sc.head - 0.04 * wave(t, beats, 0.15), yaw(sc.sway.head, wave(t)), 0],
+          Tail: [
+            lower('scamper') + sc.tail + 0.04 * wave(t, beats, -0.1),
+            yaw(sc.sway.tail, wave(t, 1, -0.1)),
+            0,
+          ],
+          Tip: [0.06 * wave(t, beats, -0.2), yaw(sc.sway.tip, wave(t, 1, -0.25)), 0],
+          ...ears(-0.12 + 0.06 * wave(t, beats, 0.3)),
+        },
+        legs: trot(t),
+      })),
+    ),
   );
 
   // Gallop: a rotary gallop at 7.2 m/s; the spine flexes, the hind legs reach under the
@@ -1175,6 +1243,7 @@ export function motion(r, o = {}) {
       reach: [0, 0.05],
       phase: { LH: 0.81, RH: 0.9, RF: 0.19, LF: 0.28 },
       ...o.gallop,
+      sway: { root: 0.02, chest: -0.02, neck: 0, head: 0, tail: 0.05, tip: 0.08, ...o.gallop?.sway },
     };
     const legsG = stepper(
       r,
@@ -1195,26 +1264,33 @@ export function motion(r, o = {}) {
       ),
     );
     clips.push(
-      bake(r, 'Gallop', ga.cycle, 33, true, (time) => {
-        // The legs land at ga.phase; the body curves below are written from the first
-        // hind landing, so they run 0.19 of a cycle ahead (LH lands at 0.81).
-        const t = frac(time + 0.19);
-        const flex = Math.cos(tau * (t - 0.9));
-        const pitch = ga.pitch * Math.sin(tau * (t - 0.05));
-        return {
-          root: [0, ga.bob * Math.cos(tau * (t - 0.88)) - 0.02, 0],
-          rot: {
-            Root: [pitch - ga.flex * flex, 0.02 * wave(t), 0],
-            Chest: [2 * ga.flex * flex, -0.02 * wave(t), 0],
-            Neck: [0.45 - ga.flex * flex - pitch, 0, 0],
-            Hood: [-0.3 - 0.5 * pitch, 0, 0],
-            Tail: [lower('gallop') + 0.7 + 0.15 * Math.cos(tau * (t - 0.1)), 0.05 * wave(t), 0],
-            Tip: [0.1 + 0.15 * Math.cos(tau * (t - 0.25)), 0.08 * wave(t, 1, -0.2), 0],
-            ...ears(-0.45),
-          },
-          legs: legsG(time),
-        };
-      }),
+      bake(
+        r,
+        'Gallop',
+        ga.cycle,
+        33,
+        true,
+        hooked('Gallop', (time) => {
+          // The legs land at ga.phase; the body curves below are written from the first
+          // hind landing, so they run 0.19 of a cycle ahead (LH lands at 0.81).
+          const t = frac(time + 0.19);
+          const flex = Math.cos(tau * (t - 0.9));
+          const pitch = ga.pitch * Math.sin(tau * (t - 0.05));
+          return {
+            root: [0, ga.bob * Math.cos(tau * (t - 0.88)) - 0.02, 0],
+            rot: {
+              Root: [pitch - ga.flex * flex, yaw(ga.sway.root, wave(t)), 0],
+              Chest: [2 * ga.flex * flex, yaw(ga.sway.chest, wave(t)), 0],
+              Neck: [0.45 - ga.flex * flex - pitch, yaw(ga.sway.neck, wave(t)), 0],
+              Hood: [-0.3 - 0.5 * pitch, yaw(ga.sway.head, wave(t)), 0],
+              Tail: [lower('gallop') + 0.7 + 0.15 * Math.cos(tau * (t - 0.1)), yaw(ga.sway.tail, wave(t)), 0],
+              Tip: [0.1 + 0.15 * Math.cos(tau * (t - 0.25)), yaw(ga.sway.tip, wave(t, 1, -0.2)), 0],
+              ...ears(-0.45),
+            },
+            legs: legsG(time),
+          };
+        }),
+      ),
     );
   }
 
@@ -1228,58 +1304,95 @@ export function motion(r, o = {}) {
     [1, 0, 0.1, -0.06, 0.28, -0.3, 0.75, 0.08, 0.14, -0.1, 0.1, -0.02, 0.8],
   ]);
   clips.push(
-    bake(r, 'Leap', 1, 25, false, (t) => {
-      const [y, pitch, flex, neck, head, tail, fy, fz, ff, hy, hz, hf] = pose(t);
-      const legs = {};
-      for (const l of r.legs) legs[l.id] = l.fore ? { rel: [fy, fz], fold: ff } : { rel: [hy, hz], fold: hf };
-      return {
-        root: [0, y, 0],
-        rot: {
-          Root: [pitch - flex, 0, 0],
-          Chest: [2 * flex, 0, 0],
-          Neck: [neck, 0, 0],
-          Hood: [head, 0, 0],
-          Tail: [lower('leap') + tail, 0, 0],
-          Tip: [0.1, 0, 0],
-          ...ears(-0.3),
-        },
-        legs,
-      };
-    }),
+    bake(
+      r,
+      'Leap',
+      1,
+      25,
+      false,
+      hooked('Leap', (t) => {
+        const [y, pitch, flex, neck, head, tail, fy, fz, ff, hy, hz, hf] = pose(t);
+        const legs = {};
+        for (const l of r.legs)
+          legs[l.id] = l.fore ? { rel: [fy, fz], fold: ff } : { rel: [hy, hz], fold: hf };
+        return {
+          root: [0, y, 0],
+          rot: {
+            Root: [pitch - flex, 0, 0],
+            Chest: [2 * flex, 0, 0],
+            Neck: [neck, 0, 0],
+            Hood: [head, 0, 0],
+            Tail: [lower('leap') + tail, 0, 0],
+            Tip: [0.1, 0, 0],
+            ...ears(-0.3),
+          },
+          legs,
+        };
+      }),
+    ),
   );
 
   // Swim: body level, legs paddle in diagonal pairs, the tail steers. fold scales how far
-  // the [fore, hind] paws curl (long legs need less).
-  const sw = { duration: 1.1, fold: [1, 1], ...o.swim };
+  // the [fore, hind] paws curl (long legs need less). tuck: [fore, hind], each null (paddle)
+  // or [dy, dz, fold]: hold that pair there (rel and fold as in a frame), plus `paddle`
+  // ([fore, hind], default 0 for a tucked pair) of the stroke on top.
+  const sw = {
+    duration: 1.1,
+    fold: [1, 1],
+    ...o.swim,
+    sway: { root: 0.04, chest: -0.05, neck: 0.03, head: 0, tail: 0.3, tip: 0.35, ...o.swim?.sway },
+  };
   clips.push(
-    bake(r, 'Swim', sw.duration, 25, true, (t) => {
-      const legs = {};
-      for (const l of r.legs) {
-        const ph = tau * (t + ({ LF: 0, RH: 0, RF: 0.5, LH: 0.5 }[l.id] ?? 0));
-        legs[l.id] = l.fore
-          ? {
-              rel: [0.1 + 0.07 * Math.sin(ph), 0.08 * Math.cos(ph)],
-              fold: sw.fold[0] * (0.7 + 0.6 * Math.sin(ph)),
-            }
-          : {
-              rel: [0.08 + 0.05 * Math.sin(ph), -0.06 + 0.09 * Math.cos(ph)],
-              fold: sw.fold[1] * (0.6 + 0.4 * Math.sin(ph)),
-            };
-      }
-      return {
-        root: [0, 0.01 * wave(t, 2), 0],
-        rot: {
-          Root: [-0.06 + 0.02 * wave(t, 2), 0.04 * wave(t), 0.03 * wave(t, 1, 0.25)],
-          Chest: [0.02 * wave(t, 2, 0.2), -0.05 * wave(t), 0],
-          Neck: [-0.15, 0.03 * wave(t), 0],
-          Hood: [0.15, 0, 0],
-          Tail: [lower('swim') + 0.5, 0.3 * wave(t, 1, -0.15), 0],
-          Tip: [0.1, 0.35 * wave(t, 1, -0.3), 0],
-          ...ears(-0.25),
-        },
-        legs,
-      };
-    }),
+    bake(
+      r,
+      'Swim',
+      sw.duration,
+      25,
+      true,
+      hooked('Swim', (t) => {
+        const legs = {};
+        for (const l of r.legs) {
+          const ph = tau * (t + ({ LF: 0, RH: 0, RF: 0.5, LH: 0.5 }[l.id] ?? 0));
+          const tuck = sw.tuck?.[l.fore ? 0 : 1];
+          if (tuck) {
+            const [dy, dz, f] = tuck,
+              k = sw.paddle?.[l.fore ? 0 : 1] ?? 0;
+            legs[l.id] = l.fore
+              ? {
+                  rel: [dy + k * 0.07 * Math.sin(ph), dz + k * 0.08 * Math.cos(ph)],
+                  fold: f + k * 0.6 * Math.sin(ph),
+                }
+              : {
+                  rel: [dy + k * 0.05 * Math.sin(ph), dz + k * 0.09 * Math.cos(ph)],
+                  fold: f + k * 0.4 * Math.sin(ph),
+                };
+            continue;
+          }
+          legs[l.id] = l.fore
+            ? {
+                rel: [0.1 + 0.07 * Math.sin(ph), 0.08 * Math.cos(ph)],
+                fold: sw.fold[0] * (0.7 + 0.6 * Math.sin(ph)),
+              }
+            : {
+                rel: [0.08 + 0.05 * Math.sin(ph), -0.06 + 0.09 * Math.cos(ph)],
+                fold: sw.fold[1] * (0.6 + 0.4 * Math.sin(ph)),
+              };
+        }
+        return {
+          root: [0, 0.01 * wave(t, 2), 0],
+          rot: {
+            Root: [-0.06 + 0.02 * wave(t, 2), yaw(sw.sway.root, wave(t)), 0.03 * wave(t, 1, 0.25)],
+            Chest: [0.02 * wave(t, 2, 0.2), yaw(sw.sway.chest, wave(t)), 0],
+            Neck: [-0.15, yaw(sw.sway.neck, wave(t)), 0],
+            Hood: [0.15, yaw(sw.sway.head, wave(t)), 0],
+            Tail: [lower('swim') + 0.5, yaw(sw.sway.tail, wave(t, 1, -0.15)), 0],
+            Tip: [0.1, yaw(sw.sway.tip, wave(t, 1, -0.3)), 0],
+            ...ears(-0.25),
+          },
+          legs,
+        };
+      }),
+    ),
   );
   return clips;
 }

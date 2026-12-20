@@ -21,6 +21,8 @@ namespace Island.Art
         internal static readonly string[] Contacts = { "FootL", "FootR", "PawL", "PawR" };
         public readonly GameObject model;
         public readonly bool fours;
+        // Real wings: the wing roots carry finger joints and tracks of their own.
+        internal readonly bool wings;
         public readonly AnimationClip idle, run, gallop, leap, swim;
         internal readonly float runLength, gallopLength, leapLength;
         public readonly float closedEyes;
@@ -64,6 +66,7 @@ namespace Island.Art
             foreach (var name in Joints)
                 if (!Joint(frame, name))
                     throw new InvalidOperationException("Missing joint " + name + " on " + source);
+            wings = Joint(frame, "WingL").childCount > 0;
             Vector3 At(string joint, Vector3 local) => frame.InverseTransformPoint(Joint(frame, joint).TransformPoint(local));
 
             // The rest pose stands each paw on the ground below its joint. The
@@ -228,6 +231,7 @@ namespace Island.Art
         public Vector3 Position => root.position;
         public float Lift { get; private set; }
         public float Sprint { get; private set; }
+        public bool Fours => rig.fours;
 
         public Actor(Transform parent, Paint paint, Wardrobe wardrobe, string name, Landscape floor,
             Outfit first = Outfit.Dragon, Design custom = default)

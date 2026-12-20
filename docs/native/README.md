@@ -1,5 +1,12 @@
 # Island Survival on iPad · Mac handover
 
+**Update on 2026-12-20.** The nine animals walk on four legs and have their own gaits: see the
+[authoring guide](ANIMALS.md), the [art direction](ANIMALS-ART.md) and the
+[contract with the game](ANIMALS-CONTRACT.md). The robot, the explorer and the penguin stay
+upright. The maze's push view is now [a map you drag](MAZE.md).
+
+![The nine four-legged animals standing in the forest](animals/cast.webp)
+
 **Update on 2026-12-18.** The world picker has a second row: three
 [treasure mazes](MAZE.md) with sliding tiles, played against three computer hunters. They run
 in the Mac review player and have not been tried on an iPad yet.

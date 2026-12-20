@@ -11,6 +11,19 @@ anatomy, real gaits, no clothes. They may not lose charm, colour, craft or prese
 A first, naturalistic grey wolf did: beside the old dragon it was small, pale, thin and plain.
 The wolf that replaced it is the reference for the family.
 
+![The nine four-legged animals standing in the forest](animals/cast.webp)
+
+The nine as they stand in the game: dragon, fox, cat, unicorn, wolf, axolotl, bunny, panda and
+capybara. Below, the dragon trots (top row), gallops and leaps with its wings spread.
+
+![The dragon trotting, galloping and leaping, seen from the side](animals/dragon-moves.webp)
+
+The picker's card of an animal is a close-up of its face:
+
+![The twelve picker cards](animals/cards.webp)
+
+Where it started:
+
 | The old upright dragon and the four-legged wolf, same camera                                     | The wolf close up, bare and dressed                                                      |
 | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | ![The dragon and the wolf from the play camera and from the front](animals/dragon-and-wolf.webp) | ![The wolf from the front, in a crown and cape, and with wings](animals/wolf-close.webp) |

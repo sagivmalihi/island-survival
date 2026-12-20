@@ -1,8 +1,10 @@
 // The four-legged family: one file per species in species/ (lowercase name, the spec as
 // its default export), found by listing that folder, so adding a species is adding a
-// file. Run in an empty directory: `--wolf` writes IslandWolf.glb, `--all` (the default)
-// writes every species. Each GLB carries its own skeleton and clips (ANIMALS.md). The
-// upright cast comes from dragon.js.
+// file. `--wolf` writes IslandWolf.glb, `--all` (the default) writes every species, and
+// `--out <dir>` picks the folder (default: the current directory, so without it run this in
+// an empty one). Each GLB carries its own skeleton and clips (ANIMALS.md). This file is the
+// only writer: preview.js and verify.js call write() below. The upright cast comes from
+// dragon.js.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -55,6 +57,13 @@ export async function write(file, dir = '.') {
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const asked = process.argv.slice(2);
+  const at = asked.indexOf('--out');
+  const dir = at < 0 ? '.' : asked[at + 1];
+  if (!dir || dir.startsWith('--')) throw new Error('--out needs a folder: --out <dir>');
+  if (at >= 0) {
+    asked.splice(at, 2);
+    fs.mkdirSync(dir, { recursive: true });
+  }
   const selected = !asked.length || asked.includes('--all') ? files : asked.map((a) => a.replace(/^--/, ''));
-  for (const file of selected) process.stdout.write((await write(file)).text);
+  for (const file of selected) process.stdout.write((await write(file, dir)).text);
 }

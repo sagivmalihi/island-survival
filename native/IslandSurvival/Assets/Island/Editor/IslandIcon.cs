@@ -12,6 +12,42 @@ namespace Island.Editor
     {
         const string Path = "Assets/Island/Dragon.png";
 
+        // The card of a four-legged body is its face. Frame the skull and a
+        // little chest, make room for ears, a horn or gills without letting them
+        // shrink the face, and let the rest of the body run off the card.
+        // Returns a far plane that keeps all of the body.
+        static float Close(Transform lens, float fov, Transform model, SkinnedMeshRenderer skin)
+        {
+            var hood = Island.Art.Rig.Joint(model, "Hood");
+            var mesh = skin.sharedMesh;
+            var bones = skin.bones;
+            var binds = mesh.bindposes;
+            var weights = mesh.boneWeights;
+            var points = mesh.vertices;
+            Bounds skull = new Bounds(hood.position, Vector3.zero), head = skull;
+            for (int i = 0; i < points.Length; i++)
+            {
+                // A vertex follows two joints at most. Take the stronger one.
+                var w = weights[i];
+                int joint = w.weight0 >= w.weight1 ? w.boneIndex0 : w.boneIndex1;
+                if (!bones[joint].IsChildOf(hood))
+                    continue;
+                var p = bones[joint].TransformPoint(binds[joint].MultiplyPoint3x4(points[i]));
+                head.Encapsulate(p);
+                if (bones[joint] == hood)
+                    skull.Encapsulate(p);
+            }
+            float Wide(Bounds box) => Mathf.Max(box.size.x, box.size.y);
+            float r = .75f * Mathf.Lerp(Wide(skull), Wide(head), .35f);
+            var aim = Vector3.Lerp(skull.center, head.center, .35f);
+            // Sit the face above the middle, but keep the ear tips on the card.
+            aim.y = Mathf.Max(aim.y - .22f * r, head.max.y + .03f - r);
+            var turn = Quaternion.Euler(6, 0, 0);
+            float distance = r / Mathf.Sin(.5f * fov * Mathf.Deg2Rad);
+            lens.SetPositionAndRotation(aim - turn * Vector3.forward * distance, turn);
+            return distance + r + 3;
+        }
+
         // Render a close-up from the editable, skinned model in an isolated preview scene.
         static void Portrait(Outfit body, string file, int size, float fov)
         {
@@ -39,8 +75,7 @@ namespace Island.Editor
                 camera.farClipPlane = 12;
                 camera.transform.SetPositionAndRotation(new Vector3(0, 1.26f, -3.48f), Quaternion.Euler(3.4f, 0, 0));
                 if (fours)
-                    camera.farClipPlane = Island.Art.Portraits.Close(camera.transform, fov, actor.transform,
-                        Island.Art.Portraits.Extent(skin, 0).max.y);
+                    camera.farClipPlane = Close(camera.transform, fov, actor.transform, skin);
                 var back = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 back.GetComponent<Renderer>().sharedMaterial = sky;
                 back.transform.localScale = Vector3.one * 3;
