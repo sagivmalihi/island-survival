@@ -12,7 +12,7 @@ namespace Island.UI
     {
         // A maze world was picked in the world picker.
         public Action<Realm> Hunt;
-        // The person chose where the spare goes and tapped the push button.
+        // The person pushed a line: let go of it past half way, or tapped its arrow.
         public Action<Push> Shove;
 
         // The push view is the map on the full screen. The board sits on the right, where a
@@ -20,22 +20,30 @@ namespace Island.UI
         // column. An arrow is as wide as a tile, the most a finger gets without overlapping.
         const float Pitch = 56, Board = Pitch * Maze.Side, Band = 60, Rim = 8, Frame = Board + 2 * (Rim + Band);
         const float PlanWidth = 1210, PlanHeight = 748, FrameLeft = PlanWidth - 26 - Frame, FrameTop = 26, Aside = 245;
-        static readonly Color Sand = C(0xf6e2b0), Spent = C(0xb9afa2), Gold = C(0xffc144);
+        // A finger has to travel this far before it drags a line, so a tap stays a tap.
+        const float Slop = 9;
+        static readonly Color Spent = C(0xb9afa2), Gold = C(0xffc144);
 
         // The page is rebuilt on every Display, so the choice lives here between frames.
         MazeChart chart;
         GameState planned;
-        // The chosen arrow is side * Side + line, -1 before one is chosen. The spare's quarter
-        // turns only ever grow, so its drawing always turns clockwise.
-        int pick = -1, spin;
+        // The spare's quarter turns only ever grow, so its drawing always turns clockwise.
+        int spin;
         float spun;
-        bool sliding;
+        // The line that is moving, as side * Side + line with the side the spare comes in from,
+        // and how far it has gone, in tiles. -1 when the board is still.
+        int line = -1, cleared = -1;
+        float slid, nudge, sentFor;
+        // One finger at a time: where it went down, and the arrow or the tile under it there.
+        int finger = -1, held = -1, grabbed = -1, hover = -1;
+        Vector2 pressed;
+        bool dragging, upright, sent, sliding;
         readonly VisualElement[] arrows = new VisualElement[4 * Maze.Side];
-        VisualElement arrowLayer, aside, stripe, turner, leave, pushButton;
+        VisualElement arrowLayer, aside, card, stripe, turner, spare, flyer, leave, touch;
+        // What the person plans with. It goes away once the push is made.
+        VisualElement[] tools;
         Label reach, clock, moving;
-        Stamp gem;
 
-        Push Chosen => new Push(pick / Maze.Side, pick % Maze.Side, spin & 3);
         int seat;
         // The slot this device plays, for the lit paths and for "you won".
         public int Seat
@@ -48,15 +56,21 @@ namespace Island.UI
             }
         }
 
+        // How far the line under the finger has gone, in tiles.
+        public float Slid => line >= 0 ? slid : 0;
+
+        Push Line(int index) => new Push(index / Maze.Side, index % Maze.Side, spin & 3);
+        bool Open(int index) => Maze.Allowed(planned.maze, Line(index));
 
         void Plan(GameState state)
         {
             var board = state.maze;
             planned = state;
-            pick = -1;
+            line = cleared = held = grabbed = hover = finger = -1;
+            slid = nudge = 0;
             spin = board.spare.turn & 3;
             spun = spin * 90;
-            sliding = false;
+            sliding = sent = dragging = false;
             Wash(state.realm);
             panelWidth = PlanWidth;
             panelHeight = PlanHeight;
@@ -64,43 +78,45 @@ namespace Island.UI
 
             float tray = Board + 2 * Rim;
             var plate = Plate(window, "Board", FrameLeft + Frame * .5f, FrameTop + Frame * .5f, tray, tray, Deep, 18, 4);
-            if (chart == null)
-                chart = new MazeChart(plate, Board, true) { Seat = seat };
-            else
-                plate.Add(chart.root);
-            Pos(chart.root, Rim, Rim, Board, Board);
-            stripe = Box(plate, 0, 0, 0, 0, Color.clear, 10, "Chosen line");
-            Edge(stripe, 5, Sun);
             arrowLayer = Make(window, "Arrows");
             Fill(arrowLayer);
             for (int i = 0; i < arrows.Length; i++)
-                Arrow(board, i);
+                Arrow(i);
+            // The map goes over the arrows: a tile that leaves the board passes above them.
+            var table = Make(window, "Table");
+            Pos(table, FrameLeft + Band + Rim, FrameTop + Band + Rim, Board, Board);
+            if (chart == null)
+                chart = new MazeChart(table, Board, true) { Seat = seat };
+            else
+                table.Add(chart.root);
+            stripe = Box(table, 0, 0, 0, 0, Color.clear, 12, "Moving line");
+            Edge(stripe, 4, Sun);
+            Show(stripe, false);
+            Touch();
             leave = kit.Round(window, "Close", PlanWidth - 54, 47, 62, Icon.Close, Red, () => Back?.Invoke(), .48f);
 
             var plaque = Plate(window, "Plaque", Aside, 56, 410, 84, Teal, 42);
             Outline(kit.Text(plaque, Hebrew.PushTitle, 205, 40, 394, 77, 42, Pearl), 1.6f, Ink);
             aside = Make(window, "Spare panel");
             Fill(aside);
-            var card = Box(aside, 35, 116, 420, 292, Pearl, 30, "Spare");
+            card = Box(aside, 35, 116, 420, 292, Pearl, 30, "Spare");
             kit.Text(card, Hebrew.SpareTile, 210, 36, 390, 46, 28, Ink);
-            Spare(card, board.spare, state.realm, 296, 170, 172);
-            kit.Round(card, "Turn", 108, 150, 104, Icon.Turn, Ocean, () =>
-            {
-                spin++;
-                Replan();
-            });
-            kit.Text(card, Hebrew.TurnSpare, 108, 238, 170, 40, 26, Ink);
+            Spare(board.spare, state.realm);
+            var turn = kit.Round(card, "Turn", 108, 150, 104, Icon.Turn, Ocean, () => spin++);
+            var turning = kit.Text(card, Hebrew.TurnSpare, 108, 238, 170, 40, 26, Ink);
             var pill = Box(aside, 35, 428, 420, 70, Pearl, 35, "Reach");
-            gem = IconAt(pill, Icon.Gem, 380, 35, 44, Gold);
-            reach = kit.Text(pill, Hebrew.PickArrow, 186, 35, 330, 60, 27, Ink);
+            IconAt(pill, Icon.Gem, 380, 35, 44, Gold);
+            reach = kit.Text(pill, "", 186, 35, 330, 60, 27, Ink);
             clock = kit.Text(aside, "", Aside, 536, 420, 46, 29, Ink);
-            pushButton = kit.Button(aside, "Push", Aside, 648, 400, 104, Hebrew.PushNow, Sun, () =>
-            {
-                if (pick >= 0)
-                    Shove?.Invoke(Chosen);
-            }, 46, Icon.Push);
-            moving = kit.Text(window, Hebrew.MazeMoves, Aside, 390, 420, 72, 44, Teal);
+            var how = Box(aside, 35, 588, 420, 124, Teal, 34, "How");
+            IconAt(how, Icon.Push, 362, 62, 76, Pearl);
+            kit.Text(how, Hebrew.PushHow, 164, 42, 300, 50, 29, Pearl);
+            kit.Text(how, Hebrew.PushTap, 164, 84, 300, 44, 25, Cream, false);
+            tools = new[] { turn, turning, pill, clock, how, leave };
+            moving = kit.Text(window, Hebrew.MazeMoves, Aside, 520, 420, 72, 44, Teal);
             Show(moving, false);
+            flyer = null;
+            chart.Taken = false;
             Replan();
         }
 
@@ -132,8 +148,9 @@ namespace Island.UI
             };
         }
 
-        // One arrow outside an end of a row or column, pointing into the board.
-        void Arrow(MazeBoard board, int index)
+        // One arrow outside an end of a row or column, pointing into the board. It only shows
+        // where a push starts: the fingers are read by one layer over the whole board.
+        void Arrow(int index)
         {
             int side = index / Maze.Side, at = index % Maze.Side;
             // North and south arrows stand over a column, east and west ones beside a row.
@@ -149,60 +166,213 @@ namespace Island.UI
             // one, two and three quarters.
             Tilt(IconAt(hit, Icon.Play, w * .5f, h * .5f - 2, 28, Pearl), (side + 1) % 4 * 90);
             arrows[index] = hit;
-            // The one push that would undo the last stays grey and does nothing.
-            if (Maze.Allowed(board, new Push(side, at, 0)))
-                kit.Tap(hit, () => Choose(index));
-            else
-                hit.style.opacity = .45f;
             Paint(index);
         }
 
         void Paint(int index)
         {
             var hit = arrows[index];
-            bool open = Maze.Allowed(planned.maze, new Push(index / Maze.Side, index % Maze.Side, 0));
-            var color = index == pick ? Sun : open ? Teal : Spent;
+            // The one push that would undo the last stays grey and does nothing.
+            bool open = Open(index), lit = index == hover || index == held;
+            var color = !open ? Spent : lit ? Sun : Teal;
             hit.Q("Face").style.backgroundColor = color;
             hit.Q("Drop").style.backgroundColor = Dye(color, .67f);
-            Scale(hit.Q<Stamp>(), index == pick ? 1.3f : 1);
+            Scale(hit.Q<Stamp>(), open && lit ? 1.3f : 1);
+            // The arrows at the two ends of a moving line make room for the tiles that pass there.
+            bool away = line >= 0 && index % Maze.Side == line % Maze.Side && (index / Maze.Side & 1) == (line / Maze.Side & 1);
+            hit.style.opacity = away ? 0 : open ? 1 : .45f;
         }
 
-        void Choose(int index)
+        // The whole board is one place to touch. A finger on a tile drags its row or its
+        // column, whichever way it sets off. A finger on an arrow pushes that line.
+        void Touch()
         {
-            int was = pick;
-            pick = index;
-            if (was >= 0)
-                Paint(was);
-            Paint(index);
-            Replan();
+            touch = Make(window, "Push board");
+            Pos(touch, FrameLeft, FrameTop, Frame, Frame);
+            touch.pickingMode = PickingMode.Position;
+            void Release()
+            {
+                if (finger == -1)
+                    return;
+                int id = finger, was = held;
+                finger = held = grabbed = -1;
+                dragging = false;
+                if (touch.HasPointerCapture(id))
+                    touch.ReleasePointer(id);
+                if (was >= 0)
+                    Paint(was);
+            }
+            touch.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (finger != -1 || e.button != 0 || sliding || sent)
+                    return;
+                finger = e.pointerId;
+                touch.CapturePointer(finger);
+                pressed = e.localPosition;
+                held = ArrowAt(pressed);
+                grabbed = held < 0 ? TileAt(pressed) : -1;
+                Hover(-1);
+                if (held >= 0)
+                    Paint(held);
+                e.StopPropagation();
+            });
+            touch.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (e.pointerId != finger)
+                {
+                    // Only a mouse can point without pressing.
+                    if (finger == -1 && e.pointerType == UnityEngine.UIElements.PointerType.mouse)
+                        Hover(ArrowAt(e.localPosition));
+                    return;
+                }
+                Drag((Vector2)e.localPosition - pressed);
+            });
+            touch.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (e.pointerId != finger)
+                    return;
+                bool tap = !dragging && held >= 0 && ArrowAt(e.localPosition) == held;
+                int arrow = held;
+                Release();
+                e.StopPropagation();
+                if (tap && Open(arrow))
+                    Send(arrow);
+                else if (!tap && line >= 0 && slid >= MazeChart.Commit && Open(line))
+                    Send(line);
+            });
+            touch.RegisterCallback<PointerLeaveEvent>(_ => Hover(-1));
+            touch.RegisterCallback<PointerCancelEvent>(e => { if (e.pointerId == finger) Release(); });
+            touch.RegisterCallback<PointerCaptureOutEvent>(e => { if (e.pointerId == finger) Release(); });
+            touch.RegisterCallback<DetachFromPanelEvent>(_ => Release());
         }
 
-        // Picks an arrow and turns the spare the way taps would. The review journey uses it
-        // to photograph a chosen push.
-        public void Choose(Push push)
+        void Hover(int index)
         {
-            if (moving?.panel == null || sliding || planned.maze.phase != Phase.Planning || !Maze.Allowed(planned.maze, push))
+            if (hover == index)
                 return;
-            spin += (push.turn - spin) & 3;
-            Choose(push.side * Maze.Side + push.line);
+            int was = hover;
+            hover = index;
+            if (was >= 0) Paint(was);
+            if (index >= 0) Paint(index);
         }
 
-        // The preview, the outline of the chosen line, what the push would reach and the countdown.
+        // The arrow in the band around the board under this point, or -1.
+        static int ArrowAt(Vector2 p)
+        {
+            float x = p.x - Band - Rim, y = p.y - Band - Rim;
+            bool inX = x >= 0 && x < Board, inY = y >= 0 && y < Board;
+            if (inX == inY || p.x < 0 || p.y < 0 || p.x >= Frame || p.y >= Frame)
+                return -1;
+            if (inX)
+                return (y < 0 ? Maze.North : Maze.South) * Maze.Side + (int)(x / Pitch);
+            return (x < 0 ? Maze.West : Maze.East) * Maze.Side + Maze.Side - 1 - (int)(y / Pitch);
+        }
+
+        // The tile under this point, or -1. Row 0 is at the bottom.
+        static int TileAt(Vector2 p)
+        {
+            float x = p.x - Band - Rim, y = p.y - Band - Rim;
+            if (x < 0 || y < 0 || x >= Board || y >= Board)
+                return -1;
+            return Maze.Index((int)(x / Pitch), Maze.Side - 1 - (int)(y / Pitch));
+        }
+
+        // The way tiles move on screen when the spare comes in from this side.
+        static Vector2 Inward(int side) => side switch
+        {
+            Maze.North => new Vector2(0, 1),
+            Maze.East => new Vector2(-1, 0),
+            Maze.South => new Vector2(0, -1),
+            _ => new Vector2(1, 0)
+        };
+
+        void Drag(Vector2 by)
+        {
+            if (!dragging)
+            {
+                if (held >= 0 ? Vector2.Dot(by, Inward(held / Maze.Side)) < Slop : grabbed < 0 || by.magnitude < Slop)
+                    return;
+                dragging = true;
+                // The first move picks the row or the column. It stays picked until the finger lifts.
+                upright = Mathf.Abs(by.y) > Mathf.Abs(by.x);
+            }
+            int side, at;
+            if (held >= 0)
+            {
+                side = held / Maze.Side;
+                at = held % Maze.Side;
+            }
+            else if (upright)
+            {
+                side = by.y > 0 ? Maze.North : Maze.South;
+                at = grabbed % Maze.Side;
+            }
+            else
+            {
+                side = by.x > 0 ? Maze.West : Maze.East;
+                at = grabbed / Maze.Side;
+            }
+            int index = side * Maze.Side + at;
+            float to = Mathf.Clamp01(Vector2.Dot(by, Inward(side)) / Pitch);
+            // The push that would undo the last one gives a little and no more.
+            Move(index, Open(index) ? to : Mathf.Min(to, .1f));
+        }
+
+        void Move(int index, float to)
+        {
+            int was = line;
+            line = index;
+            slid = to;
+            if (was == index)
+                return;
+            Clear(was);
+            Clear(index);
+        }
+
+        // Repaint the two arrows at the ends of a line.
+        void Clear(int index)
+        {
+            if (index < 0)
+                return;
+            Paint(index);
+            Paint((index / Maze.Side ^ 2) * Maze.Side + index % Maze.Side);
+        }
+
+        void Send(int index)
+        {
+            Move(index, slid);
+            sent = true;
+            sentFor = 0;
+            chart.Carry(slid);
+            kit.Feedback?.Invoke();
+            Shove?.Invoke(Line(index));
+        }
+
+        // Makes a push without a finger, for the review journey and the checks. False when the
+        // view cannot take one now.
+        public bool Send(Push push)
+        {
+            if (moving?.panel == null || sliding || sent || planned.maze.phase != Phase.Planning || !Maze.Allowed(planned.maze, push))
+                return false;
+            spin += (push.turn - spin) & 3;
+            spun = spin * 90;
+            Send(push.side * Maze.Side + push.line);
+            return true;
+        }
+
+        // The board as it stands or part way through a push, what the hunter can reach on it,
+        // and the countdown.
         void Replan()
         {
-            bool chosen = pick >= 0;
-            chart.Refresh(planned, chosen ? Chosen : (Push?)null);
-            Show(stripe, chosen);
-            if (chosen)
-                Stripe(pick / Maze.Side, pick % Maze.Side);
-            Set(reach, chosen ? Hebrew.Reach(chart.Reachable) : Hebrew.PickArrow);
-            reach.style.color = !chosen ? Ink : chart.Reachable > 0 ? Teal : C(0x96613a);
-            Show(gem, chosen);
-            if (pushButton.enabledSelf != chosen)
-            {
-                pushButton.SetEnabled(chosen);
-                pushButton.style.opacity = chosen ? 1 : .5f;
-            }
+            bool active = line >= 0;
+            chart.Refresh(planned, active ? Line(line) : (Push?)null, slid);
+            Show(stripe, active);
+            if (active)
+                Stripe(line / Maze.Side, line % Maze.Side);
+            // The spare is at the edge of the board while a line moves, so its card goes pale.
+            spare.style.opacity = active ? .3f : 1;
+            Set(reach, Hebrew.Reach(chart.Reachable));
+            reach.style.color = chart.Reachable > 0 ? Teal : C(0x96613a);
             var board = planned.maze;
             Show(clock, board.planLimit > 0);
             if (board.planLimit <= 0)
@@ -216,36 +386,87 @@ namespace Island.UI
         void Stripe(int side, int at)
         {
             bool column = (side & 1) == 0;
-            float from = Rim + (column ? at : Maze.Side - 1 - at) * Pitch - 3;
+            float from = (column ? at : Maze.Side - 1 - at) * Pitch - 3;
             if (column)
-                Pos(stripe, from, Rim - 3, Pitch + 6, Board + 6);
+                Pos(stripe, from, -3, Pitch + 6, Board + 6);
             else
-                Pos(stripe, Rim - 3, from, Board + 6, Pitch + 6);
+                Pos(stripe, -3, from, Board + 6, Pitch + 6);
         }
 
-        // The spare is drawn unturned on a holder that turns, so each tap shows the tile turning.
-        // The treasure sits on top and stays upright.
-        void Spare(VisualElement parent, Tile tile, Realm realm, float x, float y, float size)
+        const float SpareX = 296, SpareY = 170, SpareSize = 172;
+
+        // The spare looks as it will on the map. It is drawn unturned on a holder that turns,
+        // so each tap shows the tile turning. A treasure on it stays upright.
+        void Spare(Tile tile, Realm realm)
         {
-            var holder = Make(parent, "Spare tile");
-            Center(holder, x, y, size, size);
-            Box(holder, -6, 1, size + 12, size + 12, Shade, 30);
-            Box(holder, -6, -6, size + 12, size + 12, Cream, 30);
-            turner = Box(holder, 0, 0, size, size, RealmColor(realm), 24, "Turning");
-            float wall = size * Maze.Wall / Maze.Tile, lane = size - 2 * wall;
-            Box(turner, wall, wall, lane, lane, Sand);
-            // Each open side is a stub of path from the middle to the border.
-            float[] left = { wall, size - wall - 1, wall, 0 }, top = { 0, wall, size - wall - 1, wall };
-            tile.turn = 0;
-            for (int side = 0; side < 4; side++)
-                if (Maze.Opens(tile, side))
-                    Box(turner, left[side], top[side], side % 2 == 0 ? lane : wall + 1, side % 2 == 0 ? wall + 1 : lane, Sand);
+            spare = Make(card, "Spare tile");
+            Center(spare, SpareX, SpareY, SpareSize, SpareSize);
+            Box(spare, -6, 1, SpareSize + 12, SpareSize + 12, Shade, 30);
+            Box(spare, -6, -6, SpareSize + 12, SpareSize + 12, Cream, 30);
+            turner = Lone(spare, tile, realm, SpareSize, false);
             Tilt(turner, spun);
-            if (tile.loot != Loot.None)
-                IconAt(holder, Treasure(tile.loot), size * .5f, size * .5f, lane * .9f, Gold);
+            Prize(spare, tile.loot, SpareSize);
+            // A tap on the tile turns it, like the button beside it.
+            kit.Tap(spare, () => spin++);
         }
 
-        // Called every frame while the push view is open: the countdown and the slide.
+        // One tile drawn by the map's own pen: unturned for a holder that turns it, or as it lies.
+        VisualElement Lone(VisualElement parent, Tile tile, Realm realm, float size, bool turned)
+        {
+            var e = Make(parent, "Tile");
+            Pos(e, 0, 0, size, size);
+            if (!turned)
+                tile.turn = 0;
+            e.generateVisualContent += context => chart.Draw(context.painter2D, tile, realm, size);
+            return e;
+        }
+
+        static void Prize(VisualElement parent, Loot loot, float size)
+        {
+            if (loot == Loot.None)
+                return;
+            Box(parent, size * .16f, size * .16f, size * .68f, size * .68f, new Color(.07f, .22f, .32f, .82f), size * .34f, "Medallion");
+            IconAt(parent, Treasure(loot), size * .5f, size * .5f, size * .56f);
+        }
+
+        // The spare has gone into the board. The tile that fell off the far end rides out with
+        // its line, then flies to the card and is the next spare.
+        void Fall(GameState state)
+        {
+            var fallen = state.maze.spare;
+            spare.RemoveFromHierarchy();
+            spun = (fallen.turn & 3) * 90;
+            Spare(fallen, state.realm);
+            spare.pickingMode = PickingMode.Ignore;
+            spare.style.opacity = 0;
+            flyer = Make(window, "Falling tile");
+            Pos(flyer, -Pitch / 2, -Pitch / 2, Pitch, Pitch);
+            flyer.usageHints = UsageHints.DynamicTransform;
+            Lone(flyer, fallen, state.realm, Pitch, true);
+            Prize(flyer, fallen.loot, Pitch);
+            Show(flyer, false);
+        }
+
+        void Fly(MazeBoard board)
+        {
+            // Out with its line first. The last part of the slide is the flight.
+            const float lift = .6f;
+            float p = chart.Progress;
+            if (p < lift)
+                return;
+            chart.Taken = true;
+            float u = Mathf.SmoothStep(0, 1, (p - lift) / (1 - lift));
+            int exit = Maze.Exit(new Push(board.side, board.line, 0));
+            var from = new Vector2(FrameLeft + Band + Rim + (exit % Maze.Side + .5f) * Pitch,
+                FrameTop + Band + Rim + Board - (exit / Maze.Side + .5f) * Pitch) + Inward(board.side) * (p * Pitch);
+            var at = Vector2.Lerp(from, new Vector2(35 + SpareX, 116 + SpareY), u);
+            flyer.style.translate = new Translate(at.x, at.y, 0);
+            Scale(flyer, Mathf.Lerp(1, SpareSize / Pitch, u));
+            Show(flyer, p < 1);
+            spare.style.opacity = p < 1 ? 0 : 1;
+        }
+
+        // Called every frame while the push view is open: the countdown, the finger and the slide.
         public void Planning(GameState state, float dt)
         {
             if (moving == null)
@@ -256,20 +477,52 @@ namespace Island.UI
             if (board.phase == Phase.Sliding && !sliding)
             {
                 sliding = true;
-                Show(arrowLayer, false);
-                Show(aside, false);
-                Show(leave, false);
+                foreach (var e in tools)
+                    Show(e, false);
                 Show(moving, true);
+                touch.pickingMode = PickingMode.Ignore;
+                Move(board.side * Maze.Side + board.line, slid);
                 Show(stripe, true);
                 Stripe(board.side, board.line);
+                Fall(state);
             }
             if (sliding)
             {
                 chart.Refresh(state);
+                Fly(board);
                 return;
             }
             spun = Mathf.MoveTowards(spun, spin * 90, dt * 720);
             Tilt(turner, spun);
+            if (sent)
+            {
+                // The rules take the push on their next tick. If they do not, the board is free again.
+                sentFor += dt;
+                if (sentFor > .6f)
+                    sent = false;
+            }
+            else if (!dragging)
+            {
+                // An arrow under a finger or the mouse shows what it would do: its line starts
+                // to go, with the spare behind it, and comes back.
+                int at = finger >= 0 ? held : hover;
+                if (at >= 0 && Open(at))
+                {
+                    if (line != at)
+                        nudge = 0;
+                    nudge += dt;
+                    float beat = Mathf.Repeat(nudge, 1.5f) / .8f;
+                    float swing = beat < 1 ? Mathf.Sin(Mathf.PI * beat) : 0;
+                    Move(at, .34f * swing * swing);
+                }
+                else if (line >= 0)
+                {
+                    // Let go short of half way, the line springs back.
+                    slid = Mathf.MoveTowards(slid, 0, dt * 5);
+                    if (slid <= 0)
+                        Move(-1, 0);
+                }
+            }
             Replan();
         }
 

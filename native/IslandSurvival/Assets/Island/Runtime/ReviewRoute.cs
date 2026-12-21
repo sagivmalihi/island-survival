@@ -227,7 +227,6 @@ namespace Island
             yield return Take("17-fox-price");
             before = Me.coins;
             var actor = game.View.actors[0];
-            var skeleton = actor.skin.bones;
             var dragon = actor.skin.sharedMesh;
             yield return Tap("Buy Fox");
             Require(Me.coins == before - Rules.FoxCost && Me.hasFox && Me.outfit == Outfit.Fox, "outfit bought and applied");
@@ -270,11 +269,13 @@ namespace Island
             Require(actor.skin.sharedMesh == fox, "fox mesh follows the swap");
             float travel = (Me.position - start).Length;
             Require(travel > 3, $"still moving after both taps, travelled {travel:F2} m");
-            var current = actor.skin.bones;
-            for (int i = 0; i < current.Length; i++)
-                if (skeleton[i] != current[i])
-                    throw new InvalidOperationException("Bone changed on swap");
-            Require(current.Length == 15, "same fifteen transforms, two costumes");
+            // A body on another skeleton replaces the whole model. Nothing of
+            // the bodies cycled through stays behind, and the live one is whole.
+            var models = actor.root.GetComponentsInChildren<SkinnedMeshRenderer>();
+            Require(models.Length == 1 && models[0] == actor.skin, "one model after the cycle");
+            foreach (var bone in actor.skin.bones)
+                if (!bone || !bone.IsChildOf(actor.root))
+                    throw new InvalidOperationException("Bone lost on swap");
             Contact(4, up, TouchPhase.Ended);
             yield return Take("22-fox-restored");
         }

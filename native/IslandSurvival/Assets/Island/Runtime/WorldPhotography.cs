@@ -3,8 +3,10 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Collections.Generic;
+using Island.Art;
 using Island.Simulation;
 using Island.UI;
+using Island.World;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
@@ -175,6 +177,205 @@ namespace Island
             }
             Debug.Log($"ISLAND_CREATOR parsing_and_UI {Stats(assembled)} rendered {Stats(presented)}");
             Debug.Log("ISLAND_CAST_PASSED");
+            Application.Quit(0);
+        }
+
+        // One body at a time on the same patch of ground: from the side, from
+        // the play camera, armed and dressed, then swimming in the reef. A
+        // person looks at the sheets; nothing here judges the art.
+        public IEnumerator Gaits(string only)
+        {
+            Application.logMessageReceived += Fail;
+            game.ReviewDelta = 1f / 30;
+            yield return null;
+            yield return null;
+            var bodies = new List<Outfit>();
+            for (int i = 0; i < (int)Outfit.Custom; i++)
+                if (only == null ? Rig.Fours(Resources.Load<GameObject>("Models/Island" + (Outfit)i).transform)
+                    : string.Equals(only, ((Outfit)i).ToString(), StringComparison.OrdinalIgnoreCase))
+                    bodies.Add((Outfit)i);
+            if (bodies.Count == 0)
+                throw new ArgumentException("No body to photograph");
+            var panel = game.Kit.safe.parent;
+            const float dt = 1f / Rules.Rate, fast = Rules.RunSpeed / Rules.Speed;
+            foreach (var realm in new[] { Realm.Forest, Realm.Reef })
+            {
+                panel.style.display = DisplayStyle.Flex;
+                game.Home.Begin();
+                game.Dialogs.Travel(realm);
+                yield return new WaitUntil(() => game.ScreenPage == Page.Play);
+                for (int i = 0; i < 5; i++) yield return null;
+                game.Hud.Map();
+                yield return null;
+                panel.style.display = DisplayStyle.None;
+                var view = game.View;
+                var floor = new Landscape(realm);
+                Point place = realm == Realm.Forest ? Forest.Start : game.State.players[0].position;
+                Vector3 at = floor.At(place);
+                var model = view.actors[0];
+                float clock = 9, facing = 90;
+                bool play = false;
+                Gear held = Gear.Sword;
+
+                void Step(float speed, int count = 1, float jump = 0)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        model.Show(at, facing, speed, true, dt, jumpTick: jump, gear: held);
+                        clock += dt;
+                    }
+                }
+                IEnumerator Snap(string name)
+                {
+                    foreach (var actor in view.actors)
+                        if (actor != model) actor.root.gameObject.SetActive(false);
+                    Vector3 eye, look = at + Vector3.up * .62f;
+                    if (play)
+                    {
+                        for (int i = 0; i < 24; i++)
+                            view.camera.Follow(at, 0, model.Sprint, 0, true, .5f, 99);
+                        eye = view.camera.Camera.transform.position;
+                    }
+                    else
+                    {
+                        eye = at + new Vector3(0, 1.05f, -4.6f);
+                        view.camera.Camera.fieldOfView = 34;
+                        view.camera.Pose(eye, Quaternion.LookRotation(look - eye), look);
+                    }
+                    view.Compose(game.State, clock, eye, look, false);
+                    yield return Frame(name);
+                }
+                void Stand(Outfit body, float angle, Design design = default)
+                {
+                    facing = angle;
+                    held = Gear.Sword;
+                    model.ResetPose(place, angle, design.Valid ? Outfit.Custom : body, design);
+                }
+
+                foreach (var body in bodies)
+                {
+                    string tag = body + "-";
+                    if (realm == Realm.Reef)
+                    {
+                        play = false;
+                        Stand(body, 90);
+                        Step(0, 24);
+                        yield return Snap(tag + "k-float");
+                        Step(1, 30);
+                        for (int i = 0; i < 3; i++)
+                        {
+                            yield return Snap(tag + "k-swim-" + i);
+                            Step(1, 4);
+                        }
+                        play = true;
+                        Stand(body, 0);
+                        Step(1, 30);
+                        yield return Snap(tag + "k-swim-play");
+                        continue;
+                    }
+                    play = false;
+                    Stand(body, 90);
+                    Step(0, 24);
+                    yield return Snap(tag + "a-idle");
+                    Step(1, 30);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        yield return Snap(tag + "b-walk-" + i);
+                        Step(1, 3);
+                    }
+                    Step(fast, 20);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        yield return Snap(tag + "c-run-" + i);
+                        Step(fast, 2);
+                    }
+                    Stand(body, 90);
+                    Step(1, 30);
+                    model.React(Cue.Jump, Gear.Sword);
+                    int shot = 0;
+                    for (int t = 1; t <= Rules.JumpTicks; t++)
+                    {
+                        Step(1, 1, t);
+                        if (t == 3 || t == 7 || t == 10 || t == 14 || t == 18)
+                            yield return Snap(tag + "d-jump-" + shot++);
+                    }
+                    model.React(Cue.Land, Gear.Sword);
+                    Step(1, 2);
+                    yield return Snap(tag + "d-jump-" + shot);
+
+                    play = true;
+                    Stand(body, 0);
+                    Step(0, 20);
+                    yield return Snap(tag + "e-play-idle");
+                    Step(1, 31);
+                    yield return Snap(tag + "e-play-walk");
+                    Step(fast, 21);
+                    yield return Snap(tag + "e-play-run");
+                    Stand(body, 0);
+                    Step(1, 30);
+                    model.React(Cue.Jump, Gear.Sword);
+                    Step(1, 1, 10);
+                    yield return Snap(tag + "e-play-jump");
+                    // Turning: the body banks while the play camera stays put.
+                    Stand(body, 0);
+                    Step(1, 30);
+                    facing = 70;
+                    Step(1, 3);
+                    yield return Snap(tag + "e-play-turn");
+
+                    play = false;
+                    Stand(body, 142);
+                    Step(0, 20);
+                    yield return Snap(tag + "f-front");
+                    Stand(body, 38);
+                    Step(0, 20);
+                    yield return Snap(tag + "f-back");
+                    Stand(body, 142);
+                    Step(0, 10);
+                    model.React(Cue.Swing, Gear.Sword);
+                    Step(0, 4);
+                    yield return Snap(tag + "g-sword");
+                    Stand(body, 118);
+                    Step(0, 10);
+                    model.React(Cue.Swing, Gear.Hammer);
+                    Step(0, 5);
+                    yield return Snap(tag + "g-hammer");
+                    foreach (var gear in new[] { Gear.Bow, Gear.Bazooka })
+                    {
+                        Stand(body, 118);
+                        held = gear;
+                        Step(0, 12);
+                        yield return Snap(tag + "h-" + gear);
+                    }
+                    held = Gear.Wand;
+                    Step(1, 30);
+                    yield return Snap(tag + "h-Wand-walk");
+
+                    var looks = new[]
+                    {
+                        new Design { version = 1, body = body, hat = Hat.Crown, back = Back.Cape, glasses = Eyewear.Glasses, garment = Garment.Skirt },
+                        new Design { version = 1, body = body, hat = Hat.Wizard, back = Back.Butterfly, pattern = Pattern.Stars, tailCount = 3, coat = 0x7d5fd0, belly = 0xfff1c9 },
+                        new Design { version = 1, body = body, hat = Hat.Space, back = Back.Jetpack, glasses = Eyewear.Mask, aura = Aura.Stardust },
+                        new Design { version = 1, body = body, hat = Hat.Antlers, back = Back.Pack, garment = Garment.Tutu, pattern = Pattern.Stripes, coat = 0x3fa9c9 }
+                    };
+                    for (int i = 0; i < looks.Length; i++)
+                    {
+                        Stand(body, i % 2 == 0 ? 128 : 52, looks[i]);
+                        Step(0, 20);
+                        yield return Snap(tag + "i-look-" + i);
+                        Stand(body, 90, looks[i]);
+                        Step(1, 31 + i);
+                        yield return Snap(tag + "j-look-walk-" + i);
+                    }
+                }
+                foreach (var actor in view.actors) actor.root.gameObject.SetActive(false);
+                panel.style.display = DisplayStyle.Flex;
+                game.Dialogs.Navigate(Page.Confirm);
+                game.Dialogs.Navigate(Page.Home);
+                yield return null;
+                yield return null;
+            }
+            Debug.Log("ISLAND_GAITS_PASSED");
             Application.Quit(0);
         }
 

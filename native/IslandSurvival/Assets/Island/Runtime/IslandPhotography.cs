@@ -53,6 +53,13 @@ namespace Island
                 game.StartCoroutine(new WorldPhotography(game, wardrobe).Wardrobe());
                 return true;
             }
+            string gaits = Option("-islandGaits");
+            if (gaits != null)
+            {
+                // With -islandBody, that body only, four legs or two.
+                game.StartCoroutine(new WorldPhotography(game, gaits).Gaits(Option("-islandBody")));
+                return true;
+            }
             string mazes = Option("-islandMaze");
             if (mazes != null)
             {

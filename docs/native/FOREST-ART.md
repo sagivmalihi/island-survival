@@ -134,20 +134,23 @@ A normal build uses the checked-in assets. The six 1K color and normal map pairs
 [Poly Haven under CC0](../ASSET-COSTS.md#water-and-forest-study--december-16-2026).
 All other new assets were made locally. No keys or paid services are required.
 
-1. For character changes, edit [dragon.js](dragon.js), [fox.js](fox.js) and [skin.js](skin.js).
-   From the repository root in the project's Node 22 environment, generate the files in a
-   scratch directory. Keep the original `docs/native/IslandDragon.glb` study intact.
+1. For the animals, edit their files in [species/](species) and follow [ANIMALS.md](ANIMALS.md);
+   for the upright Robot, Explorer and Penguin, edit their files and [skin.js](skin.js). From
+   the repository root in the project's Node 22 environment, generate the files in a scratch
+   directory. Keep the original `docs/native/IslandDragon.glb` study intact, and never copy
+   the upright dragon (`dragon.js` with no argument) into the game: its `IslandDragon.glb` is
+   the four-legged one.
 
    ```sh
    out=$(mktemp -d)
-   generator="$PWD/docs/native/dragon.js"
-   (cd "$out" && node "$generator" && node "$generator" --fox)
+   node docs/native/animals.js --all --out "$out"
+   (cd "$out" && node "$OLDPWD/docs/native/dragon.js" --all)
    cp "$out"/Island*.glb native/IslandSurvival/Assets/Island/Resources/Models/
    mise exec -- native/Tools/check.sh
    ```
 
-   The check regenerates and compares both meshes and samples 192 animated poses. The dragon
-   has 30,424 triangles and the fox has 26,727.
+   The check runs `verify.js`, which regenerates every model, compares it byte for byte with
+   the one in `Resources/Models`, and samples each clip's poses.
 
 2. After changing the scenery, lighting or icon, close the Unity editor. Run the following
    from the repository root on Mac with the editor version in the [build guide](../../native/README.md#build).

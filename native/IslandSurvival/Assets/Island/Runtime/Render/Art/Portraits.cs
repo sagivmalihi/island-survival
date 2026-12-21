@@ -48,7 +48,8 @@ namespace Island.Art
 
         Texture2D Take(Design style)
         {
-            var model = Object.Instantiate(wardrobe.rig);
+            var rig = wardrobe.Rig(style.body);
+            var model = Object.Instantiate(rig.model);
             var fabric = new Material(paint.pet);
             var background = new Color(.07f, .56f, .66f);
             var lens = new GameObject("Album portrait").AddComponent<Camera>();
@@ -60,13 +61,10 @@ namespace Island.Art
                 var skin = model.GetComponentInChildren<SkinnedMeshRenderer>();
                 skin.sharedMesh = wardrobe.Skin(style.body);
                 skin.sharedMaterial = fabric;
-                var bones = skin.bones;
-                Transform Joint(string name) => bones.Single(b => b.name == name);
-                using var tailor = new Tailoring(paint, fabric, Joint("Hood"), Joint("Chest"),
-                    Joint("WingL"), Joint("WingR"), model.transform, Joint("Tail"));
+                using var tailor = new Tailoring(paint, fabric, rig, model.transform, model.transform);
                 float height = tailor.Fit(style.body, style);
                 tailor.Animate(.28f, 0, 0, 0, 0);
-                model.transform.rotation = Quaternion.Euler(0, 166, 0);
+                model.transform.rotation = Quaternion.Euler(0, rig.fours ? 142 : 166, 0);
                 foreach (var renderer in model.GetComponentsInChildren<Renderer>())
                     renderer.gameObject.layer = Layer;
 
@@ -79,8 +77,16 @@ namespace Island.Art
                 lens.aspect = 1;
                 lens.nearClipPlane = .1f;
                 lens.farClipPlane = 6;
-                lens.fieldOfView = Mathf.Clamp(26 + (height - 1.56f) * 18, 26, 43);
-                lens.transform.SetPositionAndRotation(new Vector3(0, 1.28f, -3.48f), Quaternion.Euler(3, 0, 0));
+                if (rig.fours)
+                {
+                    lens.fieldOfView = 30;
+                    lens.farClipPlane = Frame(lens.transform, 30, Extent(skin, height));
+                }
+                else
+                {
+                    lens.fieldOfView = Mathf.Clamp(26 + (height - 1.56f) * 18, 26, 43);
+                    lens.transform.SetPositionAndRotation(new Vector3(0, 1.28f, -3.48f), Quaternion.Euler(3, 0, 0));
+                }
                 lens.GetUniversalAdditionalCameraData().renderShadows = false;
                 lens.Render();
                 RenderTexture.active = tile;
@@ -102,6 +108,29 @@ namespace Island.Art
                 Object.Destroy(model);
                 Object.Destroy(fabric);
             }
+        }
+
+        // The rest-pose box of a body, up to the top of its hat. Drawn
+        // antennae and tails have loose bounds of their own, so leave them out.
+        public static Bounds Extent(SkinnedMeshRenderer skin, float top)
+        {
+            var mesh = skin.sharedMesh.bounds;
+            var box = new Bounds(skin.transform.TransformPoint(mesh.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                box.Encapsulate(skin.transform.TransformPoint(mesh.center + Vector3.Scale(mesh.extents,
+                    new Vector3(i & 1, i >> 1 & 1, i >> 2 & 1) * 2 - Vector3.one)));
+            box.Encapsulate(new Vector3(box.center.x, skin.transform.root.position.y + top, box.center.z));
+            return box;
+        }
+
+        // Fit a long body whole in a square picture, seen a little from above.
+        // Returns a far plane that keeps all of it.
+        public static float Frame(Transform lens, float fov, Bounds box)
+        {
+            var turn = Quaternion.Euler(8, 0, 0);
+            float r = .9f * box.extents.magnitude, distance = r / Mathf.Sin(.5f * fov * Mathf.Deg2Rad);
+            lens.SetPositionAndRotation(box.center - turn * Vector3.forward * distance, turn);
+            return distance + r + 1;
         }
 
         public void Dispose()

@@ -112,24 +112,29 @@ there. Four hunters, you and three computer hunters, collect 24 treasures that l
 10 x 10 sliding tiles. Whoever touches a treasure first takes it. The round ends when the last one
 is found. The most treasures wins, and a tie stands.
 
-| Action             | Mac                             | Touch                         |
-| ------------------ | ------------------------------- | ----------------------------- |
-| Choose a maze      | 4 forest, 5 reef, 6 city        | Tap a picture in the 2nd row  |
-| Walk, run, jump    | As on the islands               | As on the islands             |
-| Open the push view | E, when the meter is full       | Tap the orange push button    |
-| Choose a push      | Click an arrow around the board | Tap an arrow around the board |
-| Turn the spare     | Click the turn button           | Tap the turn button           |
-| Push               | Click **דחיפה!**                | Tap **דחיפה!**                |
-| Back out           | Escape                          | Tap close                     |
+| Action                 | Mac                                                      | Touch                                                   |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| Choose a maze          | 4 forest, 5 reef, 6 city                                 | Tap a picture in the 2nd row                            |
+| Walk, run, jump        | As on the islands                                        | As on the islands                                       |
+| Open the push view     | E, when the meter is full                                | Tap the orange push button                              |
+| Push a line            | Drag any tile along its row or column, or click an arrow | Swipe any tile along its row or column, or tap an arrow |
+| See what an arrow does | Point at it                                              | Rest a finger on it; slide off it to let go             |
+| Turn the spare         | Click the spare tile or the turn button                  | Tap the spare tile or the turn button                   |
+| Back out               | Escape                                                   | Tap close                                               |
 
-A beam of light stands over every treasure you can walk to right now, and the corner map lights
-the paths you can reach. When no beam is left, or a rival is closer, open the push view. Everything
-stops while it is open. Pick an arrow at the end of a row or column: the spare tile goes in there,
-the whole line moves one place and the tile at the far end drops off to become the next spare.
-The map shows what the push would open before you commit. The push meter then takes 10 seconds
-to fill again. Computer hunters never push, and the push that would undo the last one is greyed
-out. Hunters standing on the moved line ride with it. A treasure on the tile that drops off waits
-on the spare: the play screen says so, and the next push brings it back.
+A beam of light stands over every treasure you can walk to right now. On the maps your own marker
+glows, and pulses of light run out from it along every path you can reach. When no beam is left,
+or a rival is closer, open the push view. Everything stops while it is open. Put a finger on any
+tile and drag it along its row or its column: the whole line follows the finger, the spare tile
+comes in behind it at the edge of the board, and the tile at the far end slides out. Let go past
+half way and the push is made. Let go sooner and the line springs back. From half way on, the
+light runs along the paths as they will be, so you see what the push opens before you let go.
+An arrow at the end of a line pushes it with one tap; a finger resting on the arrow (or the mouse
+over it) makes the line start to go and come back. The tile that drops off flies to the card on
+the left and is the next spare. The push meter then takes 10 seconds to fill again. Computer
+hunters never push, and the push that would undo the last one is greyed out and does not give.
+Hunters standing on the moved line ride with it. A treasure on the tile that drops off waits on
+the spare: the play screen says so, and the next push brings it back.
 
 In 3D the tiles do not show: the banks, hedges, coral and houses run on across their borders, and
 after a push the land has already joined up when the push view closes. The
@@ -265,6 +270,7 @@ native/Tools/review.sh --soak
 native/Tools/review.sh --expedition
 native/Tools/review.sh --maze
 native/Tools/review.sh --maze-timings
+native/Tools/review.sh --animals
 ```
 
 The first exercises the real Unity input and rendering path at 1152 × 864, 1280 × 800 and 1366 × 768.
@@ -291,6 +297,12 @@ push button and the push view. It saves pictures of every screen on the way in
 grid line, gap or tile edge may show. `--maze-timings` plays each maze for 90 seconds at normal
 speed with no pictures and logs frame and GPU times.
 
+`--animals` photographs every four-legged animal in the forest and the reef: standing,
+trotting, galloping and leaping from the side, from the play camera behind, carrying each kind
+of weapon, in four studio costumes and swimming. Add a name (`--animals Wolf`) for one body,
+upright ones included. The pictures land in `native/Reports/Animals/`. Look for paws that stay
+on the ground, a hat between the ears, a cape along the back and wings that stand up from it.
+
 To reproduce the [three real-time runs](../docs/native/expedition/gameplay.csv) in the graphics
 guide, run `native/Tools/review.sh --timings` in place of `--soak`. It drives the reef and city for
 90 seconds each and then the forest for 15 minutes. Keep the window visible and other builds idle.
@@ -298,8 +310,8 @@ guide, run `native/Tools/review.sh --timings` in place of `--soak`. It drives th
 The map captures `11b-left.png` and `11c-right.png` use deliberately exaggerated landscape insets.
 Look for a fully shaded background and an unobstructed map moving away from each inset.
 Check `28b-keyboard-controls.png` for readable Hebrew with English key names. In
-`28c-sprint-jump.png` and `32-fox-jump.png`, look for both costumes off the ground with bent
-knees, the badge above the head and the shadow on the trail.
+`28c-sprint-jump.png` and `32-fox-jump.png`, look for both costumes off the ground with their
+legs tucked, the badge above the head and the shadow on the trail.
 
 ## Code and art
 
@@ -316,12 +328,23 @@ enforce the main dependencies.
   Decoration has its own seed. **Island.Shared** contains color and transform helpers.
 - **Island.Game** wires the layers, interpolates 30 Hz simulation ticks and keeps the local profile.
   The editor build commands live in **Island.Editor**.
-- The [generator](../docs/native/dragon.js) writes every character with `--all`. Run it in
-  an empty directory using Node 22 and the repository's Three.js dependency. The original fox
-  lives in [fox.js](../docs/native/fox.js). The [ten new characters](../docs/native/characters.js)
-  use the same [mesh builder](../docs/native/skin.js).
-  The GLBs in `Resources/Models` share the same bind pose and clips. The player keeps one rig
-  and changes the skinned mesh. Leave the archival study in `docs/native` intact.
+- The nine animals walk on four legs. Each is one file in [species](../docs/native/species) on
+  the [four-legged kit](../docs/native/quadruped.js), and `node docs/native/animals.js --all`
+  writes them. The [authoring guide](../docs/native/ANIMALS.md), the
+  [art direction](../docs/native/ANIMALS-ART.md) and the
+  [contract with the game](../docs/native/ANIMALS-CONTRACT.md) say how to add or change one.
+  The robot, the explorer and the penguin stay upright: the older
+  [generator](../docs/native/dragon.js) writes them with `--all` from
+  [characters.js](../docs/native/characters.js). Both families use the same
+  [mesh builder](../docs/native/skin.js). Run either in an empty directory using Node 22 and the
+  repository's Three.js dependency, then check the result with `node docs/native/verify.js`.
+  The upright GLBs in `Resources/Models` share one skeleton, bind pose and clips: the player
+  keeps that rig and changes only the skinned mesh. Each four-legged animal brings its own
+  skeleton and clips (Idle, Scamper, optional Gallop, Leap, Swim) and accessory sockets
+  (`Crown`, `Saddle`, `WingL/R`, `Rump`) that map the upright joints' space onto its body, so a
+  hat, a cape, wings or a new tail from the studio still fit. The runtime tells the two apart
+  by joint names and replaces the whole model when a costume needs another skeleton. Leave the
+  archival study in `docs/native` intact.
 - The checked-in art includes six [CC0 surface scans](../docs/ASSET-COSTS.md) from Poly Haven.
   Generated maps are ready to use. See [rebuilding the forest](../docs/native/FOREST-ART.md#rebuild-the-art)
   after editing foliage, shore geometry or lighting.
